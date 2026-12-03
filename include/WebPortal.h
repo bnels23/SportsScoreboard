@@ -116,6 +116,31 @@ class WebPortal {
       server.send(200, "application/json", out);
     });
 
+    server.on("/api/games", HTTP_GET, [this]() {
+      JsonDocument d;
+      JsonArray a = d.to<JsonArray>();
+      {
+        LockGuard g;
+        for (auto& gm : app().games) {
+          JsonObject o = a.add<JsonObject>();
+          o["league"] = leagueInfo(gm.league).tag;
+          o["away"] = gm.awayAbbr;
+          o["home"] = gm.homeAbbr;
+          o["awayScore"] = gm.awayScore;
+          o["homeScore"] = gm.homeScore;
+          o["awayRank"] = gm.awayRank;
+          o["homeRank"] = gm.homeRank;
+          o["status"] = gm.statusText;
+          o["fav"] = gm.isFavorite;
+          o["priority"] = gm.priority;
+          o["broadcast"] = gm.broadcast;
+        }
+      }
+      String out;
+      serializeJson(d, out);
+      server.send(200, "application/json", out);
+    });
+
     server.on("/api/settings", HTTP_GET, [this]() {
       JsonDocument d;
       {

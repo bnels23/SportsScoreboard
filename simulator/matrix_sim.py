@@ -75,11 +75,24 @@ def find_port():
     return None
 
 
+def push(q, item):
+    if q.full():
+        try:
+            q.get_nowait()
+        except Exception:
+            pass
+    try:
+        q.put_nowait(item)
+    except Exception:
+        pass
+
+
 def serial_reader(port, q, log_q, stop):
     import serial
     while not stop.is_set():
         try:
             ser = serial.Serial(port, 921600, timeout=0.2)
+            ser.reset_input_buffer()
             log_q.put(f"Connected {port}")
         except Exception as e:
             log_q.put(f"Cannot open {port}: {e}")
@@ -111,7 +124,7 @@ def serial_reader(port, q, log_q, stop):
                         del buf[:i]
                     if len(buf) < 4 + FRAME_BYTES:
                         break
-                    q.put(decode565(bytes(buf[4:4 + FRAME_BYTES])))
+                    push(q, decode565(bytes(buf[4:4 + FRAME_BYTES])))
                     del buf[: 4 + FRAME_BYTES]
         except Exception as e:
             log_q.put(f"Serial error: {e}")
@@ -130,7 +143,7 @@ def http_reader(host, q, log_q, stop):
             with urllib.request.urlopen(url, timeout=3) as r:
                 data = r.read()
             if len(data) == FRAME_BYTES:
-                q.put(decode565(data))
+                push(q, decode565(data))
         except Exception as e:
             log_q.put(f"HTTP error: {e}")
             time.sleep(1.0)
@@ -221,6 +234,11 @@ def main():
         logbox.config(text="\n".join(state["logs"]) or " ")
         root.after(40, tick)
 
+    root.update_idletasks()
+    root.deiconify()
+    root.lift()
+    root.attributes("-topmost", True)
+    root.after(800, lambda: root.attributes("-topmost", False))
     root.protocol("WM_DELETE_WINDOW", lambda: (stop.set(), root.destroy()))
     tick()
     root.mainloop()

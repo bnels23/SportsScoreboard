@@ -100,13 +100,15 @@ class SportsFetcher {
     http.setConnectTimeout(8000);
     if (!http.begin(client, url)) return false;
     http.addHeader("User-Agent", "Mozilla/5.0 ESP32Scoreboard");
+    http.addHeader("Accept-Encoding", "identity");
     int code = http.GET();
     if (code != 200) {
       logf("HTTP %d for %s", code, url.c_str());
       http.end();
       return false;
     }
-    DeserializationError e = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
+    DeserializationError e = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter),
+                                                  DeserializationOption::NestingLimit(24));
     http.end();
     if (e) {
       logf("JSON err %s for %s", e.c_str(), url.c_str());
@@ -228,25 +230,35 @@ class SportsFetcher {
     struct tm ty, tt;
     localtime_r(&y, &ty);
     localtime_r(&now, &tt);
-    char dates[24];
-    snprintf(dates, sizeof(dates), "%04d%02d%02d-%04d%02d%02d", ty.tm_year + 1900, ty.tm_mon + 1, ty.tm_mday,
-             tt.tm_year + 1900, tt.tm_mon + 1, tt.tm_mday);
+    char dToday[12], dYest[12];
+    snprintf(dToday, sizeof(dToday), "%04d%02d%02d", tt.tm_year + 1900, tt.tm_mon + 1, tt.tm_mday);
+    snprintf(dYest, sizeof(dYest), "%04d%02d%02d", ty.tm_year + 1900, ty.tm_mon + 1, ty.tm_mday);
 
     std::vector<GameInfo> all;
     int okCount = 0;
     for (int li = 0; li < L_COUNT; li++) {
       if (!s.leagueOn[li]) continue;
-      JsonDocument filter;
-      { JsonObject o = filter["events"][0].to<JsonObject>(); buildEventFilter(o); }
-      JsonDocument doc;
-      String url = String("https://site.api.espn.com/apis/site/v2/sports/") + leagueInfo(li).path +
-                   "/scoreboard?limit=100&dates=" + dates;
-      if (li == L_CBB || li == L_WCBB) url += "&groups=50";
-      if (!httpGetJson(url, doc, filter)) continue;
-      okCount++;
-      for (JsonVariantConst ev : doc["events"].as<JsonArrayConst>()) {
-        GameInfo g;
-        if (parseEvent(ev, (LeagueId)li, g, now)) all.push_back(g);
+      // ESPN rejects date ranges: weekly sports use the default (current week); daily sports use two single-date calls.
+      String urls[2];
+      int nUrls = 1;
+      String base = String("https://site.api.espn.com/apis/site/v2/sports/") + leagueInfo(li).path + "/scoreboard";
+      if (li == L_NFL || li == L_CFB) {
+        urls[0] = base + "?limit=100";
+      } else {
+        urls[0] = base + "?limit=100&dates=" + dToday;
+        urls[1] = base + "?limit=100&dates=" + dYest;
+        nUrls = 2;
+      }
+      for (int u = 0; u < nUrls; u++) {
+        JsonDocument filter;
+        { JsonObject o = filter["events"][0].to<JsonObject>(); buildEventFilter(o); }
+        JsonDocument doc;
+        if (!httpGetJson(urls[u], doc, filter)) continue;
+        okCount++;
+        for (JsonVariantConst ev : doc["events"].as<JsonArrayConst>()) {
+          GameInfo g;
+          if (parseEvent(ev, (LeagueId)li, g, now)) all.push_back(g);
+        }
       }
     }
 
@@ -308,8 +320,8 @@ class SportsFetcher {
     for (auto& g : uniq) {
       for (auto& f : s.favorites)
         if (teamMatches(f, g)) g.isFavorite = true;
-      if (g.state == GS_FINAL && !g.isFavorite && g.startEpoch < now - 27 * 3600) continue;
-      if (g.state == GS_FINAL && g.startEpoch < now - 27 * 3600) continue;
+      if (g.state == GS_FINAL && !g.isFavorite && g.startEpoch < now - 28 * 3600) continue;
+      if (g.state == GS_FINAL && g.startEpoch < now - 28 * 3600) continue;
       const LeagueInfo& li = leagueInfo(g.league);
       bool ranked = g.awayRank || g.homeRank;
       bool nat = isNationalBroadcast(g.broadcast);

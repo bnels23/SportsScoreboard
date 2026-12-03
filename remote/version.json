@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
-  "url_sim": "https://github.com/bnels23/SportsScoreboard/releases/download/v1.0.0/firmware_sim.bin",
-  "url_hub75": "https://github.com/bnels23/SportsScoreboard/releases/download/v1.0.0/firmware_hub75.bin"
+  "version": "1.0.1",
+  "url_sim": "https://github.com/bnels23/SportsScoreboard/releases/download/v1.0.1/firmware_sim.bin",
+  "url_hub75": "https://github.com/bnels23/SportsScoreboard/releases/download/v1.0.1/firmware_hub75.bin"
 }
