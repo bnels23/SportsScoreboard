@@ -130,6 +130,11 @@ class WebPortal {
           o["homeScore"] = gm.homeScore;
           o["awayRank"] = gm.awayRank;
           o["homeRank"] = gm.homeRank;
+          char cbuf[8];
+          snprintf(cbuf, sizeof(cbuf), "#%06X", (unsigned)gm.awayColor);
+          o["awayColor"] = cbuf;
+          snprintf(cbuf, sizeof(cbuf), "#%06X", (unsigned)gm.homeColor);
+          o["homeColor"] = cbuf;
           o["status"] = gm.statusText;
           o["fav"] = gm.isFavorite;
           o["priority"] = gm.priority;

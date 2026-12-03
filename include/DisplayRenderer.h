@@ -63,7 +63,7 @@ class DisplayRenderer {
   void drawTeamRow(int y, const String& abbr, uint32_t color, int rank, int score, bool showScore, bool poss,
                    uint32_t scoreColor) {
     int x = 1;
-    if (rank > 0 && rank <= 25) x += fb.rank3x5(x, y + 1, rank, 0x9A9A9A) + 2;
+    if (rank > 0 && rank <= 25) x += fb.rank3x5(x, y + 2, rank, 0x9E9E9E) + 1;
     fb.text5x7(x, y, abbr, color);
     if (showScore) {
       String sc = String(score);
