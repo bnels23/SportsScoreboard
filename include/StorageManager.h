@@ -1,0 +1,138 @@
+#pragma once
+#include <ArduinoJson.h>
+#include <LittleFS.h>
+#include <Preferences.h>
+#include "Config.h"
+
+inline int leagueFromKey(const char* k) {
+  for (int i = 0; i < L_COUNT; i++)
+    if (strcasecmp(k, leagueInfo(i).key) == 0) return i;
+  return -1;
+}
+
+inline int parseHHMM(const char* s, int fallback) {
+  int h, m;
+  if (s && sscanf(s, "%d:%d", &h, &m) == 2 && h >= 0 && h < 24 && m >= 0 && m < 60) return h * 60 + m;
+  return fallback;
+}
+inline String fmtHHMM(int mins) {
+  char b[8];
+  snprintf(b, sizeof(b), "%02d:%02d", mins / 60, mins % 60);
+  return String(b);
+}
+
+inline void settingsToJson(const Settings& s, JsonDocument& d) {
+  d["configVersion"] = s.configVersion;
+  d["brightness"] = s.brightness;
+  d["rotationSec"] = s.rotationSec;
+  d["maxGames"] = s.maxGames;
+  d["quietHoursEnabled"] = s.quietHoursEnabled;
+  d["quietStart"] = fmtHHMM(s.quietStartMin);
+  d["quietEnd"] = fmtHHMM(s.quietEndMin);
+  d["tz"] = s.tzPosix;
+  d["demoMode"] = s.demoMode;
+  d["autoRemoteSync"] = s.autoRemoteSync;
+  JsonObject l = d["leagues"].to<JsonObject>();
+  for (int i = 0; i < L_COUNT; i++) l[leagueInfo(i).key] = s.leagueOn[i];
+  JsonArray f = d["favorites"].to<JsonArray>();
+  for (auto& t : s.favorites) {
+    JsonObject o = f.add<JsonObject>();
+    o["l"] = leagueInfo(t.league).key;
+    o["id"] = t.teamId;
+    o["abbr"] = t.abbr;
+  }
+}
+
+// remote=true: only the fields grandpa's box should accept from GitHub (never demo/wifi).
+inline void settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
+  if (d["configVersion"].is<int>() && !remote) s.configVersion = d["configVersion"];
+  if (d["brightness"].is<int>()) s.brightness = constrain((int)d["brightness"], 10, 255);
+  if (d["rotationSec"].is<int>()) s.rotationSec = constrain((int)d["rotationSec"], 3, 30);
+  if (d["maxGames"].is<int>()) s.maxGames = constrain((int)d["maxGames"], 5, 40);
+  if (d["quietHoursEnabled"].is<bool>()) s.quietHoursEnabled = d["quietHoursEnabled"];
+  if (d["quietStart"].is<const char*>()) s.quietStartMin = parseHHMM(d["quietStart"], s.quietStartMin);
+  if (d["quietEnd"].is<const char*>()) s.quietEndMin = parseHHMM(d["quietEnd"], s.quietEndMin);
+  if (d["tz"].is<const char*>() && strlen(d["tz"]) > 2) s.tzPosix = d["tz"].as<String>();
+  if (!remote) {
+    if (d["demoMode"].is<bool>()) s.demoMode = d["demoMode"];
+    if (d["autoRemoteSync"].is<bool>()) s.autoRemoteSync = d["autoRemoteSync"];
+  }
+  if (d["leagues"].is<JsonObjectConst>()) {
+    for (JsonPairConst kv : d["leagues"].as<JsonObjectConst>()) {
+      int i = leagueFromKey(kv.key().c_str());
+      if (i >= 0 && kv.value().is<bool>()) s.leagueOn[i] = kv.value();
+    }
+  }
+  if (d["favorites"].is<JsonArrayConst>()) {
+    s.favorites.clear();
+    for (JsonVariantConst v : d["favorites"].as<JsonArrayConst>()) {
+      int li = leagueFromKey(v["l"] | "");
+      String id = v["id"] | "";
+      String ab = v["abbr"] | "";
+      if (li >= 0 && id.length() && s.favorites.size() < 40) s.favorites.push_back({(LeagueId)li, id, ab});
+    }
+  }
+}
+
+class StorageManager {
+ public:
+  Preferences prefs;
+
+  void begin() {
+    if (!LittleFS.begin(true)) logf("LittleFS mount failed");
+  }
+
+  Settings load() {
+    Settings s = defaultSettings();
+    File f = LittleFS.open("/settings.json", "r");
+    if (!f) return s;
+    JsonDocument d;
+    if (!deserializeJson(d, f)) {
+      s.configVersion = d["configVersion"] | 0;
+      settingsFromJson(s, d, false);
+    } else {
+      logf("settings.json corrupt, using defaults");
+    }
+    f.close();
+    return s;
+  }
+
+  void save(const Settings& s) {
+    JsonDocument d;
+    settingsToJson(s, d);
+    File f = LittleFS.open("/settings.json", "w");
+    if (!f) return;
+    serializeJson(d, f);
+    f.close();
+  }
+
+  // WiFi credentials live ONLY in NVS and are never touched by remote config.
+  bool getWifi(String& ssid, String& pass) {
+    prefs.begin("wifi", true);
+    ssid = prefs.getString("ssid", "");
+    pass = prefs.getString("pass", "");
+    prefs.end();
+    return ssid.length() > 0;
+  }
+  void setWifi(const String& ssid, const String& pass) {
+    prefs.begin("wifi", false);
+    prefs.putString("ssid", ssid);
+    prefs.putString("pass", pass);
+    prefs.end();
+  }
+  void clearWifi() {
+    prefs.begin("wifi", false);
+    prefs.clear();
+    prefs.end();
+  }
+
+  // Returns true when applied. Caller must hold the global lock.
+  bool applyRemoteConfig(Settings& s, JsonVariantConst doc) {
+    int rv = doc["configVersion"] | 0;
+    if (rv <= s.configVersion) return false;
+    settingsFromJson(s, doc, true);
+    s.configVersion = rv;
+    save(s);
+    return true;
+  }
+};
