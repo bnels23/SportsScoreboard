@@ -3,70 +3,995 @@
 #include <ESPmDNS.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <algorithm>
 #include "FrameBuffer.h"
 #include "RemoteUpdater.h"
 
-static const char INDEX_HTML[] PROGMEM = R"rawliteral(<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Scoreboard</title>
+static const char INDEX_HTML[] PROGMEM = R"rawliteral(<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sports Scoreboard</title>
 <style>
-body{font-family:system-ui,sans-serif;background:#101216;color:#eee;margin:0;padding:12px;max-width:760px;margin:auto}
-h1{font-size:20px;text-align:center}h2{font-size:15px;color:#9ab;margin:0 0 8px}
-.card{background:#1b1e24;border-radius:10px;padding:12px;margin:10px 0}
-canvas{width:100%;background:#000;border-radius:6px;image-rendering:pixelated}
-label{display:block;margin:8px 0 2px;font-size:13px;color:#bbb}
-input,select,button{font-size:15px;padding:7px;border-radius:6px;border:1px solid #444;background:#262a32;color:#eee}
-input[type=range]{width:100%}button{cursor:pointer;background:#2b5fb4;border:0;margin:4px 4px 0 0}
-button.red{background:#a33}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.pill{display:inline-block;background:#262a32;border-radius:14px;padding:4px 10px;margin:3px;font-size:13px}
-.pill b{cursor:pointer;color:#f77;margin-left:6px}small{color:#889}
-</style></head><body>
-<h1>Don's Sports Center</h1>
-<div class="card"><canvas id="cv" width="640" height="320"></canvas><small id="st"></small></div>
-<div class="card"><h2>Display</h2>
-<label>Brightness <span id="bv"></span></label><input type="range" id="brightness" min="10" max="255">
-<label>Seconds per game <span id="rv"></span></label><input type="range" id="rotationSec" min="3" max="30">
-<label>Max non-favorite games in rotation <span id="mv"></span></label><input type="range" id="maxGames" min="5" max="40">
-<label><input type="checkbox" id="quietHoursEnabled"> Quiet hours (blank unless a favorite is live)</label>
-<div class="row"><input type="time" id="quietStart"> to <input type="time" id="quietEnd"></div>
-<label>Timezone</label><select id="tz"><option value="CST6CDT,M3.2.0,M11.1.0">Central</option>
-<option value="EST5EDT,M3.2.0,M11.1.0">Eastern</option><option value="MST7MDT,M3.2.0,M11.1.0">Mountain</option>
-<option value="PST8PDT,M3.2.0,M11.1.0">Pacific</option></select>
-<label><input type="checkbox" id="demoMode"> Demo mode (fake live games for testing)</label></div>
-<div class="card"><h2>Leagues</h2><div id="leagues"></div></div>
-<div class="card"><h2>Favorite teams</h2><div id="favs"></div>
-<div class="row"><select id="fl"></select><input id="fid" placeholder="ESPN team id" size="9"><input id="fab" placeholder="Abbr" size="6">
-<button onclick="addFav()">Add</button></div><small>Find team ids in ESPN team URLs (e.g. espn.com/college-football/team/_/id/66).</small></div>
-<div class="card"><button onclick="save()">Save settings</button> <small id="sv"></small></div>
-<div class="card"><h2>WiFi</h2><div class="row"><select id="ssid"></select><button onclick="scan()">Scan</button></div>
-<label>Password</label><input id="pass" type="password"><br><button onclick="wifi()">Save &amp; reboot</button> <small id="wf"></small></div>
-<div class="card"><h2>Remote updates</h2><label><input type="checkbox" id="autoRemoteSync"> Auto-check on boot and every 6 hours</label>
-<button onclick="post('/api/remote/sync')">Sync config now</button><button onclick="post('/api/ota/check')">Install firmware update now</button>
-<br><small id="rs"></small></div>
+:root{
+  --bg:#f2f3f0;
+  --surface:#ffffff;
+  --surface-alt:#f7f8f6;
+  --border:#dcdde1;
+  --border-strong:#c2c6ce;
+  --ink:#111418;
+  --muted:#4f5864;
+  --accent:#c41e3a;
+  --accent-hover:#a3162e;
+  --accent-soft:#fdf1f3;
+  --ok:#157347;
+  --warn:#b45309;
+  --bezel:#0c0e12;
+  --bezel-edge:#232832;
+  --bezel-ink:#e8ecf2;
+  --bezel-muted:#94a0b2;
+  --text-heading:1.125rem;
+  --text-body:0.9375rem;
+  --text-sm:0.8125rem;
+  --radius:10px;
+  --ease:cubic-bezier(0.22,1,0.36,1);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font-family:"Segoe UI Variable","SF Pro Display",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  font-size:var(--text-body);
+  line-height:1.45;
+  -webkit-font-smoothing:antialiased;
+}
+.num{font-variant-numeric:tabular-nums}
+.topbar{
+  position:sticky;
+  top:0;
+  z-index:30;
+  background:rgba(242,243,240,0.92);
+  backdrop-filter:blur(10px);
+  -webkit-backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--border);
+}
+.topbar-inner{
+  max-width:1080px;
+  margin:0 auto;
+  padding:12px 20px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+}
+.brand{
+  font-size:1.25rem;
+  font-weight:700;
+  letter-spacing:-0.03em;
+  color:var(--ink);
+  text-decoration:none;
+  white-space:nowrap;
+}
+.nav{
+  display:flex;
+  align-items:center;
+  gap:20px;
+}
+.nav a{
+  color:var(--muted);
+  text-decoration:none;
+  font-size:var(--text-body);
+  font-weight:500;
+  white-space:nowrap;
+  transition:color 160ms var(--ease);
+}
+.nav a:hover{color:var(--ink)}
+.top-actions{
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+.save-note{
+  font-size:var(--text-sm);
+  color:var(--muted);
+  white-space:nowrap;
+}
+.save-note.ok{color:var(--ok);font-weight:500}
+.save-note.dirty{color:var(--warn);font-weight:500}
+
+.wrap{
+  max-width:1080px;
+  margin:0 auto;
+  padding:20px 20px 56px;
+  display:grid;
+  gap:20px;
+}
+
+/* Top hardware workbench: live 64x32 bezel + active games queue */
+.stage{
+  display:grid;
+  grid-template-columns:minmax(0,1.62fr) minmax(0,1fr);
+  gap:20px;
+  align-items:stretch;
+}
+.bezel{
+  background:var(--bezel);
+  border:1px solid var(--bezel-edge);
+  border-radius:14px;
+  padding:18px 18px 14px;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  gap:14px;
+  box-shadow:0 14px 36px -18px rgba(10,14,22,0.45);
+}
+.bezel-top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+}
+.bezel-title{
+  margin:0;
+  font-size:var(--text-heading);
+  font-weight:600;
+  letter-spacing:-0.02em;
+  color:var(--bezel-ink);
+}
+.bezel-step{
+  background:#191e27;
+  color:var(--bezel-ink);
+  border:1px solid #2e3645;
+  border-radius:7px;
+  padding:6px 12px;
+  font-family:inherit;
+  font-size:var(--text-sm);
+  font-weight:500;
+  cursor:pointer;
+  transition:background-color 160ms var(--ease),border-color 160ms var(--ease);
+}
+.bezel-step:hover{background:#232a36;border-color:#444f63}
+.bezel-step:active{transform:translateY(1px)}
+.matrix-well{
+  background:#040507;
+  border:1px solid #1d222c;
+  border-radius:8px;
+  padding:10px;
+  box-shadow:inset 0 2px 10px rgba(0,0,0,0.85);
+}
+canvas#cv{
+  display:block;
+  width:100%;
+  height:auto;
+  aspect-ratio:2 / 1;
+  background:#040507;
+  border-radius:4px;
+}
+.telemetry{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px 16px;
+  padding-top:10px;
+  border-top:1px solid #1d222c;
+  font-size:var(--text-sm);
+  color:var(--bezel-muted);
+}
+.telemetry strong{color:var(--bezel-ink);font-weight:600}
+
+.panel{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:20px;
+  display:flex;
+  flex-direction:column;
+  gap:16px;
+  min-width:0;
+  scroll-margin-top:80px;
+}
+.bezel{min-width:0}
+.col{display:flex;flex-direction:column;gap:20px;min-width:0}
+.panel h2{
+  margin:0;
+  font-size:var(--text-heading);
+  font-weight:650;
+  letter-spacing:-0.02em;
+  color:var(--ink);
+}
+.panel-head{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:12px;
+}
+.panel-meta{
+  font-size:var(--text-sm);
+  color:var(--muted);
+}
+
+/* Active games queue */
+.queue-panel{
+  max-height:430px;
+  min-height:0;
+}
+.games-list{
+  overflow-y:auto;
+  margin:0 -20px -20px;
+  padding:0 20px 12px;
+  border-top:1px solid var(--border);
+}
+.game-row{
+  display:grid;
+  grid-template-columns:1fr auto;
+  gap:10px;
+  align-items:center;
+  padding:11px 0;
+  border-bottom:1px solid var(--border);
+  transition:background-color 160ms var(--ease);
+}
+.game-row:last-child{border-bottom:0}
+.game-row.active{
+  margin:0 -20px;
+  padding:11px 20px;
+  background:var(--accent-soft);
+}
+.matchup{display:flex;flex-direction:column;gap:4px;min-width:0}
+.team-line{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  font-size:var(--text-body);
+}
+.team-id{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+}
+.swatch{
+  width:4px;
+  height:14px;
+  border-radius:2px;
+  flex:none;
+}
+.rank{
+  font-size:var(--text-sm);
+  color:var(--muted);
+  min-width:16px;
+}
+.abbr{font-weight:600;color:var(--ink)}
+.score{font-weight:650;color:var(--ink)}
+.game-meta{
+  text-align:right;
+  display:flex;
+  flex-direction:column;
+  align-items:flex-end;
+  gap:2px;
+  white-space:nowrap;
+}
+.game-status{font-size:var(--text-sm);font-weight:600;color:var(--ink)}
+.game-sub{font-size:var(--text-sm);color:var(--muted)}
+.empty-msg{
+  padding:20px 0 8px;
+  margin:0;
+  font-size:var(--text-body);
+  color:var(--muted);
+}
+
+/* Main two-column settings grid */
+.grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:20px;
+  align-items:start;
+}
+.field{
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+.field-head{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:10px;
+}
+.field label,.field-label{
+  font-size:var(--text-body);
+  font-weight:500;
+  color:var(--ink);
+}
+.field-val{
+  font-size:var(--text-body);
+  font-weight:600;
+  color:var(--ink);
+}
+.hint{
+  margin:0;
+  font-size:var(--text-sm);
+  color:var(--muted);
+  max-width:60ch;
+}
+.divider{
+  height:1px;
+  background:var(--border);
+  margin:2px 0;
+}
+
+/* Precision range sliders */
+input[type=range]{
+  -webkit-appearance:none;
+  appearance:none;
+  width:100%;
+  height:6px;
+  border-radius:99px;
+  background:var(--border);
+  outline:none;
+  margin:6px 0 2px;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;
+  appearance:none;
+  width:20px;
+  height:20px;
+  border-radius:50%;
+  background:var(--surface);
+  border:2px solid var(--accent);
+  cursor:pointer;
+  box-shadow:0 1px 4px rgba(0,0,0,0.18);
+  transition:transform 140ms var(--ease),background-color 140ms var(--ease);
+}
+input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.08)}
+input[type=range]::-moz-range-thumb{
+  width:20px;
+  height:20px;
+  border-radius:50%;
+  background:var(--surface);
+  border:2px solid var(--accent);
+  cursor:pointer;
+  box-shadow:0 1px 4px rgba(0,0,0,0.18);
+}
+
+/* Segmented timezone selector (non-button radio control) */
+.seg{
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  background:var(--surface-alt);
+  border:1px solid var(--border);
+  border-radius:8px;
+  padding:3px;
+  gap:3px;
+}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{
+  text-align:center;
+  padding:8px 6px;
+  border-radius:6px;
+  font-size:var(--text-sm);
+  font-weight:500;
+  color:var(--muted);
+  cursor:pointer;
+  user-select:none;
+  transition:background-color 160ms var(--ease),color 160ms var(--ease),box-shadow 160ms var(--ease);
+}
+.seg input:checked + label{
+  background:var(--surface);
+  color:var(--ink);
+  font-weight:600;
+  box-shadow:0 1px 2px rgba(17,20,24,0.10);
+}
+.seg input:focus-visible + label{
+  outline:2px solid var(--accent);
+  outline-offset:1px;
+}
+
+/* Tactile toggle switches */
+.toggle-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  padding:6px 0;
+  cursor:pointer;
+}
+.toggle-copy{display:flex;flex-direction:column;gap:2px}
+.toggle-title{font-size:var(--text-body);font-weight:500;color:var(--ink)}
+.toggle-desc{font-size:var(--text-sm);color:var(--muted)}
+.switch{
+  position:relative;
+  width:44px;
+  height:26px;
+  flex:none;
+}
+.switch input{
+  opacity:0;
+  width:44px;
+  height:26px;
+  margin:0;
+  position:absolute;
+  inset:0;
+  cursor:pointer;
+  z-index:2;
+}
+.switch-track{
+  position:absolute;
+  inset:0;
+  border-radius:99px;
+  background:var(--border-strong);
+  transition:background-color 180ms var(--ease);
+}
+.switch-track::after{
+  content:"";
+  position:absolute;
+  top:3px;
+  left:3px;
+  width:20px;
+  height:20px;
+  border-radius:50%;
+  background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,0.22);
+  transition:transform 180ms var(--ease);
+}
+.switch input:checked + .switch-track{background:var(--accent)}
+.switch input:checked + .switch-track::after{transform:translateX(18px)}
+.switch input:focus-visible + .switch-track{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Time inputs for quiet hours */
+.time-row{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding-top:2px;
+}
+.time-row.disabled{opacity:0.48;pointer-events:none}
+.time-row span{font-size:var(--text-sm);color:var(--muted);flex:none}
+.time-row input[type=time]{flex:1 1 0;min-width:0}
+
+/* Inputs & selects */
+input[type=text],input[type=password],input[type=time],select{
+  font-family:inherit;
+  font-size:var(--text-body);
+  color:var(--ink);
+  background:var(--surface);
+  border:1px solid var(--border-strong);
+  border-radius:7px;
+  padding:9px 11px;
+  min-height:42px;
+  min-width:0;
+  width:100%;
+  transition:border-color 160ms var(--ease),box-shadow 160ms var(--ease);
+}
+input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:focus{
+  outline:none;
+  border-color:var(--accent);
+  box-shadow:0 0 0 3px rgba(196,30,58,0.14);
+}
+.inline-row{
+  display:flex;
+  gap:8px;
+  align-items:center;
+  flex-wrap:nowrap;
+}
+.inline-row .grow{flex:1 1 0;min-width:0;width:auto}
+
+/* Leagues 2-col switch grid */
+.league-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:2px 20px;
+}
+.league-grid .toggle-row{
+  padding:9px 0;
+  border-bottom:1px solid var(--border);
+}
+
+/* Favorite teams clean table rows */
+.fav-list{
+  border-top:1px solid var(--border);
+}
+.fav-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:9px 0;
+  border-bottom:1px solid var(--border);
+}
+.fav-info{
+  display:flex;
+  align-items:baseline;
+  gap:10px;
+  min-width:0;
+  flex-wrap:wrap;
+}
+.fav-abbr{font-weight:650;color:var(--ink)}
+.fav-meta{font-size:var(--text-sm);color:var(--muted)}
+.fav-add{
+  display:grid;
+  grid-template-columns:minmax(0,1.35fr) minmax(0,0.95fr) minmax(0,0.7fr) auto;
+  gap:8px;
+  align-items:center;
+}
+
+/* Buttons: 1 primary crimson CTA per section, restrained neutral outline for secondary tools */
+.btn{
+  font-family:inherit;
+  font-size:var(--text-body);
+  font-weight:600;
+  padding:9px 16px;
+  min-height:42px;
+  border-radius:8px;
+  border:1px solid var(--border-strong);
+  background:var(--surface);
+  color:var(--ink);
+  cursor:pointer;
+  white-space:nowrap;
+  transition:background-color 160ms var(--ease),border-color 160ms var(--ease),color 160ms var(--ease),transform 120ms var(--ease);
+}
+.btn:hover{background:var(--surface-alt);border-color:var(--ink)}
+.btn:active{transform:translateY(1px)}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn-primary{
+  background:var(--accent);
+  border-color:var(--accent);
+  color:#ffffff;
+}
+.btn-primary:hover{background:var(--accent-hover);border-color:var(--accent-hover);color:#ffffff}
+.btn-link{
+  background:transparent;
+  border:0;
+  padding:6px 8px;
+  min-height:34px;
+  font-size:var(--text-sm);
+  font-weight:500;
+  color:var(--muted);
+}
+.btn-link:hover{background:var(--surface-alt);color:var(--accent);border:0}
+.action-row{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+}
+.status-line{
+  font-size:var(--text-sm);
+  color:var(--muted);
+  margin:0;
+}
+
+/* Password reveal wrapper */
+.pass-wrap{
+  position:relative;
+  display:flex;
+  align-items:center;
+}
+.pass-wrap input{width:100%;padding-right:64px}
+.pass-toggle{
+  position:absolute;
+  right:6px;
+  background:transparent;
+  border:0;
+  padding:6px 8px;
+  font-family:inherit;
+  font-size:var(--text-sm);
+  font-weight:500;
+  color:var(--muted);
+  cursor:pointer;
+}
+.pass-toggle:hover{color:var(--ink)}
+
+@media(max-width:860px){
+  .stage{grid-template-columns:1fr}
+  .queue-panel{max-height:320px}
+  .grid{grid-template-columns:1fr}
+  .nav{display:none}
+}
+@media(max-width:520px){
+  .topbar-inner{padding:10px 14px}
+  .brand{font-size:1.125rem}
+  .wrap{padding:14px 14px 44px;gap:14px}
+  .col{gap:14px}
+  .panel{padding:16px}
+  .bezel{padding:14px 14px 12px}
+  .league-grid{grid-template-columns:1fr}
+  .fav-add{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fav-add select{grid-column:1 / -1}
+  .fav-add button{grid-column:1 / -1}
+  .save-note{display:none}
+  .seg label{padding:8px 2px}
+}
+@media(prefers-reduced-motion:reduce){
+  *{transition:none!important;scroll-behavior:auto!important}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#top">Sports Scoreboard</a>
+    <nav class="nav" aria-label="Settings sections">
+      <a href="#display">Display</a>
+      <a href="#leagues-sec">Leagues</a>
+      <a href="#favorites">Favorites</a>
+      <a href="#wifi">WiFi</a>
+      <a href="#updates">Updates</a>
+    </nav>
+    <div class="top-actions">
+      <span id="sv" class="save-note" aria-live="polite"></span>
+      <button id="saveBtn" type="button" class="btn btn-primary" onclick="save()" disabled>Save settings</button>
+    </div>
+  </div>
+</header>
+
+<main id="top" class="wrap">
+  <section class="stage" aria-label="Live scoreboard monitor">
+    <div class="bezel">
+      <div class="bezel-top">
+        <h1 class="bezel-title">Live matrix preview</h1>
+        <button type="button" class="bezel-step" onclick="nextGame()">Next game</button>
+      </div>
+      <div class="matrix-well">
+        <canvas id="cv" width="768" height="384" aria-label="Live 64 by 32 LED scoreboard mirror"></canvas>
+      </div>
+      <div id="st" class="telemetry num">Connecting to scoreboard...</div>
+    </div>
+
+    <div class="panel queue-panel">
+      <div class="panel-head">
+        <h2>On the board</h2>
+        <span id="gc" class="panel-meta num"></span>
+      </div>
+      <div id="games" class="games-list">
+        <p class="empty-msg">Loading games...</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="col">
+      <div id="display" class="panel">
+        <h2>Display and schedule</h2>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="brightness">LED brightness</label>
+            <span id="bv" class="field-val num">63%</span>
+          </div>
+          <input type="range" id="brightness" min="10" max="255">
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="rotationSec">Time per game</label>
+            <span id="rv" class="field-val num">7 sec</span>
+          </div>
+          <input type="range" id="rotationSec" min="3" max="30">
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="maxGames">Other games in rotation</label>
+            <span id="mv" class="field-val num">18 max</span>
+          </div>
+          <input type="range" id="maxGames" min="5" max="40">
+          <p class="hint">Favorite teams always stay in rotation above this limit.</p>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="field">
+          <span class="field-label">Time zone</span>
+          <div class="seg" role="radiogroup" aria-label="Time zone">
+            <input type="radio" name="tz" id="tz_est" value="EST5EDT,M3.2.0,M11.1.0"><label for="tz_est">Eastern</label>
+            <input type="radio" name="tz" id="tz_cst" value="CST6CDT,M3.2.0,M11.1.0"><label for="tz_cst">Central</label>
+            <input type="radio" name="tz" id="tz_mst" value="MST7MDT,M3.2.0,M11.1.0"><label for="tz_mst">Mountain</label>
+            <input type="radio" name="tz" id="tz_pst" value="PST8PDT,M3.2.0,M11.1.0"><label for="tz_pst">Pacific</label>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <label class="toggle-row" for="quietHoursEnabled">
+          <span class="toggle-copy">
+            <span class="toggle-title">Quiet hours</span>
+            <span class="toggle-desc">Blank display overnight unless a favorite team is live</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="quietHoursEnabled"><span class="switch-track"></span></span>
+        </label>
+
+        <div id="quietRow" class="time-row">
+          <input type="time" id="quietStart" aria-label="Quiet hours start">
+          <span>to</span>
+          <input type="time" id="quietEnd" aria-label="Quiet hours end">
+        </div>
+      </div>
+
+      <div id="wifi" class="panel">
+        <h2>WiFi network</h2>
+        <p class="hint">Pick a nearby network or type a network name directly. Saving reboots the scoreboard onto the new WiFi.</p>
+        <div class="field">
+          <label for="ssid">Network name</label>
+          <div class="inline-row">
+            <select id="ssid" class="grow" aria-label="Scanned WiFi networks"><option value="">Click Scan to search networks</option></select>
+            <button type="button" class="btn" onclick="scan()">Scan</button>
+          </div>
+          <input type="text" id="ssidCustom" placeholder="Or enter hidden network name" aria-label="Manual WiFi network name">
+        </div>
+        <div class="field">
+          <label for="pass">Password</label>
+          <div class="pass-wrap">
+            <input id="pass" type="password" autocomplete="current-password">
+            <button type="button" class="pass-toggle" onclick="togglePass(this)">Show</button>
+          </div>
+        </div>
+        <div class="action-row">
+          <button type="button" class="btn btn-primary" onclick="wifi()">Save and reboot</button>
+          <p id="wf" class="status-line" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div id="leagues-sec" class="panel">
+        <h2>Leagues</h2>
+        <p class="hint">Choose which leagues the scoreboard fetches from ESPN.</p>
+        <div id="leagues" class="league-grid"></div>
+      </div>
+
+      <div id="favorites" class="panel">
+        <div class="panel-head">
+          <h2>Favorite teams</h2>
+          <span id="fc" class="panel-meta num"></span>
+        </div>
+        <p class="hint">Live favorite games pin to the display automatically. Find team IDs in ESPN team URLs, such as espn.com/college-football/team/_/id/66.</p>
+        <div id="favs" class="fav-list"></div>
+        <div class="fav-add">
+          <select id="fl" aria-label="Favorite team league"></select>
+          <input type="text" id="fid" placeholder="ESPN ID" inputmode="numeric" aria-label="ESPN team ID">
+          <input type="text" id="fab" placeholder="Abbr" maxlength="5" aria-label="Team abbreviation">
+          <button type="button" class="btn" onclick="addFav()">Add team</button>
+        </div>
+      </div>
+
+      <div id="updates" class="panel">
+        <h2>Remote updates</h2>
+        <label class="toggle-row" for="autoRemoteSync">
+          <span class="toggle-copy">
+            <span class="toggle-title">Automatic GitHub sync</span>
+            <span class="toggle-desc">Check for config and firmware updates on boot and every 6 hours</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="autoRemoteSync"><span class="switch-track"></span></span>
+        </label>
+        <div class="action-row">
+          <button type="button" class="btn" onclick="syncNow()">Sync config now</button>
+          <button type="button" class="btn" onclick="otaNow()">Check firmware</button>
+        </div>
+        <p id="rs" class="status-line">Checking status...</p>
+      </div>
+    </div>
+  </section>
+</main>
+
 <script>
-const LG=['nfl','cfb','cbb','wcbb','wnba','mlb','nba','nhl'],LN={nfl:'NFL',cfb:'College Football',cbb:"Men's College BB",wcbb:"Women's College BB",wnba:'WNBA',mlb:'MLB',nba:'NBA',nhl:'NHL'};
-let S={};const $=i=>document.getElementById(i);
-function post(u,b){return fetch(u,{method:'POST',body:b?JSON.stringify(b):''}).then(r=>r.json()).catch(e=>({}))}
-LG.forEach(k=>{$('fl').innerHTML+=`<option value="${k}">${LN[k]}</option>`;
-$('leagues').innerHTML+=`<label><input type="checkbox" id="lg_${k}"> ${LN[k]}</label>`});
-function renderFavs(){$('favs').innerHTML=S.favorites.map((f,i)=>`<span class="pill">${f.abbr||f.id} <small>${f.l}</small><b onclick="S.favorites.splice(${i},1);renderFavs()">x</b></span>`).join('')}
-function addFav(){if(!$('fid').value)return;S.favorites.push({l:$('fl').value,id:$('fid').value.trim(),abbr:$('fab').value.trim().toUpperCase()});$('fid').value='';$('fab').value='';renderFavs()}
-function fill(){['brightness','rotationSec','maxGames','quietStart','quietEnd','tz'].forEach(k=>$(k).value=S[k]);
-['quietHoursEnabled','demoMode','autoRemoteSync'].forEach(k=>$(k).checked=S[k]);
-LG.forEach(k=>$('lg_'+k).checked=S.leagues[k]);$('bv').textContent=S.brightness;$('rv').textContent=S.rotationSec;$('mv').textContent=S.maxGames;renderFavs()}
-function save(){['brightness','rotationSec','maxGames'].forEach(k=>S[k]=+$(k).value);['quietStart','quietEnd','tz'].forEach(k=>S[k]=$(k).value);
-['quietHoursEnabled','demoMode','autoRemoteSync'].forEach(k=>S[k]=$(k).checked);LG.forEach(k=>S.leagues[k]=$('lg_'+k).checked);
-post('/api/settings',S).then(()=>{$('sv').textContent='Saved '+new Date().toLocaleTimeString()})}
-['brightness','rotationSec','maxGames'].forEach(k=>$(k).oninput=()=>{$({brightness:'bv',rotationSec:'rv',maxGames:'mv'}[k]).textContent=$(k).value;if(k=='brightness'){S.brightness=+$(k).value;post('/api/settings',{brightness:S.brightness})}});
-function scan(){$('wf').textContent='Scanning...';fetch('/api/wifi/scan').then(r=>r.json()).then(l=>{$('ssid').innerHTML=l.map(n=>`<option>${n}</option>`).join('');$('wf').textContent=l.length+' networks'})}
-function wifi(){post('/api/wifi/save',{ssid:$('ssid').value,pass:$('pass').value});$('wf').textContent='Saved. Rebooting - reconnect to the new network.'}
-function info(){fetch('/api/state').then(r=>r.json()).then(s=>{$('st').textContent=`v${s.fw} | ${s.ip} | RSSI ${s.rssi} | ${s.mode} | ${s.games} games | fetch: ${s.fetch}`;$('rs').textContent=s.remote})}
+const LG=['nfl','cfb','cbb','wcbb','wnba','mlb','nba','nhl'];
+const LN={nfl:'NFL',cfb:'College Football',cbb:"Men's College BB",wcbb:"Women's College BB",wnba:'WNBA',mlb:'MLB',nba:'NBA',nhl:'NHL'};
+let S={leagues:{},favorites:[]},activeKey='',bTimer=null,frameBusy=false;
+const $=id=>document.getElementById(id);
+function esc(t){return String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function post(u,b){return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):''}).then(r=>r.json()).catch(()=>({}))}
+function markDirty(){const n=$('sv');n.textContent='Unsaved changes';n.className='save-note dirty'}
+
+LG.forEach(k=>{
+  $('fl').insertAdjacentHTML('beforeend',`<option value="${k}">${LN[k]}</option>`);
+  $('leagues').insertAdjacentHTML('beforeend',
+    `<label class="toggle-row" for="lg_${k}"><span class="toggle-title">${LN[k]}</span><span class="switch"><input type="checkbox" id="lg_${k}"><span class="switch-track"></span></span></label>`);
+});
+
+function renderFavs(){
+  const list=S.favorites||[];
+  $('fc').textContent=list.length+(list.length===1?' team':' teams');
+  if(!list.length){$('favs').innerHTML='<p class="empty-msg">No favorite teams added yet.</p>';return}
+  $('favs').innerHTML=list.map((f,i)=>
+    `<div class="fav-row"><div class="fav-info"><span class="fav-abbr">${esc(f.abbr||f.id)}</span><span class="fav-meta">${esc(LN[f.l]||f.l)} &middot; ID <span class="num">${esc(f.id)}</span></span></div><button type="button" class="btn btn-link" onclick="rmFav(${i})">Remove</button></div>`).join('');
+}
+function rmFav(i){S.favorites.splice(i,1);renderFavs();markDirty()}
+function addFav(){
+  const id=$('fid').value.trim();
+  if(!/^\d{1,12}$/.test(id)){
+    const n=$('sv');n.textContent='ESPN ID must be digits only';n.className='save-note dirty';
+    return;
+  }
+  S.favorites.push({l:$('fl').value,id,abbr:$('fab').value.trim().toUpperCase().slice(0,6)});
+  $('fid').value='';$('fab').value='';
+  renderFavs();markDirty();
+}
+
+function paintRange(el){
+  const pct=((+el.value-+el.min)/(+el.max-+el.min))*100;
+  el.style.background=`linear-gradient(to right,var(--accent) ${pct}%,var(--border) ${pct}%)`;
+}
+function syncQuietUi(){$('quietRow').classList.toggle('disabled',!$('quietHoursEnabled').checked)}
+function updateSliderLabels(){
+  $('bv').textContent=Math.round((+$('brightness').value/255)*100)+'%';
+  $('rv').textContent=$('rotationSec').value+' sec';
+  $('mv').textContent=$('maxGames').value+' max';
+  ['brightness','rotationSec','maxGames'].forEach(k=>paintRange($(k)));
+}
+
+function fill(){
+  $('brightness').value=S.brightness;
+  $('rotationSec').value=S.rotationSec;
+  $('maxGames').value=S.maxGames;
+  $('quietStart').value=S.quietStart;
+  $('quietEnd').value=S.quietEnd;
+  ['quietHoursEnabled','autoRemoteSync'].forEach(k=>$(k).checked=!!S[k]);
+  document.querySelectorAll('input[name=tz]').forEach(r=>r.checked=(r.value===S.tz));
+  LG.forEach(k=>$('lg_'+k).checked=!!(S.leagues&&S.leagues[k]));
+  updateSliderLabels();
+  syncQuietUi();
+  renderFavs();
+}
+
+function save(){
+  S.brightness=+$('brightness').value;
+  S.rotationSec=+$('rotationSec').value;
+  S.maxGames=+$('maxGames').value;
+  S.quietStart=$('quietStart').value;
+  S.quietEnd=$('quietEnd').value;
+  const tzSel=document.querySelector('input[name=tz]:checked');
+  if(tzSel)S.tz=tzSel.value;
+  ['quietHoursEnabled','autoRemoteSync'].forEach(k=>S[k]=$(k).checked);
+  S.leagues=S.leagues||{};
+  LG.forEach(k=>S.leagues[k]=$('lg_'+k).checked);
+  const n=$('sv'),btn=$('saveBtn');
+  n.textContent='Saving...';n.className='save-note';
+  btn.textContent='Saving...';
+  post('/api/settings',S).then(r=>{
+    if(r&&r.ok){
+      n.textContent='Saved '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+      n.className='save-note ok';
+      btn.textContent='Saved';
+      setTimeout(()=>{btn.textContent='Save settings'},2200);
+      setTimeout(loadGames,1200);
+    }else{
+      n.textContent='Save failed';n.className='save-note dirty';
+      btn.textContent='Save settings';
+    }
+  });
+}
+
+$('brightness').oninput=()=>{
+  updateSliderLabels();
+  S.brightness=+$('brightness').value;
+  clearTimeout(bTimer);
+  bTimer=setTimeout(()=>post('/api/settings',{brightness:S.brightness}),120);
+};
+$('rotationSec').oninput=()=>{updateSliderLabels();markDirty()};
+$('maxGames').oninput=()=>{updateSliderLabels();markDirty()};
+$('quietHoursEnabled').onchange=()=>{syncQuietUi();markDirty()};
+['quietStart','quietEnd','autoRemoteSync'].forEach(k=>$(k).onchange=markDirty);
+document.querySelectorAll('input[name=tz]').forEach(r=>r.onchange=markDirty);
+LG.forEach(k=>$('lg_'+k).onchange=markDirty);
+
+function nextGame(){post('/api/rotation/next').then(()=>{setTimeout(frame,80);setTimeout(info,150)})}
+function syncNow(){$('rs').textContent='Syncing remote config...';post('/api/remote/sync').then(()=>setTimeout(info,1200))}
+function otaNow(){$('rs').textContent='Checking GitHub for firmware...';post('/api/ota/check').then(()=>setTimeout(info,1500))}
+function togglePass(btn){const p=$('pass');const show=p.type==='password';p.type=show?'text':'password';btn.textContent=show?'Hide':'Show'}
+
+let scanTimer=null,didAutoScan=false;
+function scan(tries=0){
+  clearTimeout(scanTimer);
+  if(tries===0)$('wf').textContent='Scanning nearby networks...';
+  fetch('/api/wifi/scan').then(r=>r.json()).then(res=>{
+    if(res&&res.scanning){
+      if(tries<15){scanTimer=setTimeout(()=>scan(tries+1),700);}
+      else{$('wf').textContent='Scan timed out. Try again.';}
+      return;
+    }
+    const l=(res&&res.networks)?res.networks:[];
+    $('ssid').innerHTML=l.length?l.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join(''):'<option value="">No networks found</option>';
+    $('wf').textContent=l.length+' networks found';
+  }).catch(()=>{$('wf').textContent='Scan unavailable'});
+}
+function wifi(){
+  const net=$('ssidCustom').value.trim()||$('ssid').value;
+  const pw=$('pass').value;
+  if(!net){$('wf').textContent='Choose or enter a network name first.';return}
+  if(pw.length>0&&pw.length<8){$('wf').textContent='WiFi password must be at least 8 characters (or blank for open WiFi).';return}
+  post('/api/wifi/save',{ssid:net,pass:pw}).then(r=>{
+    if(r&&r.ok){
+      $('wf').textContent='Saved. Rebooting onto '+net+'. Reconnect your device to that network.';
+    }else{
+      $('wf').textContent=(r&&r.err)?('Failed: '+r.err):'Failed to save WiFi settings.';
+    }
+  });
+}
+
+function renderGames(list){
+  $('gc').textContent=list.length+(list.length===1?' game':' games');
+  if(!list.length){
+    $('games').innerHTML='<p class="empty-msg">No active games loaded yet. Enable leagues below or wait for the next ESPN refresh.</p>';
+    return;
+  }
+  $('games').innerHTML=list.map(g=>{
+    const isAct=activeKey&&g.key===activeKey;
+    const pre=g.state==='pre';
+    const sub=[g.league,g.broadcast].filter(Boolean).join(' · ');
+    return `<div class="game-row${isAct?' active':''}">
+      <div class="matchup">
+        <div class="team-line"><span class="team-id"><span class="swatch" style="background:${esc(g.awayColor)}"></span>${g.awayRank?`<span class="rank num">${g.awayRank}</span>`:''}<span class="abbr">${esc(g.away)}</span></span><span class="score num">${pre?'':g.awayScore}</span></div>
+        <div class="team-line"><span class="team-id"><span class="swatch" style="background:${esc(g.homeColor)}"></span>${g.homeRank?`<span class="rank num">${g.homeRank}</span>`:''}<span class="abbr">${esc(g.home)}</span></span><span class="score num">${pre?'':g.homeScore}</span></div>
+      </div>
+      <div class="game-meta"><span class="game-status num">${esc(g.status)}</span><span class="game-sub">${esc(sub)}</span></div>
+    </div>`;
+  }).join('');
+}
+
+let lastGames=[];
+function loadGames(){
+  fetch('/api/games').then(r=>r.json()).then(l=>{lastGames=l||[];renderGames(lastGames)}).catch(()=>{});
+}
+function info(){
+  fetch('/api/state').then(r=>r.json()).then(s=>{
+    const prevKey=activeKey;
+    activeKey=s.activeKey||'';
+    $('st').innerHTML=`<span><strong>Live ESPN</strong> &middot; ${esc(s.ip)} &middot; ${s.rssi} dBm</span><span>v${esc(s.fw)} &middot; ${s.games} games &middot; ${esc(s.fetch)}</span>`;
+    $('rs').textContent=s.remote||'Ready';
+    if(s.apMode&&!didAutoScan){didAutoScan=true;scan();}
+    if(prevKey!==activeKey&&lastGames.length)renderGames(lastGames);
+  }).catch(()=>{});
+}
+
 const cv=$('cv'),cx=cv.getContext('2d');
-function frame(){fetch('/api/frame').then(r=>r.arrayBuffer()).then(b=>{const d=new Uint8Array(b);cx.fillStyle='#000';cx.fillRect(0,0,640,320);
-for(let y=0;y<32;y++)for(let x=0;x<64;x++){const i=(y*64+x)*2,v=(d[i]<<8)|d[i+1],r=(v>>11)<<3,g=((v>>5)&63)<<2,bl=(v&31)<<3;
-cx.fillStyle=(r|g|bl)?`rgb(${r},${g},${bl})`:'#161616';cx.beginPath();cx.arc(x*10+5,y*10+5,4,0,7);cx.fill()}}).catch(()=>{})}
-fetch('/api/settings').then(r=>r.json()).then(s=>{S=s;fill();scan();info()});
-setInterval(frame,300);setInterval(info,5000);
-</script></body></html>)rawliteral";
+function frame(){
+  if(frameBusy)return;
+  frameBusy=true;
+  fetch('/api/frame').then(r=>r.arrayBuffer()).then(b=>{
+    const d=new Uint8Array(b);
+    if(d.length<4096)return;
+    cx.fillStyle='#040507';
+    cx.fillRect(0,0,768,384);
+    for(let y=0;y<32;y++){
+      for(let x=0;x<64;x++){
+        const i=(y*64+x)*2,v=(d[i]<<8)|d[i+1];
+        const r=(v>>11)<<3,g=((v>>5)&63)<<2,bl=(v&31)<<3;
+        const px=x*12+6,py=y*12+6;
+        if(r|g|bl){
+          cx.fillStyle=`rgba(${r},${g},${bl},0.22)`;
+          cx.beginPath();cx.arc(px,py,5.6,0,6.283);cx.fill();
+          cx.fillStyle=`rgb(${r},${g},${bl})`;
+          cx.beginPath();cx.arc(px,py,4.2,0,6.283);cx.fill();
+        }else{
+          cx.fillStyle='#14171d';
+          cx.beginPath();cx.arc(px,py,3.8,0,6.283);cx.fill();
+        }
+      }
+    }
+  }).catch(()=>{}).finally(()=>{frameBusy=false});
+}
+
+fetch('/api/settings').then(r=>{
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  return r.json();
+}).then(s=>{
+  S=s;fill();$('saveBtn').disabled=false;info();loadGames();
+}).catch(()=>{
+  const n=$('sv');n.textContent='Failed to load settings — reload page';n.className='save-note dirty';
+  info();
+});
+frame();
+setInterval(frame,250);
+setInterval(info,3000);
+setInterval(loadGames,10000);
+</script>
+</body>
+</html>)rawliteral";
 
 class WebPortal {
  public:
@@ -75,23 +1000,55 @@ class WebPortal {
   FrameBuffer& fb;
   StorageManager& storage;
   bool apMode = false;
+  String apPass;
+  bool pendingReboot = false;
+  uint32_t rebootAtMs = 0;
 
   WebPortal(FrameBuffer& f, StorageManager& s) : fb(f), storage(s) {}
 
   void startAp() {
     apMode = true;
     app().apMode = true;
+    apPass = storage.getOrCreateApPassword();
     WiFi.mode(WIFI_AP_STA);
-    WiFi.softAP("Scoreboard-Setup");
+    WiFi.softAP("Scoreboard-Setup", apPass.c_str());
     dns.start(53, "*", WiFi.softAPIP());
-    logf("AP mode: Scoreboard-Setup at %s", WiFi.softAPIP().toString().c_str());
+    logf("AP mode: Scoreboard-Setup (pass: %s) at %s", apPass.c_str(), WiFi.softAPIP().toString().c_str());
   }
 
   void startMdns() {
     if (MDNS.begin("scoreboard")) MDNS.addService("http", "tcp", 80);
   }
 
+  static String originHost(const String& origin) {
+    int scheme = origin.indexOf("://");
+    if (scheme < 0) return "";
+    int start = scheme + 3;
+    int slash = origin.indexOf('/', start);
+    return (slash > start) ? origin.substring(start, slash) : origin.substring(start);
+  }
+
+  // Blocks cross-site browser POSTs (CSRF) and oversized payloads.
+  bool requireValidPost(size_t maxBody = 4096) {
+    if (server.hasHeader("Origin")) {
+      String orig = originHost(server.header("Origin"));
+      String host = server.header("Host");
+      if (!orig.length() || !host.length() || !orig.equalsIgnoreCase(host)) {
+        server.send(403, "application/json", "{\"ok\":false,\"err\":\"forbidden origin\"}");
+        return false;
+      }
+    }
+    if (server.arg("plain").length() > maxBody) {
+      server.send(413, "application/json", "{\"ok\":false,\"err\":\"payload too large\"}");
+      return false;
+    }
+    return true;
+  }
+
   void begin() {
+    const char* hdrKeys[] = {"Origin", "Host"};
+    server.collectHeaders(hdrKeys, 2);
+
     server.on("/", HTTP_GET, [this]() { server.send_P(200, "text/html", INDEX_HTML); });
 
     server.on("/api/frame", HTTP_GET, [this]() {
@@ -103,16 +1060,23 @@ class WebPortal {
 
     server.on("/api/state", HTTP_GET, [this]() {
       JsonDocument d;
-      LockGuard g;
-      d["fw"] = FW_VERSION;
-      d["ip"] = apMode ? WiFi.softAPIP().toString() : WiFi.localIP().toString();
-      d["rssi"] = WiFi.RSSI();
-      d["mode"] = app().settings.demoMode ? "DEMO" : "LIVE ESPN";
-      d["games"] = (int)app().games.size();
-      d["fetch"] = app().fetchStatus;
-      d["remote"] = app().remoteStatus;
+      {
+        LockGuard g;
+        d["fw"] = FW_VERSION;
+        d["ip"] = apMode ? WiFi.softAPIP().toString() : WiFi.localIP().toString();
+        d["rssi"] = WiFi.RSSI();
+        d["apMode"] = apMode;
+        d["mode"] = "LIVE ESPN";
+        d["games"] = (int)app().games.size();
+        d["fetch"] = app().fetchStatus;
+        d["remote"] = app().remoteStatus;
+        d["activeKey"] = app().activeGameKey;
+        d["heap"] = (uint32_t)ESP.getFreeHeap();
+        d["maxAlloc"] = (uint32_t)ESP.getMaxAllocHeap();
+      }
       String out;
       serializeJson(d, out);
+      server.sendHeader("Cache-Control", "no-store");
       server.send(200, "application/json", out);
     });
 
@@ -123,6 +1087,7 @@ class WebPortal {
         LockGuard g;
         for (auto& gm : app().games) {
           JsonObject o = a.add<JsonObject>();
+          o["key"] = gm.key;
           o["league"] = leagueInfo(gm.league).tag;
           o["away"] = gm.awayAbbr;
           o["home"] = gm.homeAbbr;
@@ -136,6 +1101,7 @@ class WebPortal {
           snprintf(cbuf, sizeof(cbuf), "#%06X", (unsigned)gm.homeColor);
           o["homeColor"] = cbuf;
           o["status"] = gm.statusText;
+          o["state"] = gm.state == GS_PRE ? "pre" : (gm.state == GS_FINAL ? "final" : (gm.state == GS_BREAK ? "break" : "live"));
           o["fav"] = gm.isFavorite;
           o["priority"] = gm.priority;
           o["broadcast"] = gm.broadcast;
@@ -143,7 +1109,14 @@ class WebPortal {
       }
       String out;
       serializeJson(d, out);
+      server.sendHeader("Cache-Control", "no-store");
       server.send(200, "application/json", out);
+    });
+
+    server.on("/api/rotation/next", HTTP_POST, [this]() {
+      if (!requireValidPost(256)) return;
+      app().forceNextGame = true;
+      server.send(200, "application/json", "{\"ok\":true}");
     });
 
     server.on("/api/settings", HTTP_GET, [this]() {
@@ -154,12 +1127,14 @@ class WebPortal {
       }
       String out;
       serializeJson(d, out);
+      server.sendHeader("Cache-Control", "no-store");
       server.send(200, "application/json", out);
     });
 
     server.on("/api/settings", HTTP_POST, [this]() {
+      if (!requireValidPost(4096)) return;
       JsonDocument d;
-      if (deserializeJson(d, server.arg("plain"))) {
+      if (deserializeJson(d, server.arg("plain"), DeserializationOption::NestingLimit(12))) {
         server.send(400, "application/json", "{\"ok\":false}");
         return;
       }
@@ -172,34 +1147,81 @@ class WebPortal {
       server.send(200, "application/json", "{\"ok\":true}");
     });
 
+    // Non-blocking async WiFi scan so Core 1 display and HTTP responses never freeze.
     server.on("/api/wifi/scan", HTTP_GET, [this]() {
-      int n = WiFi.scanNetworks();
+      int n = WiFi.scanComplete();
+      if (n == WIFI_SCAN_FAILED) {
+        WiFi.scanNetworks(true);
+        server.sendHeader("Cache-Control", "no-store");
+        server.send(202, "application/json", "{\"scanning\":true}");
+        return;
+      }
+      if (n == WIFI_SCAN_RUNNING) {
+        server.sendHeader("Cache-Control", "no-store");
+        server.send(202, "application/json", "{\"scanning\":true}");
+        return;
+      }
+      struct NetEntry {
+        String ssid;
+        int32_t rssi;
+      };
+      std::vector<NetEntry> nets;
+      for (int i = 0; i < n; i++) {
+        String s = WiFi.SSID(i);
+        if (!s.length()) continue;
+        int32_t r = WiFi.RSSI(i);
+        bool found = false;
+        for (auto& e : nets) {
+          if (e.ssid == s) {
+            if (r > e.rssi) e.rssi = r;
+            found = true;
+            break;
+          }
+        }
+        if (!found) nets.push_back({s, r});
+      }
+      WiFi.scanDelete();
+      std::sort(nets.begin(), nets.end(), [](const NetEntry& a, const NetEntry& b) { return a.rssi > b.rssi; });
       JsonDocument d;
-      JsonArray a = d.to<JsonArray>();
-      for (int i = 0; i < n; i++)
-        if (WiFi.SSID(i).length()) a.add(WiFi.SSID(i));
+      d["scanning"] = false;
+      JsonArray a = d["networks"].to<JsonArray>();
+      for (size_t i = 0; i < nets.size() && i < 32; i++) a.add(nets[i].ssid);
       String out;
       serializeJson(d, out);
+      server.sendHeader("Cache-Control", "no-store");
       server.send(200, "application/json", out);
     });
 
     server.on("/api/wifi/save", HTTP_POST, [this]() {
+      if (!requireValidPost(512)) return;
       JsonDocument d;
-      if (deserializeJson(d, server.arg("plain")) || !d["ssid"].is<const char*>()) {
-        server.send(400, "application/json", "{\"ok\":false}");
+      if (deserializeJson(d, server.arg("plain"), DeserializationOption::NestingLimit(6)) || !d["ssid"].is<const char*>()) {
+        server.send(400, "application/json", "{\"ok\":false,\"err\":\"invalid json\"}");
         return;
       }
-      storage.setWifi(d["ssid"].as<String>(), d["pass"] | "");
+      String ssid = d["ssid"].as<String>();
+      String pass = d["pass"] | "";
+      if (ssid.length() < 1 || ssid.length() > 32) {
+        server.send(400, "application/json", "{\"ok\":false,\"err\":\"SSID must be 1-32 chars\"}");
+        return;
+      }
+      if (pass.length() > 0 && (pass.length() < 8 || pass.length() > 63)) {
+        server.send(400, "application/json", "{\"ok\":false,\"err\":\"password must be 8-63 chars\"}");
+        return;
+      }
+      storage.setWifi(ssid, pass);
       server.send(200, "application/json", "{\"ok\":true}");
-      delay(500);
-      ESP.restart();
+      pendingReboot = true;
+      rebootAtMs = millis() + 600;
     });
 
     server.on("/api/remote/sync", HTTP_POST, [this]() {
+      if (!requireValidPost(256)) return;
       app().forceSync = true;
       server.send(200, "application/json", "{\"ok\":true}");
     });
     server.on("/api/ota/check", HTTP_POST, [this]() {
+      if (!requireValidPost(256)) return;
       app().forceOta = true;
       server.send(200, "application/json", "{\"ok\":true}");
     });
@@ -218,5 +1240,9 @@ class WebPortal {
   void loop() {
     if (apMode) dns.processNextRequest();
     server.handleClient();
+    if (pendingReboot && (int32_t)(millis() - rebootAtMs) >= 0) {
+      pendingReboot = false;
+      ESP.restart();
+    }
   }
 };

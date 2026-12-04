@@ -9,7 +9,7 @@ class RotationEngine {
 
   // Returns false when there is nothing to show.
   bool current(const std::vector<GameInfo>& games, uint32_t now, uint32_t dwellMs, GameInfo& out,
-               uint32_t& slotElapsed) {
+               uint32_t& slotElapsed, bool* hasMultiple = nullptr, bool forceNext = false) {
     std::vector<int> list;
     for (int i = 0; i < (int)games.size(); i++)
       if (games[i].isFavorite && games[i].state == GS_LIVE) list.push_back(i);
@@ -41,6 +41,7 @@ class RotationEngine {
         for (int i = 0; i < (int)games.size(); i++) list.push_back(i);  // already priority sorted
       }
     }
+    if (hasMultiple) *hasMultiple = list.size() > 1;
     if (list.empty()) return false;
     int pos = -1;
     for (int k = 0; k < (int)list.size(); k++)
@@ -48,7 +49,7 @@ class RotationEngine {
     if (pos < 0) {
       pos = 0;
       slotStart = now;
-    } else if (now - slotStart >= dwellMs && list.size() > 1) {
+    } else if ((forceNext || now - slotStart >= dwellMs) && list.size() > 1) {
       pos = (pos + 1) % list.size();
       slotStart = now;
     } else if (now - slotStart >= dwellMs) {

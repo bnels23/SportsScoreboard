@@ -1,8 +1,8 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <esp_ota_ops.h>
 #include <time.h>
 #include "Config.h"
-#include "DemoData.h"
 #include "DisplayRenderer.h"
 #include "FrameBuffer.h"
 #include "RemoteUpdater.h"
@@ -16,10 +16,10 @@ static StorageManager storage;
 static DisplayRenderer renderer(fb);
 static WebPortal portal(fb, storage);
 static RotationEngine rotation;
-static DemoData demo;
 static volatile bool g_refetch = false;
 static bool g_hasSavedWifi = false;
-static uint32_t splashUntil = 0, toastUntil = 0, bootPressStart = 0, apStartMs = 0;
+static bool g_showToast = false;
+static uint32_t splashUntil = 0, toastUntil = 0, bootPressStart = 0, apStartMs = 0, wifiDownSince = 0;
 static String g_ip;
 
 static void applyTimezone() {
@@ -48,30 +48,26 @@ static void netTask(void*) {
   SportsFetcher fetcher;
   RemoteUpdater remote(storage);
   uint32_t nextFetch = 0, nextRemote = 0;
-  bool wasDemo = false;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(300));
     if (WiFi.status() != WL_CONNECTED) continue;
     uint32_t now = millis();
-    bool autoSync, demoOn;
+    bool autoSync;
     {
       LockGuard g;
       autoSync = app().settings.autoRemoteSync;
-      demoOn = app().settings.demoMode;
     }
     if (g_refetch) { g_refetch = false; nextFetch = 0; }
-    if (wasDemo && !demoOn) nextFetch = 0;
-    wasDemo = demoOn;
 
     if (app().forceSync) { app().forceSync = false; remote.syncConfig(); }
     if (app().forceOta) { app().forceOta = false; remote.checkFirmware(true); }
-    if (autoSync && (int32_t)(now - nextRemote) >= 0) {
+    if (autoSync && RemoteUpdater::clockReady() && (int32_t)(now - nextRemote) >= 0) {
       bool ok = remote.syncConfig();
       bool deferred = ok ? remote.checkFirmware(false) : false;
       nextRemote = millis() + (!ok ? 10 * 60 * 1000UL : (deferred ? 15 * 60 * 1000UL : 6UL * 3600 * 1000));
     }
 
-    if (!demoOn && (int32_t)(millis() - nextFetch) >= 0) {
+    if ((int32_t)(millis() - nextFetch) >= 0) {
       Settings s;
       {
         LockGuard g;
@@ -134,15 +130,36 @@ void setup() {
     configTzTime(app().settings.tzPosix.c_str(), "pool.ntp.org", "time.nist.gov");
     portal.startMdns();
     toastUntil = millis() + 3000;
+    g_showToast = true;
     xTaskCreatePinnedToCore(netTask, "net", 20480, nullptr, 1, nullptr, 0);
   } else {
     portal.startAp();
     apStartMs = millis();
   }
   portal.begin();
+  // Confirm running OTA slot as valid when bootloader rollback is enabled.
+  esp_ota_mark_app_valid_cancel_rollback();
 }
 
 void loop() {
+  // While OTA flash writes are in progress on Core 0, render once and stay quiet to avoid flash cache contention.
+  static bool showedUpdating = false;
+  if (app().updating) {
+    if (!showedUpdating) {
+      showedUpdating = true;
+      int brightness;
+      {
+        LockGuard g;
+        brightness = app().settings.brightness;
+      }
+      renderer.message("UPDATING", "DO NOT", "UNPLUG", 0xFFAA22);
+      fb.flush(brightness);
+    }
+    delay(50);
+    return;
+  }
+  showedUpdating = false;
+
   portal.loop();
 
   // Hold BOOT 5s: forget WiFi and reboot into setup mode.
@@ -162,8 +179,21 @@ void loop() {
   // In setup mode with saved credentials (e.g. router still booting after a power outage): retry by rebooting.
   if (portal.apMode && g_hasSavedWifi && millis() - apStartMs > 5UL * 60 * 1000) ESP.restart();
 
-  static uint32_t lastFrame = 0, lastDemo = 0;
+  // Track post-boot WiFi drops in STA mode and auto-recover if disconnected too long.
   uint32_t now = millis();
+  if (!portal.apMode) {
+    if (WiFi.status() == WL_CONNECTED) {
+      wifiDownSince = 0;
+    } else {
+      if (!wifiDownSince) wifiDownSince = now ? now : 1;
+      if (now - wifiDownSince > 10UL * 60 * 1000) {
+        logf("WiFi offline >10m, rebooting to recover");
+        ESP.restart();
+      }
+    }
+  }
+
+  static uint32_t lastFrame = 0;
   if (now - lastFrame < 33) {
     delay(1);
     return;
@@ -174,57 +204,56 @@ void loop() {
     app().settingsChanged = false;
     applyTimezone();
     g_refetch = true;
-    LockGuard g;
-    if (!app().settings.demoMode && app().games.size() && app().games[0].key.startsWith("demo")) app().games.clear();
   }
 
   int brightness;
-  bool demoOn;
   Settings quietCopy;
   {
     LockGuard g;
     brightness = app().settings.brightness;
-    demoOn = app().settings.demoMode;
     quietCopy.quietHoursEnabled = app().settings.quietHoursEnabled;
     quietCopy.quietStartMin = app().settings.quietStartMin;
     quietCopy.quietEndMin = app().settings.quietEndMin;
-    if (demoOn && now - lastDemo >= 250) {
-      lastDemo = now;
-      demo.tick(app().games);
-    }
   }
 
-  if (app().updating) {
-    renderer.message("UPDATING", "DO NOT", "UNPLUG", 0xFFAA22);
-  } else if (portal.apMode) {
-    int page = (now / 3000) % 3;
+  if (g_showToast && (int32_t)(now - toastUntil) >= 0) g_showToast = false;
+
+  if (portal.apMode) {
+    int page = (now / 3000) % 4;
     if (page == 0) renderer.message("SETUP", "WIFI");
     else if (page == 1) renderer.message("JOIN", "SCOREBOARD", "SETUP");
+    else if (page == 2) renderer.message("PASSWORD", portal.apPass, "", 0x4CD4FF);
     else renderer.message("OPEN", "192.168", ".4.1");
-  } else if (now < toastUntil) {
+  } else if (g_showToast) {
     int dot1 = g_ip.indexOf('.', g_ip.indexOf('.') + 1);
-    renderer.message("ONLINE", g_ip.substring(0, dot1), g_ip.substring(dot1));
+    renderer.message("ONLINE", g_ip.substring(0, dot1), g_ip.substring(dot1), 0x38EE7C);
+  } else if (wifiDownSince && (now - wifiDownSince > 45000)) {
+    renderer.message("WIFI", "OFFLINE", "RETRYING", 0xFF6644);
   } else {
     GameInfo g;
     uint32_t slotElapsed = 0;
     bool have;
     bool favLive;
+    bool hasMultiple = false;
     uint32_t dwell;
     {
       LockGuard lg;
       dwell = app().settings.rotationSec * 1000UL;
-      have = rotation.current(app().games, now, dwell, g, slotElapsed);
+      bool stepNext = app().forceNextGame;
+      app().forceNextGame = false;
+      have = rotation.current(app().games, now, dwell, g, slotElapsed, &hasMultiple, stepNext);
+      app().activeGameKey = have ? g.key : "";
       favLive = RotationEngine::hasLiveFavorite(app().games);
     }
     if (inQuietHours(quietCopy) && !favLive) {
       renderer.blank();
     } else if (have) {
-      renderer.drawGame(g, now, slotElapsed);
+      renderer.drawGame(g, now, slotElapsed, dwell, hasMultiple);
     } else {
       bool loaded;
       {
         LockGuard lg;
-        loaded = app().lastFetchMs != 0 || demoOn;
+        loaded = app().lastFetchMs != 0;
       }
       if (loaded) renderer.message("NO GAMES", "", "", 0x707070);
       else renderer.splash(now, 0.5f);

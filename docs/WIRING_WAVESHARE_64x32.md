@@ -34,11 +34,15 @@ python -m platformio run -e esp32_hub75 -t upload
 ```
 
 ## Publishing an update to grandpa's house
-1. Bump `FW_VERSION` in `platformio.ini` (e.g. 1.0.1) and build both envs.
+1. Bump `FW_VERSION` in `platformio.ini` (e.g. 1.0.3) and build both envs.
 2. Copy `.pio/build/esp32_sim/firmware.bin` -> `firmware_sim.bin`, `.pio/build/esp32_hub75/firmware.bin` -> `firmware_hub75.bin`.
-3. `gh release create v1.0.1 firmware_sim.bin firmware_hub75.bin`
-4. Update `remote/version.json` (version + urls) and push to `main`.
-Scoreboards check on power-on and every 6 hours, and never reboot during a live favorite/top game.
+3. Compute the SHA-256 hashes (required by the scoreboard before flashing):
+   ```powershell
+   Get-FileHash firmware_sim.bin, firmware_hub75.bin -Algorithm SHA256
+   ```
+4. `gh release create v1.0.3 firmware_sim.bin firmware_hub75.bin`
+5. Update `remote/version.json` (`version`, `url_sim`, `url_hub75`, `sha256_sim`, `sha256_hub75`) and push to `main`.
+Scoreboards verify TLS certificates, allowlisted GitHub release URLs, and SHA-256 hashes on power-on and every 6 hours, and never reboot during a live favorite/top game.
 
 ## Changing teams/leagues remotely
 Edit `remote/config.json`, **increase `configVersion`**, push to `main`. WiFi settings are never touched.

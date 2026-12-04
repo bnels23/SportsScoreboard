@@ -30,29 +30,69 @@ _COLS = {
     'O': [0x3E, 0x41, 0x41, 0x41, 0x3E], 'W': [0x3F, 0x40, 0x38, 0x40, 0x3F], 'A': [0x7C, 0x12, 0x11, 0x12, 0x7C],
     'F': [0x7F, 0x09, 0x09, 0x09, 0x01], 'L': [0x7F, 0x40, 0x40, 0x40, 0x40],
 }
+_COLS3X5 = {
+    'W': [0x1F, 0x08, 0x04, 0x08, 0x1F], 'B': [0x1F, 0x15, 0x0A],
+}
 
 
-def draw_text(px, x, y, text, color):
-    for ch in text:
+def draw_text(px, x, y, text, color, prop=False):
+    for i, ch in enumerate(text):
+        if ch == ' ':
+            x += 3 if prop else 6
+            continue
         g = _COLS.get(ch.upper())
         if g:
-            for c in range(5):
-                for r in range(7):
-                    if g[c] & (1 << r):
-                        if 0 <= x + c < W and 0 <= y + r < H:
+            if prop:
+                nz = [c for c in range(5) if g[c]]
+                f, l = (nz[0], nz[-1]) if nz else (0, 1)
+                for c in range(f, l + 1):
+                    for r in range(7):
+                        if g[c] & (1 << r) and 0 <= x + (c - f) < W and 0 <= y + r < H:
+                            px[(y + r) * W + x + (c - f)] = color
+                x += (l - f + 1) + (1 if i + 1 < len(text) and text[i + 1] != ' ' else 0)
+            else:
+                for c in range(5):
+                    for r in range(7):
+                        if g[c] & (1 << r) and 0 <= x + c < W and 0 <= y + r < H:
                             px[(y + r) * W + x + c] = color
-        x += 6
+                x += 6
+
+
+def draw_text3x5(px, x, y, text, color):
+    for ch in text:
+        g = _COLS3X5.get(ch.upper())
+        if g:
+            for c, col in enumerate(g):
+                for r in range(5):
+                    if col & (1 << r) and 0 <= x + c < W and 0 <= y + r < H:
+                        px[(y + r) * W + x + c] = color
+            x += len(g) + 1
 
 
 def self_test_frame():
     px = [(0, 0, 0)] * (W * H)
-    draw_text(px, 1, 2, "UNI", (170, 68, 255))
-    draw_text(px, 1, 12, "IOWA", (255, 208, 0))
-    draw_text(px, 46, 2, "99", (255, 255, 255))
-    draw_text(px, 46, 12, "78", (255, 255, 255))
-    for x in range(1, W - 1):
-        px[21 * W + x] = (34, 85, 170)
-    draw_text(px, 17, 24, "FINAL", (51, 255, 102))
+    # 2px vertical team identity bars flush at x=0..1 (2px separation before text at x=4)
+    for y in range(1, 8):
+        px[y * W + 0] = px[y * W + 1] = (170, 68, 255)
+    for y in range(11, 18):
+        px[y * W + 0] = px[y * W + 1] = (122, 100, 0)
+    draw_text(px, 4, 1, "UNI", (170, 68, 255), prop=True)
+    draw_text(px, 4, 11, "IOWA", (158, 129, 0), prop=True)
+    # Winner caret + tabular scores
+    for dy in range(3):
+        px[(3 + dy) * W + 48] = (56, 238, 124)
+    px[4 * W + 49] = (56, 238, 124)
+    draw_text(px, 52, 1, "99", (255, 255, 255))
+    draw_text(px, 52, 11, "78", (120, 130, 146))
+    # Team-blended divider + gold favorite jewel
+    for x in range(W):
+        t = x / (W - 1)
+        px[20 * W + x] = (int(54 * (1 - t) + 49 * t), int(22 * (1 - t) + 40 * t), int(81 * (1 - t)))
+    for x, col in ((29, (143, 113, 24)), (30, (230, 184, 34)), (31, (255, 216, 77)),
+                   (32, (255, 216, 77)), (33, (230, 184, 34)), (34, (143, 113, 24))):
+        px[20 * W + x] = col
+    draw_text(px, 1, 23, "FINAL", (56, 238, 124), prop=True)
+    draw_text3x5(px, 50, 24, "WBB", (155, 170, 194))
     return px
 
 
@@ -169,9 +209,9 @@ def main():
 
     import tkinter as tk
     root = tk.Tk()
-    root.title("Don's Sports Center - 64x32 LED Simulator")
+    root.title("Sports Scoreboard - 64x32 LED Simulator")
     root.configure(bg="#1b1c20")
-    tk.Label(root, text="Don\u2019s Sports Center", bg="#1b1c20", fg="#eaeaea",
+    tk.Label(root, text="Sports Scoreboard", bg="#1b1c20", fg="#eaeaea",
              font=("Segoe UI", 20, "bold")).pack(pady=(10, 6))
     cw, ch = W * PITCH, H * PITCH
     cv = tk.Canvas(root, width=cw, height=ch, bg="#050505", highlightthickness=2, highlightbackground="#000")

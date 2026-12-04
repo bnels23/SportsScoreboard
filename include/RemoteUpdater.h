@@ -1,20 +1,25 @@
 #pragma once
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
-#include <HTTPUpdate.h>
+#include <Update.h>
 #include <WiFiClientSecure.h>
+#include <mbedtls/sha256.h>
+#include <time.h>
 #include "Config.h"
+#include "RootCerts.h"
 #include "RotationEngine.h"
 #include "StorageManager.h"
 
 struct AppState {
   Settings settings = defaultSettings();
   std::vector<GameInfo> games;
-  volatile bool forceSync = false;   // web: sync remote config now
-  volatile bool forceOta = false;    // web: check + install firmware now
-  volatile bool updating = false;    // firmware flash in progress (renderer shows UPDATING)
+  volatile bool forceSync = false;      // web: sync remote config now
+  volatile bool forceOta = false;       // web: check + install firmware now
+  volatile bool forceNextGame = false;  // web: advance rotation immediately
+  volatile bool updating = false;       // firmware flash in progress (renderer shows UPDATING)
   volatile bool apMode = false;
   volatile bool settingsChanged = false;
+  String activeGameKey = "";
   String remoteStatus = "not checked yet";
   String fetchStatus = "starting";
   uint32_t lastFetchMs = 0;
@@ -35,23 +40,58 @@ class RemoteUpdater {
     logf("remote: %s", s.c_str());
   }
 
+  static bool clockReady() { return time(nullptr) >= MIN_VALID_EPOCH; }
+
+  static bool isValidSha256Hex(const char* s) {
+    if (!s || strlen(s) != 64) return false;
+    for (int i = 0; i < 64; i++) {
+      char c = s[i];
+      bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+      if (!hex) return false;
+    }
+    return true;
+  }
+
+  static bool isAllowedOtaHost(const String& url) {
+    if (!url.startsWith("https://")) return false;
+    int hostStart = 8;
+    int slash = url.indexOf('/', hostStart);
+    String host = (slash > hostStart) ? url.substring(hostStart, slash) : url.substring(hostStart);
+    int colon = host.indexOf(':');
+    if (colon >= 0) host = host.substring(0, colon);
+    host.toLowerCase();
+    return host == "github.com" || host == "objects.githubusercontent.com" ||
+           host == "release-assets.githubusercontent.com" || host == "codeload.github.com";
+  }
+
   static bool getJson(const char* url, JsonDocument& doc) {
+    if (!clockReady()) {
+      setStatus("waiting for clock sync");
+      return false;
+    }
     WiFiClientSecure client;
-    client.setInsecure();
+    client.setCACert(ROOT_CA_CERTS);
     HTTPClient http;
     http.useHTTP10(true);
+    http.setConnectTimeout(8000);
     http.setTimeout(10000);
     if (!http.begin(client, url)) return false;
     http.addHeader("Cache-Control", "no-cache");
     int code = http.GET();
     if (code != 200) {
       http.end();
+      client.stop();
       setStatus(String("HTTP ") + code);
       return false;
     }
-    DeserializationError e = deserializeJson(doc, http.getStream());
+    DeserializationError e = deserializeJson(doc, http.getStream(), DeserializationOption::NestingLimit(16));
     http.end();
-    return !e;
+    client.stop();
+    if (e) {
+      setStatus(String("JSON error: ") + e.c_str());
+      return false;
+    }
+    return true;
   }
 
   // Applies GitHub config.json when its configVersion is newer. Never touches WiFi.
@@ -60,7 +100,7 @@ class RemoteUpdater {
     if (!getJson(REMOTE_CONFIG_URL, doc)) return false;
     LockGuard g;
     bool applied = storage.applyRemoteConfig(app().settings, doc);
-    app().settingsChanged = applied;
+    if (applied) app().settingsChanged = true;
     app().remoteStatus = applied ? String("config v") + app().settings.configVersion + " applied"
                                  : String("config up to date (v") + app().settings.configVersion + ")";
     logf("remote: %s", app().remoteStatus.c_str());
@@ -69,11 +109,154 @@ class RemoteUpdater {
 
   static bool newer(const char* a, const char* b) {  // a > b ?
     int a1 = 0, a2 = 0, a3 = 0, b1 = 0, b2 = 0, b3 = 0;
-    sscanf(a, "%d.%d.%d", &a1, &a2, &a3);
-    sscanf(b, "%d.%d.%d", &b1, &b2, &b3);
+    if (sscanf(a, "%d.%d.%d", &a1, &a2, &a3) != 3) return false;
+    if (sscanf(b, "%d.%d.%d", &b1, &b2, &b3) != 3) return false;
     if (a1 != b1) return a1 > b1;
     if (a2 != b2) return a2 > b2;
     return a3 > b3;
+  }
+
+  // Streams firmware over TLS-verified HTTPS with allowlisted redirects and mandatory SHA-256 check.
+  bool downloadAndFlash(const String& startUrl, const char* expectedSha256) {
+    if (!startUrl.startsWith(REMOTE_RELEASE_PREFIX)) {
+      setStatus("OTA rejected: untrusted URL");
+      return false;
+    }
+    if (!isValidSha256Hex(expectedSha256)) {
+      setStatus("OTA rejected: missing/invalid sha256");
+      return false;
+    }
+
+    String curUrl = startUrl;
+    for (int hop = 0; hop < 4; hop++) {
+      if (!isAllowedOtaHost(curUrl)) {
+        setStatus("OTA rejected: disallowed redirect host");
+        return false;
+      }
+      WiFiClientSecure client;
+      client.setCACert(ROOT_CA_CERTS);
+      HTTPClient http;
+      http.useHTTP10(true);
+      http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+      http.setConnectTimeout(8000);
+      http.setTimeout(15000);
+      const char* hdrs[] = {"Location"};
+      http.collectHeaders(hdrs, 1);
+      if (!http.begin(client, curUrl)) {
+        setStatus("OTA failed: connect setup");
+        return false;
+      }
+      http.addHeader("Cache-Control", "no-cache");
+      int code = http.GET();
+
+      if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+        String loc = http.header("Location");
+        http.end();
+        client.stop();
+        if (!loc.length()) {
+          setStatus("OTA failed: empty redirect");
+          return false;
+        }
+        curUrl = loc;
+        continue;
+      }
+
+      if (code != 200) {
+        http.end();
+        client.stop();
+        setStatus(String("OTA HTTP ") + code);
+        return false;
+      }
+
+      int contentLen = http.getSize();
+      size_t freeSpace = ESP.getFreeSketchSpace();
+      if (contentLen <= 0 || (size_t)contentLen > freeSpace) {
+        http.end();
+        client.stop();
+        setStatus("OTA failed: invalid firmware size");
+        return false;
+      }
+
+      if (!Update.begin((size_t)contentLen, U_FLASH)) {
+        String err = Update.errorString();
+        http.end();
+        client.stop();
+        setStatus(String("OTA begin failed: ") + err);
+        return false;
+      }
+
+      mbedtls_sha256_context sha;
+      mbedtls_sha256_init(&sha);
+      mbedtls_sha256_starts_ret(&sha, 0);
+
+      WiFiClient* stream = http.getStreamPtr();
+      uint8_t buf[2048];
+      size_t written = 0;
+      uint32_t lastReadMs = millis();
+      bool ok = true;
+
+      while (written < (size_t)contentLen) {
+        int avail = stream->available();
+        if (avail > 0) {
+          size_t toRead = min((size_t)avail, min(sizeof(buf), (size_t)contentLen - written));
+          int n = stream->readBytes(buf, toRead);
+          if (n <= 0) {
+            ok = false;
+            break;
+          }
+          lastReadMs = millis();
+          mbedtls_sha256_update_ret(&sha, buf, (size_t)n);
+          if (Update.write(buf, (size_t)n) != (size_t)n) {
+            ok = false;
+            break;
+          }
+          written += (size_t)n;
+        } else {
+          if (!http.connected() || (millis() - lastReadMs > 15000)) {
+            ok = false;
+            break;
+          }
+          delay(1);
+        }
+      }
+
+      uint8_t digest[32];
+      mbedtls_sha256_finish_ret(&sha, digest);
+      mbedtls_sha256_free(&sha);
+      http.end();
+      client.stop();
+
+      if (!ok || written != (size_t)contentLen) {
+        Update.abort();
+        setStatus("OTA failed: incomplete stream");
+        return false;
+      }
+
+      char hexDigest[65];
+      for (int i = 0; i < 32; i++) snprintf(hexDigest + i * 2, 3, "%02x", digest[i]);
+      hexDigest[64] = '\0';
+
+      if (strcasecmp(hexDigest, expectedSha256) != 0) {
+        Update.abort();
+        setStatus("OTA rejected: sha256 mismatch");
+        return false;
+      }
+
+      if (!Update.end(true)) {
+        String err = Update.errorString();
+        Update.abort();
+        setStatus(String("OTA finalize failed: ") + err);
+        return false;
+      }
+
+      setStatus("OTA verified, rebooting");
+      delay(300);
+      ESP.restart();
+      return true;
+    }
+
+    setStatus("OTA failed: too many redirects");
+    return false;
   }
 
   // Returns true if the check was deferred (live game) so the caller can retry soon.
@@ -83,8 +266,10 @@ class RemoteUpdater {
     const char* ver = doc["version"] | "0.0.0";
 #if USE_HUB75
     const char* url = doc["url_hub75"] | "";
+    const char* sha = doc["sha256_hub75"] | "";
 #else
     const char* url = doc["url_sim"] | "";
+    const char* sha = doc["sha256_sim"] | "";
 #endif
     if (!newer(ver, FW_VERSION) || !strlen(url)) {
       setStatus(String("firmware up to date (") + FW_VERSION + ")");
@@ -102,14 +287,8 @@ class RemoteUpdater {
     setStatus(String("installing firmware ") + ver);
     app().updating = true;
     delay(300);
-    WiFiClientSecure client;
-    client.setInsecure();
-    httpUpdate.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
-    httpUpdate.rebootOnUpdate(true);
-    t_httpUpdate_return r = httpUpdate.update(client, url);
-    app().updating = false;
-    setStatus(String("firmware update failed: ") + httpUpdate.getLastErrorString());
-    (void)r;
+    bool ok = downloadAndFlash(String(url), sha);
+    if (!ok) app().updating = false;
     return false;
   }
 };

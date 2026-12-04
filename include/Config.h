@@ -19,6 +19,9 @@ static const char* REMOTE_CONFIG_URL =
     "https://raw.githubusercontent.com/bnels23/SportsScoreboard/main/remote/config.json";
 static const char* REMOTE_VERSION_URL =
     "https://raw.githubusercontent.com/bnels23/SportsScoreboard/main/remote/version.json";
+static const char* REMOTE_RELEASE_PREFIX =
+    "https://github.com/bnels23/SportsScoreboard/releases/download/";
+static constexpr time_t MIN_VALID_EPOCH = 1700000000;  // Nov 2023; required before TLS cert validity checks
 
 // Universal HUB75 pinout: only safe, non-strapping output GPIOs, valid on 30-pin and 38-pin ESP32-WROOM-32 DevKits.
 namespace Pins {
@@ -90,7 +93,6 @@ struct Settings {
   int quietStartMin = 22 * 60 + 30;
   int quietEndMin = 6 * 60 + 30;
   String tzPosix = "CST6CDT,M3.2.0,M11.1.0";
-  bool demoMode = false;
   bool autoRemoteSync = true;
   bool leagueOn[L_COUNT];
   std::vector<FavoriteTeam> favorites;

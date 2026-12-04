@@ -7,101 +7,245 @@ class DisplayRenderer {
   FrameBuffer& fb;
   explicit DisplayRenderer(FrameBuffer& f) : fb(f) {}
 
-  static uint32_t hsv(float h, float s, float v) {
-    float r, g, b;
-    int i = (int)(h * 6);
-    float f = h * 6 - i, p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
-    switch (i % 6) {
-      case 0: r = v; g = t; b = p; break;
-      case 1: r = q; g = v; b = p; break;
-      case 2: r = p; g = v; b = t; break;
-      case 3: r = p; g = q; b = v; break;
-      case 4: r = t; g = p; b = v; break;
-      default: r = v; g = p; b = q; break;
-    }
-    return ((uint32_t)(r * 255) << 16) | ((uint32_t)(g * 255) << 8) | (uint32_t)(b * 255);
-  }
-
   static uint32_t dim(uint32_t c, float k) {
+    if (k <= 0.0f) return 0;
+    if (k >= 1.0f) return c;
     return ((uint32_t)(((c >> 16) & 255) * k) << 16) | ((uint32_t)(((c >> 8) & 255) * k) << 8) |
            (uint32_t)((c & 255) * k);
   }
 
-  // Team-color wave (ISU red / gold / UNI purple / Fever red) sweeping across the panel.
+  static uint32_t blend(uint32_t a, uint32_t b, float t) {
+    if (t <= 0.0f) return a;
+    if (t >= 1.0f) return b;
+    int r = (int)(((a >> 16) & 255) * (1.0f - t) + ((b >> 16) & 255) * t);
+    int g = (int)(((a >> 8) & 255) * (1.0f - t) + ((b >> 8) & 255) * t);
+    int bl = (int)((a & 255) * (1.0f - t) + (b & 255) * t);
+    return ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)bl;
+  }
+
+  void drawDiamond(int cx, int cy, uint32_t c) {
+    fb.set(cx, cy - 1, c);
+    fb.set(cx - 1, cy, c);
+    fb.set(cx, cy, c);
+    fb.set(cx + 1, cy, c);
+    fb.set(cx, cy + 1, c);
+  }
+
+  void drawWinnerCaret(int x, int y, uint32_t c) {
+    fb.set(x, y, c);
+    fb.set(x, y + 1, c);
+    fb.set(x, y + 2, c);
+    fb.set(x + 1, y + 1, c);
+  }
+
+  // Team-color wave (ISU cardinal / Iowa gold / UNI purple / Fever red) with crisp title reveal.
   void splash(uint32_t ms, float level = 1.0f) {
     static const uint32_t pal[5] = {0xFF2233, 0xFFD000, 0xAA44FF, 0xFFD000, 0xFF2A3C};
     fb.clear();
-    float t = ms / 600.0f;
+    float t = ms / 620.0f;
     for (int x = 0; x < MATRIX_W; x++) {
       for (int y = 0; y < MATRIX_H; y++) {
-        float ph = x * 0.09f + y * 0.05f - t;
-        float w = 0.5f + 0.5f * sinf(ph * 2.0f);
-        float idx = fmodf(ph * 0.6f + 100.0f, 5.0f);
+        float ph = x * 0.085f + y * 0.055f - t;
+        float w = 0.5f + 0.5f * sinf(ph * 1.9f);
+        float idx = fmodf(ph * 0.55f + 100.0f, 5.0f);
         uint32_t a = pal[(int)idx % 5], b = pal[((int)idx + 1) % 5];
         float f = idx - (int)idx;
-        auto mix = [&](int sh) { return (int)(((a >> sh) & 255) * (1 - f) + ((b >> sh) & 255) * f); };
-        uint32_t c = ((uint32_t)mix(16) << 16) | ((uint32_t)mix(8) << 8) | (uint32_t)mix(0);
-        fb.set(x, y, dim(c, (0.25f + 0.75f * w) * level));
+        uint32_t c = blend(a, b, f);
+        float bgScale = (level >= 0.9f && ms > 450) ? 0.52f : 1.0f;
+        fb.set(x, y, dim(c, (0.22f + 0.78f * w) * level * bgScale));
       }
+    }
+    if (level >= 0.9f && ms > 350) {
+      float fade = min(1.0f, (ms - 350) / 500.0f);
+      // Feathered dark band behind title so white/gold lettering pops cleanly on real LEDs.
+      for (int y = 5; y <= 25; y++) {
+        float yEdge = (y == 5 || y == 25) ? 0.45f : 1.0f;
+        for (int x = 4; x < MATRIX_W - 4; x++) {
+          float xEdge = (x == 4 || x == MATRIX_W - 5) ? 0.45f : 1.0f;
+          float k = 1.0f - 0.74f * fade * yEdge * xEdge;
+          fb.px[y][x][0] = (uint8_t)(fb.px[y][x][0] * k);
+          fb.px[y][x][1] = (uint8_t)(fb.px[y][x][1] * k);
+          fb.px[y][x][2] = (uint8_t)(fb.px[y][x][2] * k);
+        }
+      }
+      centered(8, "SPORTS", dim(0xFFFFFF, fade));
+      centered(17, "BOARD", dim(0xFFD000, fade));
     }
   }
 
   void centered(int y, const String& s, uint32_t c) {
-    int w = FrameBuffer::width5x7(s);
-    fb.text5x7(max(0, (MATRIX_W - w) / 2), y, s, c);
+    int w = FrameBuffer::width5x7Prop(s);
+    fb.text5x7Prop(max(0, (MATRIX_W - w) / 2), y, s, c);
   }
 
   void message(const String& l1, const String& l2 = "", const String& l3 = "", uint32_t c = 0xFFFFFF) {
     fb.clear();
-    centered(3, l1, c);
-    if (l2.length()) centered(13, l2, 0xFFD000);
-    if (l3.length()) centered(23, l3, 0x44DDFF);
+    uint32_t barCol = (c == 0xFFFFFF) ? 0x2A5288 : dim(c, 0.45f);
+    fb.hline(2, MATRIX_W - 3, 1, barCol);
+    fb.hline(2, MATRIX_W - 3, MATRIX_H - 2, barCol);
+    if (!l2.length() && !l3.length()) {
+      centered(12, l1, c);
+    } else if (!l3.length()) {
+      centered(7, l1, c);
+      centered(17, l2, 0xFFD000);
+    } else {
+      centered(4, l1, c);
+      centered(13, l2, 0xFFD000);
+      centered(22, l3, 0x4CD4FF);
+    }
   }
 
   void blank() { fb.clear(); }
 
   void drawTeamRow(int y, const String& abbr, uint32_t color, int rank, int score, bool showScore, bool poss,
-                   uint32_t scoreColor) {
-    int x = 1;
-    if (rank > 0 && rank <= 25) x += fb.rank3x5(x, y + 2, rank, 0x9E9E9E) + 1;
-    fb.text5x7(x, y, abbr, color);
+                   bool isWinner, bool isLoser, bool scoreFlash, bool flashPulse, const String& preTag,
+                   uint32_t preTagColor, uint32_t scoreColor) {
+    // 2px vertical team identity bar flush on the left edge (x=0..1) with 2px clean separation before text (x=4).
+    uint32_t barCol = isLoser ? dim(color, 0.48f) : color;
+    if (scoreFlash && flashPulse) barCol = blend(color, 0xFFF4B8, 0.65f);
+    fb.rect(0, y, 2, 7, barCol);
+
+    int x = 4;
+    if (rank > 0 && rank <= 25) {
+      uint32_t rkCol = isLoser ? 0x646E7D : 0x99A7BC;
+      int rw = fb.rank3x5(x, y + 1, rank, rkCol);
+      x += rw + (rank >= 10 ? 1 : 2);
+    }
+    uint32_t abbrCol = isLoser ? dim(color, 0.62f) : color;
+    int aw = fb.text5x7Prop(x, y, abbr, abbrCol);
+    int labelEnd = x + aw;
+
     if (showScore) {
       String sc = String(score);
-      int w = FrameBuffer::width5x7(sc);
-      fb.text5x7(MATRIX_W - 1 - w, y, sc, scoreColor);
-      if (poss) fb.rect(MATRIX_W - 1 - w - 4, y + 2, 2, 2, 0xFFDD00);
+      int sw = FrameBuffer::width5x7(sc);
+      int sx = MATRIX_W - 1 - sw;
+      fb.text5x7(sx, y, sc, scoreColor);
+      if (poss && sx - 6 > labelEnd) {
+        drawDiamond(sx - 4, y + 3, 0xFFCC22);
+      } else if (isWinner && sx - 5 > labelEnd) {
+        drawWinnerCaret(sx - 4, y + 2, 0x38EE7C);
+      }
+    } else if (preTag.length()) {
+      String tag = preTag;
+      if (tag.length() > 5) tag = tag.substring(0, 5);
+      int tw = FrameBuffer::width3x5(tag);
+      int tx = MATRIX_W - 1 - tw;
+      if (tx > labelEnd + 2) {
+        fb.text3x5(tx, y + 1, tag, preTagColor);
+      }
     }
   }
 
-  void drawGame(const GameInfo& g, uint32_t nowMs, uint32_t slotElapsed) {
+  void drawGame(const GameInfo& g, uint32_t nowMs, uint32_t slotElapsed, uint32_t dwellMs = 0,
+                bool showProgress = false) {
     fb.clear();
     bool showScore = g.state != GS_PRE;
-    uint32_t awayCol = 0xFFFFFF, homeCol = 0xFFFFFF;
-    if (g.state == GS_FINAL) {
-      if (g.awayScore < g.homeScore) awayCol = 0x808080;
-      if (g.homeScore < g.awayScore) homeCol = 0x808080;
-    }
-    bool flash = g.lastScoreChangeMs && (nowMs - g.lastScoreChangeMs) < 3000 && g.state != GS_FINAL;
-    bool pulse = ((nowMs / 250) % 2) == 0;
-    if (flash && g.scoredSide == 1) awayCol = pulse ? 0xFFD000 : 0xFFFFFF;
-    if (flash && g.scoredSide == 2) homeCol = pulse ? 0xFFD000 : 0xFFFFFF;
-    drawTeamRow(2, g.awayAbbr, g.awayColor, g.awayRank, g.awayScore, showScore, g.possessionSide == 1, awayCol);
-    drawTeamRow(12, g.homeAbbr, g.homeColor, g.homeRank, g.homeScore, showScore, g.possessionSide == 2, homeCol);
-    fb.hline(1, MATRIX_W - 2, 21, 0x2255AA);
+    bool awayWins = (g.state == GS_FINAL) && (g.awayScore > g.homeScore);
+    bool homeWins = (g.state == GS_FINAL) && (g.homeScore > g.awayScore);
+    bool awayLoses = (g.state == GS_FINAL) && (g.awayScore < g.homeScore);
+    bool homeLoses = (g.state == GS_FINAL) && (g.homeScore < g.awayScore);
 
-    uint32_t sc = 0x44DDFF;
-    if (g.state == GS_FINAL) sc = 0x33FF66;
-    else if (g.state == GS_LIVE) sc = 0xFFAA22;
-    else if (g.state == GS_BREAK) sc = 0xFFEE33;
-    String txt = g.statusText;
-    if (g.state != GS_PRE || g.broadcast.length() || true) {
-      if ((slotElapsed / 2500) % 2 == 1) {
-        txt = String(leagueInfo(g.league).tag);
-        if (g.broadcast.length()) txt += " " + g.broadcast;
-        sc = 0xAAAAAA;
+    uint32_t awayScoreCol = 0xFFFFFF, homeScoreCol = 0xFFFFFF;
+    if (g.state == GS_FINAL) {
+      if (awayLoses) awayScoreCol = 0x788292;
+      if (homeLoses) homeScoreCol = 0x788292;
+    } else if (showScore) {
+      if (g.awayScore < g.homeScore) awayScoreCol = 0xB4BCC8;
+      else if (g.homeScore < g.awayScore) homeScoreCol = 0xB4BCC8;
+    }
+
+    bool flash = g.lastScoreChangeMs && (nowMs - g.lastScoreChangeMs) < 3000 && g.state != GS_FINAL;
+    bool pulse = ((nowMs / 240) % 2) == 0;
+    if (flash && g.scoredSide == 1) awayScoreCol = pulse ? 0xFFD426 : 0xFFFFFF;
+    if (flash && g.scoredSide == 2) homeScoreCol = pulse ? 0xFFD426 : 0xFFFFFF;
+
+    String preTop = showScore ? "" : String(leagueInfo(g.league).tag);
+    String preBot = showScore ? "" : (g.broadcast.length() ? g.broadcast : String("VS"));
+    uint32_t preBotCol = g.broadcast.length() ? 0x7D92AE : 0x55647A;
+
+    drawTeamRow(1, g.awayAbbr, g.awayColor, g.awayRank, g.awayScore, showScore,
+                g.possessionSide == 1 && g.state != GS_FINAL, awayWins, awayLoses, flash && g.scoredSide == 1, pulse,
+                preTop, 0x9BB0CA, awayScoreCol);
+    drawTeamRow(11, g.homeAbbr, g.homeColor, g.homeRank, g.homeScore, showScore,
+                g.possessionSide == 2 && g.state != GS_FINAL, homeWins, homeLoses, flash && g.scoredSide == 2, pulse,
+                preBot, preBotCol, homeScoreCol);
+
+    // Team-blended 1px stadium divider with subtle gold favorite jewel at center.
+    uint32_t leftDiv = dim(awayLoses ? dim(g.awayColor, 0.60f) : g.awayColor, 0.32f);
+    uint32_t rightDiv = dim(homeLoses ? dim(g.homeColor, 0.60f) : g.homeColor, 0.32f);
+    for (int x = 0; x < MATRIX_W; x++) {
+      float t = (float)x / (float)(MATRIX_W - 1);
+      fb.set(x, 20, blend(leftDiv, rightDiv, t));
+    }
+    if (g.isFavorite) {
+      fb.set(29, 20, 0x8F7118);
+      fb.set(30, 20, 0xE6B822);
+      fb.set(31, 20, 0xFFD84D);
+      fb.set(32, 20, 0xFFD84D);
+      fb.set(33, 20, 0xE6B822);
+      fb.set(34, 20, 0x8F7118);
+    }
+
+    // Bottom broadcast scorebug row (y=23..29).
+    if (g.state == GS_PRE) {
+      String txt = g.statusText;
+      if (txt.length() > 11) txt = txt.substring(0, 11);
+      centered(23, txt, 0x4CD4FF);
+    } else {
+      // Right-anchored 3x5 league/broadcast tag (alternates smoothly when broadcast exists).
+      String meta = String(leagueInfo(g.league).tag);
+      if (g.broadcast.length() && ((slotElapsed / 3500) % 2 == 1)) {
+        meta = g.broadcast;
+      }
+      if (meta.length() > 5) meta = meta.substring(0, 5);
+      int metaW = FrameBuffer::width3x5(meta);
+      int metaX = MATRIX_W - 1 - metaW;
+
+      String status = g.statusText;
+      if (g.state == GS_LIVE) {
+        // Smooth breathing live crimson diamond on left + steady live clock.
+        float breath = 0.45f + 0.55f * (0.5f + 0.5f * sinf(nowMs / 360.0f));
+        drawDiamond(2, 26, dim(0xFF283A, breath));
+        int sx = 6;
+        int availWithMeta = metaX - sx - 2;
+        if (FrameBuffer::width5x7Prop(status) <= availWithMeta) {
+          fb.text5x7Prop(sx, 23, status, 0xFFB833);
+          fb.text3x5(metaX, 24, meta, 0x9BAAC2);
+        } else {
+          while (status.length() > 1 && FrameBuffer::width5x7Prop(status) > MATRIX_W - sx - 1)
+            status = status.substring(0, status.length() - 1);
+          fb.text5x7Prop(sx, 23, status, 0xFFB833);
+        }
+      } else {
+        uint32_t col = (g.state == GS_FINAL) ? 0x38EE7C : 0xFFE044;
+        int sx = 1;
+        int availWithMeta = metaX - sx - 2;
+        if (FrameBuffer::width5x7Prop(status) <= availWithMeta) {
+          fb.text5x7Prop(sx, 23, status, col);
+          fb.text3x5(metaX, 24, meta, 0x9BAAC2);
+        } else {
+          while (status.length() > 1 && FrameBuffer::width5x7Prop(status) > MATRIX_W - 2)
+            status = status.substring(0, status.length() - 1);
+          centered(23, status, col);
+        }
       }
     }
-    if (txt.length() > 10) txt = txt.substring(0, 10);
-    centered(24, txt, sc);
+
+    // Ultra-subtle 1px rotation progress hairline along bottom row y=31 when cycling games.
+    if (showProgress && dwellMs > 0) {
+      int fillW = (int)min((uint32_t)(MATRIX_W - 2), (uint32_t)((uint64_t)slotElapsed * (MATRIX_W - 2) / dwellMs));
+      uint32_t trackCol = 0x10151F;
+      uint32_t fillCol = g.isFavorite ? 0x5A4614 : 0x2B4366;
+      for (int x = 1; x <= MATRIX_W - 2; x++) {
+        fb.set(x, 31, (x - 1 < fillW) ? fillCol : trackCol);
+      }
+    }
+
+    // Gentle 160ms ease-out entrance ramp on game switch.
+    if (showProgress && slotElapsed < 160) {
+      float u = slotElapsed / 160.0f;
+      float ease = 1.0f - (1.0f - u) * (1.0f - u);
+      fb.scaleAll(0.28f + 0.72f * ease);
+    }
   }
 };

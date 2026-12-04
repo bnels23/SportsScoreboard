@@ -2,12 +2,45 @@
 #include <ArduinoJson.h>
 #include <LittleFS.h>
 #include <Preferences.h>
+#include <esp_system.h>
 #include "Config.h"
 
 inline int leagueFromKey(const char* k) {
   for (int i = 0; i < L_COUNT; i++)
     if (strcasecmp(k, leagueInfo(i).key) == 0) return i;
   return -1;
+}
+
+inline bool isSafeAscii(const char* s, size_t minLen, size_t maxLen) {
+  if (!s) return false;
+  size_t n = strlen(s);
+  if (n < minLen || n > maxLen) return false;
+  for (size_t i = 0; i < n; i++) {
+    uint8_t c = (uint8_t)s[i];
+    if (c < 0x20 || c > 0x7E) return false;
+  }
+  return true;
+}
+
+inline bool isValidTeamId(const char* s) {
+  if (!s) return false;
+  size_t n = strlen(s);
+  if (n < 1 || n > 12) return false;
+  for (size_t i = 0; i < n; i++) {
+    if (s[i] < '0' || s[i] > '9') return false;
+  }
+  return true;
+}
+
+inline String sanitizeAbbr(const char* s) {
+  String out;
+  if (!s) return out;
+  for (size_t i = 0; s[i] && out.length() < 6; i++) {
+    uint8_t c = (uint8_t)s[i];
+    if (c >= 0x20 && c <= 0x7E) out += (char)c;
+  }
+  out.trim();
+  return out;
 }
 
 inline int parseHHMM(const char* s, int fallback) {
@@ -30,7 +63,6 @@ inline void settingsToJson(const Settings& s, JsonDocument& d) {
   d["quietStart"] = fmtHHMM(s.quietStartMin);
   d["quietEnd"] = fmtHHMM(s.quietEndMin);
   d["tz"] = s.tzPosix;
-  d["demoMode"] = s.demoMode;
   d["autoRemoteSync"] = s.autoRemoteSync;
   JsonObject l = d["leagues"].to<JsonObject>();
   for (int i = 0; i < L_COUNT; i++) l[leagueInfo(i).key] = s.leagueOn[i];
@@ -43,7 +75,7 @@ inline void settingsToJson(const Settings& s, JsonDocument& d) {
   }
 }
 
-// remote=true: only the fields grandpa's box should accept from GitHub (never demo/wifi).
+// remote=true: only the fields accepted from GitHub (never wifi).
 inline void settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
   if (d["configVersion"].is<int>() && !remote) s.configVersion = d["configVersion"];
   if (d["brightness"].is<int>()) s.brightness = constrain((int)d["brightness"], 10, 255);
@@ -52,9 +84,8 @@ inline void settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
   if (d["quietHoursEnabled"].is<bool>()) s.quietHoursEnabled = d["quietHoursEnabled"];
   if (d["quietStart"].is<const char*>()) s.quietStartMin = parseHHMM(d["quietStart"], s.quietStartMin);
   if (d["quietEnd"].is<const char*>()) s.quietEndMin = parseHHMM(d["quietEnd"], s.quietEndMin);
-  if (d["tz"].is<const char*>() && strlen(d["tz"]) > 2) s.tzPosix = d["tz"].as<String>();
+  if (d["tz"].is<const char*>() && isSafeAscii(d["tz"], 3, 64)) s.tzPosix = d["tz"].as<String>();
   if (!remote) {
-    if (d["demoMode"].is<bool>()) s.demoMode = d["demoMode"];
     if (d["autoRemoteSync"].is<bool>()) s.autoRemoteSync = d["autoRemoteSync"];
   }
   if (d["leagues"].is<JsonObjectConst>()) {
@@ -67,9 +98,11 @@ inline void settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
     s.favorites.clear();
     for (JsonVariantConst v : d["favorites"].as<JsonArrayConst>()) {
       int li = leagueFromKey(v["l"] | "");
-      String id = v["id"] | "";
-      String ab = v["abbr"] | "";
-      if (li >= 0 && id.length() && s.favorites.size() < 40) s.favorites.push_back({(LeagueId)li, id, ab});
+      const char* idRaw = v["id"] | "";
+      String ab = sanitizeAbbr(v["abbr"] | "");
+      if (li >= 0 && isValidTeamId(idRaw) && s.favorites.size() < 40) {
+        s.favorites.push_back({(LeagueId)li, String(idRaw), ab});
+      }
     }
   }
 }
@@ -100,10 +133,41 @@ class StorageManager {
   void save(const Settings& s) {
     JsonDocument d;
     settingsToJson(s, d);
-    File f = LittleFS.open("/settings.json", "w");
-    if (!f) return;
-    serializeJson(d, f);
+    File f = LittleFS.open("/settings.tmp", "w");
+    if (!f) {
+      logf("settings.tmp open failed");
+      return;
+    }
+    size_t n = serializeJson(d, f);
+    f.flush();
     f.close();
+    if (n == 0) {
+      LittleFS.remove("/settings.tmp");
+      logf("settings.tmp write failed");
+      return;
+    }
+    if (!LittleFS.rename("/settings.tmp", "/settings.json")) {
+      LittleFS.remove("/settings.json");
+      if (!LittleFS.rename("/settings.tmp", "/settings.json")) {
+        logf("settings.json atomic rename failed");
+      }
+    }
+  }
+
+  // Per-device hardware-random 8-char WPA2 passphrase for setup AP (persisted in NVS).
+  String getOrCreateApPassword() {
+    prefs.begin("ap", false);
+    String pass = prefs.getString("pass", "");
+    if (pass.length() < 8) {
+      static const char kAlpha[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";  // 32 unambiguous chars
+      pass = "";
+      for (int i = 0; i < 8; i++) {
+        pass += kAlpha[esp_random() & 31];
+      }
+      prefs.putString("pass", pass);
+    }
+    prefs.end();
+    return pass;
   }
 
   // WiFi credentials live ONLY in NVS and are never touched by remote config.

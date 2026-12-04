@@ -6,6 +6,7 @@
 #include <time.h>
 #include "Config.h"
 #include "FrameBuffer.h"
+#include "RootCerts.h"
 
 namespace SportsUtil {
 
@@ -71,10 +72,18 @@ inline int scoreOf(JsonVariantConst s) {
 }
 
 inline bool isNationalBroadcast(const String& b) {
-  static const char* L[] = {"ABC", "CBS", "NBC", "FOX", "ESPN", "ESPN2", "FS1", "TNT", "BTN", "FOX"};
+  static const char* L[] = {"ABC", "CBS", "NBC", "FOX", "ESPN", "ESPN2", "FS1", "TNT", "BTN"};
   for (auto n : L)
     if (b.equalsIgnoreCase(n)) return true;
   return false;
+}
+
+inline bool isDigitsOnly(const String& s) {
+  if (!s.length() || s.length() > 12) return false;
+  for (size_t i = 0; i < s.length(); i++) {
+    if (s[i] < '0' || s[i] > '9') return false;
+  }
+  return true;
 }
 
 }  // namespace SportsUtil
@@ -93,7 +102,7 @@ class SportsFetcher {
 
   static bool httpGetJson(const String& url, JsonDocument& doc, JsonDocument& filter) {
     WiFiClientSecure client;
-    client.setInsecure();
+    client.setCACert(ROOT_CA_CERTS);
     HTTPClient http;
     http.useHTTP10(true);  // no chunked encoding, so we can stream-parse
     http.setTimeout(10000);
@@ -105,11 +114,13 @@ class SportsFetcher {
     if (code != 200) {
       logf("HTTP %d for %s", code, url.c_str());
       http.end();
+      client.stop();
       return false;
     }
     DeserializationError e = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter),
                                                   DeserializationOption::NestingLimit(24));
     http.end();
+    client.stop();
     if (e) {
       logf("JSON err %s for %s", e.c_str(), url.c_str());
       return false;
@@ -222,7 +233,7 @@ class SportsFetcher {
   bool poll(const Settings& s, std::vector<GameInfo>& out) {
     using namespace SportsUtil;
     time_t now = time(nullptr);
-    if (now < 100000) {
+    if (now < MIN_VALID_EPOCH) {
       lastError = "waiting for time sync";
       return false;
     }
@@ -262,9 +273,17 @@ class SportsFetcher {
       }
     }
 
+    // Prune stale favorite cache entries so removed favorites do not accumulate in RAM.
+    favCache.erase(std::remove_if(favCache.begin(), favCache.end(), [&](const FavCache& c) {
+      for (const auto& f : s.favorites) {
+        if (c.key == String((int)f.league) + ":" + f.teamId) return false;
+      }
+      return true;
+    }), favCache.end());
+
     // Favorites: guarantee their live/next game even if the default scoreboard omits it (UNI football etc).
     for (auto& f : s.favorites) {
-      if (!s.leagueOn[f.league]) continue;
+      if (!s.leagueOn[f.league] || !isDigitsOnly(f.teamId)) continue;
       bool onBoard = false;
       for (auto& g : all)
         if (teamMatches(f, g) && g.state != GS_FINAL) onBoard = true;
@@ -320,7 +339,6 @@ class SportsFetcher {
     for (auto& g : uniq) {
       for (auto& f : s.favorites)
         if (teamMatches(f, g)) g.isFavorite = true;
-      if (g.state == GS_FINAL && !g.isFavorite && g.startEpoch < now - 28 * 3600) continue;
       if (g.state == GS_FINAL && g.startEpoch < now - 28 * 3600) continue;
       const LeagueInfo& li = leagueInfo(g.league);
       bool ranked = g.awayRank || g.homeRank;
