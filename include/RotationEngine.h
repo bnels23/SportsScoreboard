@@ -57,16 +57,6 @@ class RotationEngine {
       }
     }
 
-    // "One big game for the night": if no favorite/primetime is live and exactly 1 game is live overall,
-    // promote that sole live game to focus status (locked on screen until quarter/half break or final).
-    if (featPlaying.empty() && featPaused.empty() && featBreak.empty() && otherLive.size() == 1) {
-      int idx = otherLive[0];
-      otherLive.clear();
-      if (games[idx].state == GS_BREAK) featBreak.push_back(idx);
-      else if (games[idx].inTimeout) featPaused.push_back(idx);
-      else featPlaying.push_back(idx);
-    }
-
     size_t focusActiveCount = featPlaying.size() + featPaused.size();
     size_t focusTotalCount = focusActiveCount + featBreak.size();
 
@@ -136,12 +126,10 @@ class RotationEngine {
       }
       uint32_t d = smallCycleDwell(baseDwellMs, cycle.size());
       for (auto& sl : cycle) sl.dwellMs = d;
-    } else if (!otherLive.empty()) {
-      // CASE 4: Multiple non-featured live games -> cycle all live games calmly.
-      uint32_t d = smallCycleDwell(baseDwellMs, otherLive.size());
-      for (int i : otherLive) cycle.push_back({i, d});
     } else {
-      // CASE 5: Idle (nothing live) -> Favorites (finals -> upcoming), then each sport (finals -> today/tomorrow upcoming).
+      // CASE 4: No featured game live -> cycle any non-featured live games along with finals and upcoming games.
+      for (int i : otherLive) cycle.push_back({i, baseDwellMs});
+
       time_t wallNow = time(nullptr);
       time_t soonCutoff = (wallNow > MIN_VALID_EPOCH) ? (wallNow + 36L * 3600L) : 0;
 

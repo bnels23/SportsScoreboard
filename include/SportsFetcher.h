@@ -89,11 +89,21 @@ inline String normalizeBroadcast(const char* raw) {
 }
 
 inline bool isNationalBroadcast(const String& b) {
-  static const char* L[] = {"ABC", "CBS", "NBC", "FOX", "ESPN", "ESPN2", "FS1", "TNT",
-                            "BTN", "PRIME", "PEACK", "NFLX", "NFLN", "CBSSN", "ESPN+"};
+  static const char* L[] = {"ABC", "CBS", "NBC", "FOX", "ESPN", "ESPN2", "FS1", "TNT", "TBS",
+                            "TRUTV", "BTN", "PRIME", "PEACK", "NFLX", "NFLN", "CBSSN", "ESPN+"};
   for (auto n : L)
     if (b.equalsIgnoreCase(n)) return true;
   return false;
+}
+
+inline bool isPrimetimeEtWindow(time_t epoch) {
+  if (epoch <= 0) return false;
+  // Fixed US Eastern Standard (UTC-5): Mon-Fri games or Sat/Sun >= 6 PM EST (7 PM EDT).
+  long etSec = (long)epoch - 5L * 3600L;
+  long etDay = etSec >= 0 ? (etSec / 86400L) : ((etSec - 86399L) / 86400L);
+  int etHour = (int)((etSec - etDay * 86400L) / 3600L);
+  int etDow = (int)(((etDay + 4) % 7 + 7) % 7);  // 0=Sun..6=Sat
+  return (etDow >= 1 && etDow <= 5) || etHour >= 18;
 }
 
 inline bool isPrimetimeNfl(const GameInfo& g) {
@@ -102,13 +112,45 @@ inline bool isPrimetimeNfl(const GameInfo& g) {
   for (auto n : PT)
     if (g.broadcast.equalsIgnoreCase(n)) return true;
   if (g.startEpoch > 0) {
-    // Fixed US Eastern Standard (UTC-5): Mon-Sat NFL is always a standalone/primetime window;
-    // Sunday >= 6 PM EST (7 PM EDT) catches SNF & Super Bowl without matching 4:25 PM afternoon games (<= 16).
     long etSec = (long)g.startEpoch - 5L * 3600L;
     long etDay = etSec >= 0 ? (etSec / 86400L) : ((etSec - 86399L) / 86400L);
     int etHour = (int)((etSec - etDay * 86400L) / 3600L);
     int etDow = (int)(((etDay + 4) % 7 + 7) % 7);  // 0=Sun..6=Sat (1970-01-01 was Thu=4)
     if (etDow != 0 || etHour >= 18) return true;
+  }
+  return false;
+}
+
+// Marquee games that earn focus lock when live: Primetime/Playoff NFL, Primetime Ranked CFB & CFP,
+// March Madness (NCAA MBB/WBB tournaments), WNBA Playoffs, and pro postseason games.
+inline bool isMarqueeGame(const GameInfo& g, int seasonType, const char* noteHeadline) {
+  String note = noteHeadline ? String(noteHeadline) : String("");
+  note.toUpperCase();
+  bool post = (seasonType == 3);
+  bool nat = isNationalBroadcast(g.broadcast);
+
+  if (g.league == L_NFL) return post || isPrimetimeNfl(g);
+
+  if (g.league == L_CFB) {
+    bool ranked = g.awayRank > 0 || g.homeRank > 0;
+    bool top25Matchup = g.awayRank > 0 && g.homeRank > 0;
+    bool cfpNote = note.indexOf("PLAYOFF") >= 0 || note.indexOf("CFP") >= 0 || note.indexOf("CHAMPIONSHIP") >= 0;
+    if (post && (ranked || cfpNote)) return true;
+    if (top25Matchup && nat) return true;
+    if (ranked && nat && isPrimetimeEtWindow(g.startEpoch)) return true;
+    return false;
+  }
+
+  if (g.league == L_CBB || g.league == L_WCBB) {
+    if (!post) return false;
+    bool ncaaNote = note.indexOf("NCAA") >= 0 || note.indexOf("MARCH") >= 0 || note.indexOf("FINAL FOUR") >= 0 ||
+                    note.indexOf("ELITE") >= 0 || note.indexOf("SWEET") >= 0 || note.indexOf("CHAMPIONSHIP") >= 0 ||
+                    note.indexOf("TOURNAMENT") >= 0;
+    return ncaaNote || nat;
+  }
+
+  if (g.league == L_WNBA || g.league == L_MLB || g.league == L_NBA || g.league == L_NHL) {
+    return post;
   }
   return false;
 }
@@ -336,7 +378,9 @@ class SportsFetcher {
   static void buildEventFilter(JsonObject ev) {
     ev["id"] = true;
     ev["date"] = true;
+    ev["season"]["type"] = true;
     JsonObject c = ev["competitions"][0].to<JsonObject>();
+    c["notes"][0]["headline"] = true;
     JsonObject st = c["status"].to<JsonObject>();
     st["clock"] = true;
     st["displayClock"] = true;
@@ -406,7 +450,9 @@ class SportsFetcher {
     const char* bn = comp["broadcasts"][0]["names"][0] | (const char*)nullptr;
     if (!bn) bn = comp["geoBroadcasts"][0]["media"]["shortName"] | "";
     g.broadcast = normalizeBroadcast(bn);
-    g.isPrimetime = isPrimetimeNfl(g);
+    int seasonType = ev["season"]["type"] | 2;
+    const char* noteHeadline = comp["notes"][0]["headline"] | "";
+    g.isPrimetime = isMarqueeGame(g, seasonType, noteHeadline);
 
     String st = tstate;
     if (st == "pre") {
@@ -547,23 +593,17 @@ class SportsFetcher {
   }
 
   // Returns indices of focus live games eligible for ultra-fast single-event polling:
-  // - All live featured games (favorites + primetime NFL), OR
-  // - If no featured game is live and there is exactly 1 live game on the entire board, that sole game!
+  // live favorite teams and marquee games (primetime/playoff NFL, primetime ranked CFB/CFP, March Madness, WNBA playoffs).
   static std::vector<int> getFocusLiveIndices(const std::vector<GameInfo>& games) {
-    std::vector<int> feat, allLive;
+    std::vector<int> feat;
     for (int i = 0; i < (int)games.size(); i++) {
       const auto& g = games[i];
       if (g.state != GS_LIVE && g.state != GS_BREAK) continue;
       if (!SportsUtil::isDigitsOnly(g.eventId)) continue;
-      allLive.push_back(i);
       if (g.isFavorite || g.isPrimetime) feat.push_back(i);
     }
-    if (!feat.empty()) {
-      if (feat.size() > 4) feat.resize(4);
-      return feat;
-    }
-    if (allLive.size() == 1) return allLive;
-    return {};
+    if (feat.size() > 4) feat.resize(4);
+    return feat;
   }
 
   // Ultra-fast single-event refresh (~8-14 KB per game over reused TLS, ESPN Cache-Control: max-age=1).
@@ -606,8 +646,8 @@ class SportsFetcher {
       fresh.isFavorite = old.isFavorite;
       if (!fresh.broadcast.length() && old.broadcast.length()) {
         fresh.broadcast = old.broadcast;
-        fresh.isPrimetime = SportsUtil::isPrimetimeNfl(fresh);
       }
+      if (old.isPrimetime) fresh.isPrimetime = true;
       applyLiveTracking(fresh, &old, nowMs);
       fresh.lastFastPollMs = nowMs;
       fresh.regressStrikes = 0;
