@@ -375,6 +375,10 @@ class SportsFetcher {
         name.indexOf("FORFEIT") >= 0)
       return false;
     int period = comp["status"]["period"] | 0;
+    g.period = period;
+    if (lg != L_MLB && (comp["status"]["clock"].is<float>() || comp["status"]["clock"].is<int>())) {
+      g.clockSec = (int)roundf(comp["status"]["clock"].as<float>());
+    }
     String clock = comp["status"]["displayClock"] | "";
     String shortDetail = comp["status"]["type"]["shortDetail"] | "";
     bool haveAway = false, haveHome = false;
@@ -437,6 +441,25 @@ class SportsFetcher {
     return true;
   }
 
+  // Detects stale CDN or lagging full-board snapshots that would roll a live game backward.
+  static bool isStaleRegression(const GameInfo& cur, const GameInfo& cand) {
+    if (cur.state == GS_FINAL && cand.state != GS_FINAL) return true;
+    if ((cur.state == GS_LIVE || cur.state == GS_BREAK) && cand.state == GS_PRE) return true;
+    if ((cur.state == GS_LIVE || cur.state == GS_BREAK) && (cand.state == GS_LIVE || cand.state == GS_BREAK)) {
+      if (cand.awayScore < cur.awayScore || cand.homeScore < cur.homeScore) return true;
+      if (cur.league != L_MLB && cur.period > 0 && cand.period > 0) {
+        if (cand.period < cur.period) return true;
+        if (cand.period == cur.period) {
+          if (cur.state == GS_BREAK && cand.state == GS_LIVE) return true;
+          if (cur.clockSec >= 0 && cand.clockSec >= 0 && cand.clockSec > cur.clockSec &&
+              cand.awayScore == cur.awayScore && cand.homeScore == cur.homeScore)
+            return true;
+        }
+      }
+    }
+    return false;
+  }
+
   static void applyLiveTracking(GameInfo& g, const GameInfo* old, uint32_t nowMs) {
     if (!old) {
       g.lastClockChangeMs = nowMs;
@@ -444,18 +467,20 @@ class SportsFetcher {
     }
     g.lastScoreChangeMs = old->lastScoreChangeMs;
     g.lastClockChangeMs = old->lastClockChangeMs ? old->lastClockChangeMs : nowMs;
+    g.lastFastPollMs = old->lastFastPollMs;
     g.scoredSide = old->scoredSide;
 
-    bool scoreChanged = (old->state != GS_PRE) && (old->awayScore != g.awayScore || old->homeScore != g.homeScore);
-    if (scoreChanged) {
+    // Only flash when a team's score increases (never on downward replay corrections).
+    bool scoreIncreased = (old->state != GS_PRE) && (g.awayScore > old->awayScore || g.homeScore > old->homeScore);
+    if (scoreIncreased) {
       g.lastScoreChangeMs = nowMs;
-      g.scoredSide = (g.awayScore != old->awayScore) ? 1 : 2;
+      g.scoredSide = (g.awayScore > old->awayScore) ? 1 : 2;
     }
 
     if (g.state == GS_LIVE) {
       bool clockMoved = g.clockText.length() && g.clockText != old->clockText;
       bool playChanged = g.lastPlayId.length() && g.lastPlayId != old->lastPlayId;
-      if (scoreChanged || clockMoved || (playChanged && !g.inTimeout)) {
+      if (scoreIncreased || clockMoved || (playChanged && !g.inTimeout)) {
         g.lastClockChangeMs = nowMs;
         // If clock actively moved since last poll, clear explicit timeout flag.
         if (clockMoved) g.inTimeout = false;
@@ -563,24 +588,43 @@ class SportsFetcher {
       GameInfo fresh;
       if (!parseEvent(doc.as<JsonVariantConst>(), old.league, fresh, now)) continue;
       okCount++;
+      uint32_t nowMs = millis();
+      // Filter 1-poll ESPN CDN edge-node glitches; accept genuine replay/clock adjustments on 2nd consecutive poll.
+      if (isStaleRegression(old, fresh) && old.regressStrikes < 1) {
+        games[idx].regressStrikes = old.regressStrikes + 1;
+        for (auto& p : prev) {
+          if (p.key == old.key) { p.regressStrikes = games[idx].regressStrikes; break; }
+        }
+        logf("fast ignore stale %s %d-%d %s (cur %d-%d %s)", (fresh.awayAbbr + "@" + fresh.homeAbbr).c_str(),
+             fresh.awayScore, fresh.homeScore, fresh.statusText.c_str(),
+             old.awayScore, old.homeScore, old.statusText.c_str());
+        continue;
+      }
       logf("fast %s %d-%d %s (%lums) heap=%u max=%u", (fresh.awayAbbr + "@" + fresh.homeAbbr).c_str(),
-           fresh.awayScore, fresh.homeScore, fresh.statusText.c_str(), (unsigned long)(millis() - t0),
+           fresh.awayScore, fresh.homeScore, fresh.statusText.c_str(), (unsigned long)(nowMs - t0),
            (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
       fresh.isFavorite = old.isFavorite;
       if (!fresh.broadcast.length() && old.broadcast.length()) {
         fresh.broadcast = old.broadcast;
         fresh.isPrimetime = SportsUtil::isPrimetimeNfl(fresh);
       }
-      uint32_t nowMs = millis();
       applyLiveTracking(fresh, &old, nowMs);
+      fresh.lastFastPollMs = nowMs;
+      fresh.regressStrikes = 0;
       fresh.priority = computePriority(fresh);
 
       if (fresh.state != old.state) anyStateChanged = true;
       games[idx] = fresh;
-      // Keep prev in sync so full background sweeps never lose score-flash or clock timestamps.
+      // Keep prev and todayCache in sync so background sweeps never re-inject stale scores/clocks.
       for (auto& p : prev) {
         if (p.key == fresh.key) {
           p = fresh;
+          break;
+        }
+      }
+      for (auto& tcGame : todayCache[fresh.league].games) {
+        if (tcGame.key == fresh.key) {
+          tcGame = fresh;
           break;
         }
       }
@@ -695,8 +739,9 @@ class SportsFetcher {
           }
         }
       }
-      // Reuse fastBoot todayCache during the immediate follow-up fullBoot sweep (< 90s old) to save time & RAM!
-      bool freshCache = tc.at != 0 && tc.date == dToday && (nowMs - tc.at < 90000UL);
+      // Reuse fastBoot todayCache only briefly for live leagues (< 15s), or up to 90s for idle leagues.
+      uint32_t freshWindow = leagueHasLiveOrSoon ? 15000UL : 90000UL;
+      bool freshCache = tc.at != 0 && tc.date == dToday && (nowMs - tc.at < freshWindow);
       bool needToday = fastBoot || (!freshCache && (!liveLeaguesOnly || leagueHasLiveOrSoon || (nowMs - tc.at > 180000UL)));
 
       String base = String("https://site.api.espn.com/apis/site/v2/sports/") + leagueInfo(li).path + "/scoreboard";
@@ -876,6 +921,21 @@ class SportsFetcher {
       const GameInfo* oldPtr = nullptr;
       for (const auto& o : prev) {
         if (o.key == g.key) { oldPtr = &o; break; }
+      }
+      if (oldPtr) {
+        bool recentlyFast = oldPtr->lastFastPollMs != 0 && (trackNow - oldPtr->lastFastPollMs < 15000UL);
+        bool keepFresherPrev = isStaleRegression(*oldPtr, g) ||
+                               (recentlyFast && (oldPtr->state == GS_LIVE || oldPtr->state == GS_BREAK) &&
+                                g.state != GS_FINAL && g.period == oldPtr->period &&
+                                g.awayScore == oldPtr->awayScore && g.homeScore == oldPtr->homeScore &&
+                                (oldPtr->clockSec < 0 || g.clockSec < 0 || g.clockSec >= oldPtr->clockSec));
+        if (keepFresherPrev) {
+          bool fav = g.isFavorite;
+          g = *oldPtr;
+          g.isFavorite = fav;
+          g.priority = computePriority(g);
+          continue;
+        }
       }
       applyLiveTracking(g, oldPtr, trackNow);
       g.priority = computePriority(g);

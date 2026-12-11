@@ -74,6 +74,8 @@ struct GameInfo {
   int awayScore = 0, homeScore = 0;
   int awayRank = 0, homeRank = 0;
   GameState state = GS_PRE;
+  int period = 0;
+  int clockSec = -1;       // numeric seconds remaining in current period (-1 if N/A, e.g. MLB)
   bool isHalftime = false;
   bool inTimeout = false;  // soft stoppage: explicit TV/official timeout or unchanged clock >= 60s
   String statusText, clockText, broadcast, lastPlayId;
@@ -84,7 +86,9 @@ struct GameInfo {
   time_t startEpoch = 0;
   uint32_t lastScoreChangeMs = 0;
   uint32_t lastClockChangeMs = 0;
+  uint32_t lastFastPollMs = 0;
   uint8_t scoredSide = 0;
+  uint8_t regressStrikes = 0;
 };
 
 struct Settings {
