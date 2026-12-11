@@ -242,6 +242,10 @@ class SportsFetcher {
 
   // Proven HTTP/1.0 stream-parser for full scoreboards & team endpoints (avoids chunked encoding completely).
   static bool httpGetJsonHttp10(const String& url, JsonDocument& doc, JsonDocument& filter) {
+    if (ESP.getMaxAllocHeap() < 38000) {
+      logf("low heap (%u/%u), skip %s", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(), url.c_str());
+      return false;
+    }
     WiFiClientSecure client;
     client.setCACert(ROOT_CA_CERTS);
     HTTPClient http;
@@ -559,8 +563,9 @@ class SportsFetcher {
       GameInfo fresh;
       if (!parseEvent(doc.as<JsonVariantConst>(), old.league, fresh, now)) continue;
       okCount++;
-      logf("fast %s %d-%d %s (%lums)", (fresh.awayAbbr + "@" + fresh.homeAbbr).c_str(),
-           fresh.awayScore, fresh.homeScore, fresh.statusText.c_str(), (unsigned long)(millis() - t0));
+      logf("fast %s %d-%d %s (%lums) heap=%u max=%u", (fresh.awayAbbr + "@" + fresh.homeAbbr).c_str(),
+           fresh.awayScore, fresh.homeScore, fresh.statusText.c_str(), (unsigned long)(millis() - t0),
+           (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
       fresh.isFavorite = old.isFavorite;
       if (!fresh.broadcast.length() && old.broadcast.length()) {
         fresh.broadcast = old.broadcast;
@@ -590,6 +595,7 @@ class SportsFetcher {
 
   bool poll(const Settings& s, std::vector<GameInfo>& out, bool fastBoot = false, bool liveLeaguesOnly = false) {
     using namespace SportsUtil;
+    resetConnection();  // Always free fastClient mbedTLS buffers before full-board processing!
     time_t now = time(nullptr);
     if (now < MIN_VALID_EPOCH) {
       lastError = "waiting for time sync";
@@ -606,11 +612,42 @@ class SportsFetcher {
     snprintf(dYest, sizeof(dYest), "%04d%02d%02d", ty.tm_year + 1900, ty.tm_mon + 1, ty.tm_mday);
     snprintf(dTom, sizeof(dTom), "%04d%02d%02d", ttm.tm_year + 1900, ttm.tm_mon + 1, ttm.tm_mday);
 
-    std::vector<GameInfo> all;
     int okCount = 0;
     uint32_t nowMs = millis();
 
-    auto fetchBoard = [&](const String& url, LeagueId lg, std::vector<GameInfo>& dst, bool favsOnly) -> bool {
+    auto keepGameCandidate = [&](const GameInfo& g) -> bool {
+      if (g.state == GS_FINAL && g.startEpoch < now - 28 * 3600) return false;
+      bool fav = matchesAnyFavorite(s, g);
+      const LeagueInfo& li = leagueInfo(g.league);
+      bool ranked = g.awayRank || g.homeRank;
+      bool nat = isNationalBroadcast(g.broadcast);
+      if (!fav && li.college && !ranked && !nat) return false;
+      return true;
+    };
+
+    auto trimCache = [&](std::vector<GameInfo>& v, size_t maxNonFav) {
+      for (auto& g : v) {
+        g.isFavorite = matchesAnyFavorite(s, g);
+        g.priority = computePriority(g);
+      }
+      std::sort(v.begin(), v.end(), [](const GameInfo& a, const GameInfo& b) {
+        if (a.priority != b.priority) return a.priority > b.priority;
+        return a.startEpoch < b.startEpoch;
+      });
+      std::vector<GameInfo> trimmed;
+      size_t nf = 0;
+      for (auto& g : v) {
+        if (!g.isFavorite) {
+          if (nf >= maxNonFav) continue;
+          nf++;
+        }
+        trimmed.push_back(std::move(g));
+      }
+      v = std::move(trimmed);
+      v.shrink_to_fit();
+    };
+
+    auto fetchBoard = [&](const String& url, LeagueId lg, std::vector<GameInfo>& dst, bool favsOnly, size_t maxNonFav = 12) -> bool {
       JsonDocument filter;
       {
         JsonObject o = filter["events"][0].to<JsonObject>();
@@ -621,13 +658,33 @@ class SportsFetcher {
       okCount++;
       for (JsonVariantConst ev : doc["events"].as<JsonArrayConst>()) {
         GameInfo g;
-        if (parseEvent(ev, lg, g, now) && (!favsOnly || matchesAnyFavorite(s, g))) dst.push_back(g);
+        if (!parseEvent(ev, lg, g, now)) continue;
+        if (favsOnly && !matchesAnyFavorite(s, g)) continue;
+        if (!keepGameCandidate(g)) continue;
+        dst.push_back(std::move(g));
       }
+      if (!favsOnly) trimCache(dst, maxNonFav);
       return true;
     };
 
+    // Deduplicating accumulator (avoids holding all + uniq + kept simultaneously in RAM).
+    std::vector<GameInfo> kept;
+    auto pushUniq = [&](GameInfo g) {
+      if (!keepGameCandidate(g)) return;
+      for (const auto& u : kept)
+        if (u.key == g.key) return;
+      if (g.state == GS_PRE) g.statusText = formatStart(g.startEpoch, now);
+      kept.push_back(std::move(g));
+    };
+
+    bool anyTodayLive = false;
     for (int li = 0; li < L_COUNT; li++) {
-      if (!s.leagueOn[li]) continue;
+      if (!s.leagueOn[li]) {
+        todayCache[li].games.clear(); todayCache[li].games.shrink_to_fit();
+        yestCache[li].games.clear();  yestCache[li].games.shrink_to_fit();
+        tomCache[li].games.clear();   tomCache[li].games.shrink_to_fit();
+        continue;
+      }
       DayCache& tc = todayCache[li];
       bool leagueHasLiveOrSoon = tc.hadLive;
       if (!leagueHasLiveOrSoon) {
@@ -638,16 +695,17 @@ class SportsFetcher {
           }
         }
       }
-      bool needToday = fastBoot || !liveLeaguesOnly || tc.at == 0 || tc.date != dToday ||
-                       leagueHasLiveOrSoon || (nowMs - tc.at > 180000UL);
+      // Reuse fastBoot todayCache during the immediate follow-up fullBoot sweep (< 90s old) to save time & RAM!
+      bool freshCache = tc.at != 0 && tc.date == dToday && (nowMs - tc.at < 90000UL);
+      bool needToday = fastBoot || (!freshCache && (!liveLeaguesOnly || leagueHasLiveOrSoon || (nowMs - tc.at > 180000UL)));
 
       String base = String("https://site.api.espn.com/apis/site/v2/sports/") + leagueInfo(li).path + "/scoreboard";
       if (needToday) {
         std::vector<GameInfo> fresh;
         String url = (li == L_NFL || li == L_CFB)
-                         ? (base + (fastBoot ? "?limit=40" : "?limit=100"))
-                         : (base + (fastBoot ? "?limit=40&dates=" : "?limit=100&dates=") + dToday);
-        if (fetchBoard(url, (LeagueId)li, fresh, false)) {
+                         ? (base + "?limit=80")
+                         : (base + "?limit=80&dates=" + dToday);
+        if (fetchBoard(url, (LeagueId)li, fresh, false, 10)) {
           tc.games = std::move(fresh);
           tc.date = dToday;
           tc.at = millis();
@@ -656,19 +714,17 @@ class SportsFetcher {
             if (g.state == GS_LIVE || g.state == GS_BREAK) tc.hadLive = true;
         }
       } else {
-        okCount++;  // cached league data is fresh
+        okCount++;
       }
-      for (auto g : tc.games) {
-        if (g.state == GS_PRE) g.statusText = formatStart(g.startEpoch, now);
-        all.push_back(g);
-      }
+      if (tc.hadLive) anyTodayLive = true;
+      for (const auto& g : tc.games) pushUniq(g);
 
       if (li != L_NFL && li != L_CFB) {
         DayCache& yc = yestCache[li];
         bool needYest = yc.at == 0 || yc.date != dYest || yc.hadLive || (nowMs - yc.at > 600000UL);
         if (needYest && !fastBoot) {
           std::vector<GameInfo> fresh;
-          if (fetchBoard(base + "?limit=100&dates=" + dYest, (LeagueId)li, fresh, false)) {
+          if (fetchBoard(base + "?limit=80&dates=" + dYest, (LeagueId)li, fresh, false, 5)) {
             yc.games = std::move(fresh);
             yc.date = dYest;
             yc.at = millis();
@@ -677,23 +733,20 @@ class SportsFetcher {
               if (g.state == GS_LIVE || g.state == GS_BREAK) yc.hadLive = true;
           }
         }
-        for (const auto& g : yc.games) all.push_back(g);
+        for (const auto& g : yc.games) pushUniq(g);
 
-        // Fetch tomorrow's schedule (cached 15 min) so idle rotation includes next-day upcoming games.
+        // Only fetch tomorrow's schedule when idle (no games live) and cap to top 4 per league.
         DayCache& tmc = tomCache[li];
         bool needTom = tmc.at == 0 || tmc.date != dTom || (nowMs - tmc.at > 900000UL);
-        if (needTom && !fastBoot && !liveLeaguesOnly) {
+        if (needTom && !fastBoot && !liveLeaguesOnly && !anyTodayLive) {
           std::vector<GameInfo> fresh;
-          if (fetchBoard(base + "?limit=60&dates=" + dTom, (LeagueId)li, fresh, false)) {
+          if (fetchBoard(base + "?limit=50&dates=" + dTom, (LeagueId)li, fresh, false, 4)) {
             tmc.games = std::move(fresh);
             tmc.date = dTom;
             tmc.at = millis();
           }
         }
-        for (auto g : tmc.games) {
-          if (g.state == GS_PRE) g.statusText = formatStart(g.startEpoch, now);
-          all.push_back(g);
-        }
+        for (const auto& g : tmc.games) pushUniq(g);
       }
     }
 
@@ -791,21 +844,15 @@ class SportsFetcher {
             }
           }
         }
-        for (auto g : cc->todayGames) {
-          if (g.state == GS_PRE) g.statusText = formatStart(g.startEpoch, now);
-          all.push_back(g);
-        }
-        for (auto g : cc->yestGames) {
-          if (g.state == GS_PRE) g.statusText = formatStart(g.startEpoch, now);
-          all.push_back(g);
-        }
+        for (const auto& g : cc->todayGames) pushUniq(g);
+        for (const auto& g : cc->yestGames) pushUniq(g);
       }
 
       // Favorites fallback: guarantee each favorite's next upcoming game even if days away.
       for (const auto& f : s.favorites) {
         if (!s.leagueOn[f.league] || !isDigitsOnly(f.teamId)) continue;
         bool onBoard = false;
-        for (const auto& g : all)
+        for (const auto& g : kept)
           if (teamMatches(f, g) && g.state != GS_FINAL) onBoard = true;
         if (onBoard) continue;
         FavCache* fc = getFavCache(f);
@@ -813,10 +860,7 @@ class SportsFetcher {
         for (const auto& g : fc->games)
           if (g.state != GS_FINAL && g.startEpoch <= now + 3 * 3600) need = true;
         if (need && fetchTeamInfo(f, *fc, now)) okCount++;
-        for (auto g : fc->games) {
-          if (g.state == GS_PRE) g.statusText = formatStart(g.startEpoch, now);
-          all.push_back(g);
-        }
+        for (const auto& g : fc->games) pushUniq(g);
       }
     }  // !fastBoot
 
@@ -826,33 +870,15 @@ class SportsFetcher {
     }
     lastError = "";
 
-    // Dedupe by key (live scoreboard & conference scoreboard entries come first).
-    std::vector<GameInfo> uniq;
-    for (auto& g : all) {
-      bool dup = false;
-      for (auto& u : uniq)
-        if (u.key == g.key) { dup = true; break; }
-      if (!dup) uniq.push_back(g);
-    }
-
-    std::vector<GameInfo> kept;
     uint32_t trackNow = millis();
-    for (auto& g : uniq) {
-      for (const auto& f : s.favorites)
-        if (teamMatches(f, g)) g.isFavorite = true;
-      if (g.state == GS_FINAL && g.startEpoch < now - 28 * 3600) continue;
-      const LeagueInfo& li = leagueInfo(g.league);
-      bool ranked = g.awayRank || g.homeRank;
-      bool nat = isNationalBroadcast(g.broadcast);
-      if (!g.isFavorite && li.college && !ranked && !nat) continue;  // random college games: never show
-
+    for (auto& g : kept) {
+      g.isFavorite = matchesAnyFavorite(s, g);
       const GameInfo* oldPtr = nullptr;
       for (const auto& o : prev) {
         if (o.key == g.key) { oldPtr = &o; break; }
       }
       applyLiveTracking(g, oldPtr, trackNow);
       g.priority = computePriority(g);
-      kept.push_back(g);
     }
 
     std::sort(kept.begin(), kept.end(), [](const GameInfo& a, const GameInfo& b) {
@@ -867,11 +893,14 @@ class SportsFetcher {
         if (nonFav >= s.maxGames) continue;
         nonFav++;
       }
-      out.push_back(g);
+      out.push_back(std::move(g));
     }
+    out.shrink_to_fit();
     prev = out;
+    prev.shrink_to_fit();
     lastFetchMs = millis();
-    logf("fetched %d games (%d kept)", (int)uniq.size(), (int)out.size());
+    logf("fetched %d kept | heap=%u maxBlk=%u stk=%u", (int)out.size(),
+         (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(), (unsigned)uxTaskGetStackHighWaterMark(nullptr));
     return true;
   }
 
