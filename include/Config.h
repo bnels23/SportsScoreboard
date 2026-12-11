@@ -101,7 +101,6 @@ struct Settings {
   int quietEndMin = 6 * 60 + 30;
   String tzPosix = "CST6CDT,M3.2.0,M11.1.0";
   bool autoRemoteSync = true;
-  bool showLiveDot = true;
   bool leagueOn[L_COUNT];
   std::vector<FavoriteTeam> favorites;
 };

@@ -64,7 +64,6 @@ inline void settingsToJson(const Settings& s, JsonDocument& d) {
   d["quietEnd"] = fmtHHMM(s.quietEndMin);
   d["tz"] = s.tzPosix;
   d["autoRemoteSync"] = s.autoRemoteSync;
-  d["showLiveDot"] = s.showLiveDot;
   JsonObject l = d["leagues"].to<JsonObject>();
   for (int i = 0; i < L_COUNT; i++) l[leagueInfo(i).key] = s.leagueOn[i];
   JsonArray f = d["favorites"].to<JsonArray>();
@@ -86,7 +85,6 @@ inline void settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
   if (d["quietStart"].is<const char*>()) s.quietStartMin = parseHHMM(d["quietStart"], s.quietStartMin);
   if (d["quietEnd"].is<const char*>()) s.quietEndMin = parseHHMM(d["quietEnd"], s.quietEndMin);
   if (d["tz"].is<const char*>() && isSafeAscii(d["tz"], 3, 64)) s.tzPosix = d["tz"].as<String>();
-  if (d["showLiveDot"].is<bool>()) s.showLiveDot = d["showLiveDot"];
   if (!remote) {
     if (d["autoRemoteSync"].is<bool>()) s.autoRemoteSync = d["autoRemoteSync"];
   }

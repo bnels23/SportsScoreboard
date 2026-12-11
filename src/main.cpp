@@ -18,9 +18,7 @@ static WebPortal portal(fb, storage);
 static RotationEngine rotation;
 static volatile bool g_refetch = false;
 static bool g_hasSavedWifi = false;
-static bool g_showToast = false;
-static uint32_t splashUntil = 0, toastUntil = 0, bootPressStart = 0, apStartMs = 0, wifiDownSince = 0;
-static String g_ip;
+static uint32_t splashUntil = 0, bootPressStart = 0, apStartMs = 0, wifiDownSince = 0;
 
 static void applyTimezone() {
   String tz;
@@ -216,12 +214,9 @@ void setup() {
   if (g_hasSavedWifi && WiFi.status() == WL_CONNECTED) connected = true;
 
   if (connected) {
-    g_ip = WiFi.localIP().toString();
-    logf("WiFi connected, IP %s", g_ip.c_str());
+    logf("WiFi connected, IP %s (http://scoreboard.local)", WiFi.localIP().toString().c_str());
     if (!ntpStarted) configTzTime(app().settings.tzPosix.c_str(), "time.google.com", "pool.ntp.org", "time.nist.gov");
     portal.startMdns();
-    toastUntil = millis() + 2000;
-    g_showToast = true;
     xTaskCreatePinnedToCore(netTask, "net", 20480, nullptr, 1, nullptr, 0);
   } else {
     portal.startAp();
@@ -274,7 +269,10 @@ void loop() {
   uint32_t now = millis();
   if (!portal.apMode) {
     if (WiFi.status() == WL_CONNECTED) {
-      wifiDownSince = 0;
+      if (wifiDownSince != 0) {
+        wifiDownSince = 0;
+        portal.startMdns();
+      }
     } else {
       if (!wifiDownSince) wifiDownSince = now ? now : 1;
       if (now - wifiDownSince > 10UL * 60 * 1000) {
@@ -298,18 +296,14 @@ void loop() {
   }
 
   int brightness;
-  bool showLiveDot;
   Settings quietCopy;
   {
     LockGuard g;
     brightness = app().settings.brightness;
-    showLiveDot = app().settings.showLiveDot;
     quietCopy.quietHoursEnabled = app().settings.quietHoursEnabled;
     quietCopy.quietStartMin = app().settings.quietStartMin;
     quietCopy.quietEndMin = app().settings.quietEndMin;
   }
-
-  if (g_showToast && (int32_t)(now - toastUntil) >= 0) g_showToast = false;
 
   if (portal.apMode) {
     int page = (now / 3000) % 4;
@@ -317,9 +311,6 @@ void loop() {
     else if (page == 1) renderer.message("JOIN", "SCOREBOARD", "SETUP");
     else if (page == 2) renderer.message("PASSWORD", portal.apPass, "", 0x4CD4FF);
     else renderer.message("OPEN", "192.168", ".4.1");
-  } else if (g_showToast) {
-    int dot1 = g_ip.indexOf('.', g_ip.indexOf('.') + 1);
-    renderer.message("ONLINE", g_ip.substring(0, dot1), g_ip.substring(dot1), 0x38EE7C);
   } else if (wifiDownSince && (now - wifiDownSince > 45000)) {
     renderer.message("WIFI", "OFFLINE", "RETRYING", 0xFF6644);
   } else {
@@ -341,7 +332,7 @@ void loop() {
     if (inQuietHours(quietCopy) && !favLive) {
       renderer.blank();
     } else if (have) {
-      renderer.drawGame(g, now, slotElapsed, slotDwell, hasMultiple, showLiveDot);
+      renderer.drawGame(g, now, slotElapsed, slotDwell, hasMultiple);
     } else {
       bool loaded;
       {

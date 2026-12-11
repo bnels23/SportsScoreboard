@@ -683,14 +683,6 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
           <p class="hint">Favorite teams always stay in rotation above this limit.</p>
         </div>
 
-        <label class="toggle-row" for="showLiveDot">
-          <span class="toggle-copy">
-            <span class="toggle-title">Live red indicator</span>
-            <span class="toggle-desc">Show pulsing red marker next to live clock (off aligns left)</span>
-          </span>
-          <span class="switch"><input type="checkbox" id="showLiveDot"><span class="switch-track"></span></span>
-        </label>
-
         <div class="divider"></div>
 
         <div class="field">
@@ -838,7 +830,7 @@ function fill(){
   $('maxGames').value=S.maxGames;
   $('quietStart').value=S.quietStart;
   $('quietEnd').value=S.quietEnd;
-  ['quietHoursEnabled','autoRemoteSync','showLiveDot'].forEach(k=>$(k).checked=!!S[k]);
+  ['quietHoursEnabled','autoRemoteSync'].forEach(k=>$(k).checked=!!S[k]);
   document.querySelectorAll('input[name=tz]').forEach(r=>r.checked=(r.value===S.tz));
   LG.forEach(k=>$('lg_'+k).checked=!!(S.leagues&&S.leagues[k]));
   updateSliderLabels();
@@ -854,7 +846,7 @@ function save(){
   S.quietEnd=$('quietEnd').value;
   const tzSel=document.querySelector('input[name=tz]:checked');
   if(tzSel)S.tz=tzSel.value;
-  ['quietHoursEnabled','autoRemoteSync','showLiveDot'].forEach(k=>S[k]=$(k).checked);
+  ['quietHoursEnabled','autoRemoteSync'].forEach(k=>S[k]=$(k).checked);
   S.leagues=S.leagues||{};
   LG.forEach(k=>S.leagues[k]=$('lg_'+k).checked);
   const n=$('sv'),btn=$('saveBtn');
@@ -883,7 +875,6 @@ $('brightness').oninput=()=>{
 $('brightness').onchange=()=>{clearTimeout(bTimer);S.brightness=+$('brightness').value;post('/api/settings',{brightness:S.brightness})};
 $('rotationSec').oninput=()=>{updateSliderLabels();markDirty()};
 $('maxGames').oninput=()=>{updateSliderLabels();markDirty()};
-$('showLiveDot').onchange=()=>{S.showLiveDot=$('showLiveDot').checked;post('/api/settings',{showLiveDot:S.showLiveDot}).then(()=>setTimeout(frame,80))};
 $('quietHoursEnabled').onchange=()=>{syncQuietUi();markDirty()};
 ['quietStart','quietEnd','autoRemoteSync'].forEach(k=>$(k).onchange=markDirty);
 document.querySelectorAll('input[name=tz]').forEach(r=>r.onchange=markDirty);
@@ -996,7 +987,7 @@ fetch('/api/settings').then(r=>{
   info();
 });
 frame();
-setInterval(frame,250);
+setInterval(frame,400);
 setInterval(info,3000);
 setInterval(loadGames,10000);
 </script>
@@ -1027,7 +1018,14 @@ class WebPortal {
   }
 
   void startMdns() {
-    if (MDNS.begin("scoreboard")) MDNS.addService("http", "tcp", 80);
+    MDNS.end();
+    if (MDNS.begin("scoreboard")) {
+      MDNS.addService("http", "tcp", 80);
+      MDNS.addServiceTxt("http", "tcp", "fw", FW_VERSION);
+      logf("mDNS started: http://scoreboard.local");
+    } else {
+      logf("mDNS start failed");
+    }
   }
 
   static String originHost(const String& origin) {
@@ -1065,6 +1063,7 @@ class WebPortal {
       static uint8_t buf[MATRIX_W * MATRIX_H * 2];
       fb.toRgb565(buf);
       server.sendHeader("Cache-Control", "no-store");
+      server.sendHeader("Connection", "close");
       server.send_P(200, "application/octet-stream", (const char*)buf, sizeof(buf));
     });
 
@@ -1087,6 +1086,7 @@ class WebPortal {
       String out;
       serializeJson(d, out);
       server.sendHeader("Cache-Control", "no-store");
+      server.sendHeader("Connection", "close");
       server.send(200, "application/json", out);
     });
 
