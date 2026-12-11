@@ -749,7 +749,7 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
           <h2>Favorite teams</h2>
           <span id="fc" class="panel-meta num"></span>
         </div>
-        <p class="hint">Live favorite games pin to the display automatically. Find team IDs in ESPN team URLs, such as espn.com/college-football/team/_/id/66.</p>
+        <p class="hint">Live favorite and primetime NFL games take priority on the display automatically. Find team IDs in ESPN team URLs, such as espn.com/college-football/team/_/id/66.</p>
         <div id="favs" class="fav-list"></div>
         <div class="fav-add">
           <select id="fl" aria-label="Favorite team league"></select>
@@ -1103,6 +1103,7 @@ class WebPortal {
           o["status"] = gm.statusText;
           o["state"] = gm.state == GS_PRE ? "pre" : (gm.state == GS_FINAL ? "final" : (gm.state == GS_BREAK ? "break" : "live"));
           o["fav"] = gm.isFavorite;
+          o["primetime"] = gm.isPrimetime;
           o["priority"] = gm.priority;
           o["broadcast"] = gm.broadcast;
         }

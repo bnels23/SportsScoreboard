@@ -1,70 +1,257 @@
 #pragma once
+#include <time.h>
 #include "Config.h"
 
-// Picks which game to show: live favorites are pinned; during their breaks we cycle other live games.
+// Live-first game scheduler:
+// 1. Solo focus game (favorite, primetime NFL, or sole live game of the night):
+//    - 100% locked on screen during play & timeouts, refreshing every 3s.
+//    - Only leaves during explicit end-of-quarter / halftime / delay (GS_BREAK) or game over (GS_FINAL).
+// 2. Multiple focus games live (e.g., Favorite + Primetime NFL):
+//    - Both actively playing: alternates smoothly 50/50 (~18-21s each) with live score-change snap.
+//    - One actively playing while another is in timeout/commercial or break: prioritizes the active game
+//      (~80%+ screen time) with quick score checks on the paused focus game until it resumes.
+// 3. Focus game(s) at end-of-quarter / halftime / delay (GS_BREAK):
+//    - Cycles through other live games (or top recent finals / upcoming if no other live games exist),
+//      snapping immediately back as soon as play resumes.
+// 4. Multiple non-featured live games (no favorite / primetime NFL live):
+//    - Cycles all live games calmly (no pregame/final clutter).
+// 5. Idle (no games live):
+//    - Structured cycle: Favorite Teams (recent finals -> upcoming) followed by each sport in turn
+//      (recent finals from tonight/yesterday -> upcoming games for today/tomorrow).
 class RotationEngine {
  public:
   String curKey;
   uint32_t slotStart = 0;
+  size_t peekIdx = 0;
+  uint32_t lastSnapScoreMs = 0;
 
-  // Returns false when there is nothing to show.
-  bool current(const std::vector<GameInfo>& games, uint32_t now, uint32_t dwellMs, GameInfo& out,
-               uint32_t& slotElapsed, bool* hasMultiple = nullptr, bool forceNext = false) {
-    std::vector<int> list;
-    for (int i = 0; i < (int)games.size(); i++)
-      if (games[i].isFavorite && games[i].state == GS_LIVE) list.push_back(i);
-    if (list.empty()) {
-      std::vector<int> brk;
-      for (int i = 0; i < (int)games.size(); i++)
-        if (games[i].isFavorite && games[i].state == GS_BREAK) brk.push_back(i);
-      if (!brk.empty()) {
-        bool halftime = false;
-        for (int i : brk) {
-          list.push_back(i);
-          if (games[i].isHalftime) halftime = true;
-        }
-        int others = 0;
-        for (int i = 0; i < (int)games.size(); i++)
-          if (!games[i].isFavorite && (games[i].state == GS_LIVE || games[i].state == GS_BREAK)) {
-            list.push_back(i);
-            others++;
-          }
-        if (halftime && others == 0) {  // nothing else live: show a few top finals/upcoming
-          int added = 0;
-          for (int i = 0; i < (int)games.size() && added < 3; i++)
-            if (!games[i].isFavorite && games[i].state == GS_FINAL) {
-              list.push_back(i);
-              added++;
-            }
-        }
+  static bool isFeatured(const GameInfo& g) { return g.isFavorite || g.isPrimetime; }
+
+  static uint32_t smallCycleDwell(uint32_t baseDwellMs, size_t count) {
+    uint32_t mult = 1;
+    if (count <= 2) mult = 3;
+    else if (count <= 4) mult = 2;
+    uint32_t d = baseDwellMs * mult;
+    uint32_t cap = baseDwellMs > 30000UL ? baseDwellMs : 30000UL;
+    return d > cap ? cap : d;
+  }
+
+  bool current(const std::vector<GameInfo>& games, uint32_t now, uint32_t baseDwellMs, GameInfo& out,
+               uint32_t& slotElapsed, bool* hasMultiple = nullptr, bool forceNext = false,
+               uint32_t* slotDwellOut = nullptr) {
+    struct Slot {
+      int idx;
+      uint32_t dwellMs;
+    };
+
+    std::vector<int> featPlaying, featPaused, featBreak, otherLive;
+    for (int i = 0; i < (int)games.size(); i++) {
+      const auto& g = games[i];
+      if (g.state != GS_LIVE && g.state != GS_BREAK) continue;
+      if (isFeatured(g)) {
+        if (g.state == GS_BREAK) featBreak.push_back(i);
+        else if (g.inTimeout) featPaused.push_back(i);
+        else featPlaying.push_back(i);
       } else {
-        for (int i = 0; i < (int)games.size(); i++) list.push_back(i);  // already priority sorted
+        otherLive.push_back(i);
       }
     }
-    if (hasMultiple) *hasMultiple = list.size() > 1;
-    if (list.empty()) return false;
+
+    // "One big game for the night": if no favorite/primetime is live and exactly 1 game is live overall,
+    // promote that sole live game to focus status (locked on screen until quarter/half break or final).
+    if (featPlaying.empty() && featPaused.empty() && featBreak.empty() && otherLive.size() == 1) {
+      int idx = otherLive[0];
+      otherLive.clear();
+      if (games[idx].state == GS_BREAK) featBreak.push_back(idx);
+      else if (games[idx].inTimeout) featPaused.push_back(idx);
+      else featPlaying.push_back(idx);
+    }
+
+    size_t focusActiveCount = featPlaying.size() + featPaused.size();
+    size_t focusTotalCount = focusActiveCount + featBreak.size();
+
+    std::vector<Slot> cycle;
+    size_t peekAdvance = 0;
+    bool allowScoreSnap = false;
+
+    if (focusActiveCount > 0) {
+      if (focusTotalCount == 1) {
+        // CASE 1: Solo focus game actively live (or brief timeout) -> 100% LOCKED on screen!
+        int idx = !featPlaying.empty() ? featPlaying[0] : featPaused[0];
+        cycle.push_back({idx, 60000UL});
+      } else {
+        // CASE 2: Multiple focus games live (e.g., Favorite + Primetime NFL).
+        allowScoreSnap = true;
+        uint32_t dualDwell = baseDwellMs * 3;
+        if (dualDwell < 18000UL) dualDwell = 18000UL;
+        if (dualDwell > 30000UL) dualDwell = 30000UL;
+
+        if (!featPlaying.empty() && (!featPaused.empty() || !featBreak.empty())) {
+          // Smart timeout/break handshake: prioritize actively playing focus game(s) (~80%+ time),
+          // with brief checks on paused/halftime focus game(s) so you never lose track of their score.
+          uint32_t prioDwell = featPlaying.size() == 1 ? (baseDwellMs * 4 < 28000UL ? 28000UL : baseDwellMs * 4) : dualDwell;
+          if (prioDwell > 35000UL) prioDwell = 35000UL;
+          uint32_t checkDwell = baseDwellMs < 6000UL ? 6000UL : baseDwellMs;
+          for (int i : featPlaying) cycle.push_back({i, prioDwell});
+          for (int i : featPaused) cycle.push_back({i, checkDwell});
+          for (int i : featBreak) cycle.push_back({i, checkDwell});
+        } else if (!featPlaying.empty()) {
+          // All focus games actively playing -> smooth 50/50 alternation!
+          for (int i : featPlaying) cycle.push_back({i, dualDwell});
+        } else {
+          // All live focus games currently in timeout -> alternate calmly among focus games.
+          uint32_t toDwell = baseDwellMs * 2 < 14000UL ? 14000UL : baseDwellMs * 2;
+          if (toDwell > 24000UL) toDwell = 24000UL;
+          for (int i : featPaused) cycle.push_back({i, toDwell});
+          for (int i : featBreak) cycle.push_back({i, baseDwellMs});
+        }
+      }
+    } else if (!featBreak.empty()) {
+      // CASE 3: Focus game(s) at end-of-quarter / halftime / delay -> cycle other live games!
+      for (int i : featBreak) cycle.push_back({i, baseDwellMs});
+      if (!otherLive.empty()) {
+        size_t nPeek = otherLive.size() < 3 ? otherLive.size() : 3;
+        size_t start = peekIdx % otherLive.size();
+        for (size_t k = 0; k < nPeek; k++) {
+          cycle.push_back({otherLive[(start + k) % otherLive.size()], baseDwellMs});
+        }
+        peekAdvance = nPeek;
+      } else {
+        // No other games live during break: show top recent finals (or upcoming if none).
+        int added = 0;
+        for (int i = 0; i < (int)games.size() && added < 3; i++) {
+          if (!isFeatured(games[i]) && games[i].state == GS_FINAL) {
+            cycle.push_back({i, baseDwellMs});
+            added++;
+          }
+        }
+        if (added == 0) {
+          for (int i = 0; i < (int)games.size() && added < 3; i++) {
+            if (!isFeatured(games[i]) && games[i].state == GS_PRE) {
+              cycle.push_back({i, baseDwellMs});
+              added++;
+            }
+          }
+        }
+      }
+      uint32_t d = smallCycleDwell(baseDwellMs, cycle.size());
+      for (auto& sl : cycle) sl.dwellMs = d;
+    } else if (!otherLive.empty()) {
+      // CASE 4: Multiple non-featured live games -> cycle all live games calmly.
+      uint32_t d = smallCycleDwell(baseDwellMs, otherLive.size());
+      for (int i : otherLive) cycle.push_back({i, d});
+    } else {
+      // CASE 5: Idle (nothing live) -> Favorites (finals -> upcoming), then each sport (finals -> today/tomorrow upcoming).
+      time_t wallNow = time(nullptr);
+      time_t soonCutoff = (wallNow > MIN_VALID_EPOCH) ? (wallNow + 36L * 3600L) : 0;
+
+      // Block 1: Favorite teams — recent finals first, then upcoming games.
+      for (int i = 0; i < (int)games.size(); i++) {
+        if (games[i].isFavorite && games[i].state == GS_FINAL) cycle.push_back({i, baseDwellMs});
+      }
+      for (int i = 0; i < (int)games.size(); i++) {
+        if (games[i].isFavorite && games[i].state == GS_PRE) cycle.push_back({i, baseDwellMs});
+      }
+
+      // Block 2: Each sport in order — recent finals (tonight/yesterday), then upcoming (today/tomorrow).
+      for (int li = 0; li < L_COUNT; li++) {
+        int finCount = 0;
+        for (int i = 0; i < (int)games.size() && finCount < 3; i++) {
+          if (!games[i].isFavorite && games[i].league == (LeagueId)li && games[i].state == GS_FINAL) {
+            cycle.push_back({i, baseDwellMs});
+            finCount++;
+          }
+        }
+        int preCount = 0;
+        for (int i = 0; i < (int)games.size() && preCount < 3; i++) {
+          const auto& g = games[i];
+          if (g.isFavorite || g.league != (LeagueId)li || g.state != GS_PRE) continue;
+          if (soonCutoff && g.startEpoch > soonCutoff) continue;
+          cycle.push_back({i, baseDwellMs});
+          preCount++;
+        }
+        // If a weekly sport (e.g. NFL mid-week) has no finals or games in next 36h, include top 2 next upcoming.
+        if (finCount == 0 && preCount == 0) {
+          for (int i = 0; i < (int)games.size() && preCount < 2; i++) {
+            const auto& g = games[i];
+            if (!g.isFavorite && g.league == (LeagueId)li && g.state == GS_PRE) {
+              cycle.push_back({i, baseDwellMs});
+              preCount++;
+            }
+          }
+        }
+      }
+
+      if (cycle.size() <= 4) {
+        uint32_t d = smallCycleDwell(baseDwellMs, cycle.size());
+        for (auto& sl : cycle) sl.dwellMs = d;
+      }
+    }
+
+    if (hasMultiple) *hasMultiple = cycle.size() > 1;
+    if (cycle.empty()) {
+      if (slotDwellOut) *slotDwellOut = baseDwellMs;
+      return false;
+    }
+
     int pos = -1;
-    for (int k = 0; k < (int)list.size(); k++)
-      if (games[list[k]].key == curKey) pos = k;
+    for (int k = 0; k < (int)cycle.size(); k++) {
+      if (games[cycle[k].idx].key == curKey) {
+        pos = k;
+        break;
+      }
+    }
+
     if (pos < 0) {
       pos = 0;
       slotStart = now;
-    } else if ((forceNext || now - slotStart >= dwellMs) && list.size() > 1) {
-      pos = (pos + 1) % list.size();
-      slotStart = now;
-    } else if (now - slotStart >= dwellMs) {
-      slotStart = now;
+    } else {
+      // Score-change snap when alternating between multiple focus live games:
+      // if an off-screen focus game just scored, jump straight to it (with 6s anti-ping-pong guard).
+      int snapPos = -1;
+      if (allowScoreSnap && cycle.size() > 1 && (now - slotStart) >= 6000UL) {
+        for (int k = 0; k < (int)cycle.size(); k++) {
+          if (k == pos) continue;
+          const auto& g = games[cycle[k].idx];
+          if (g.lastScoreChangeMs && g.lastScoreChangeMs != lastSnapScoreMs && (now - g.lastScoreChangeMs) < 3500UL) {
+            snapPos = k;
+            lastSnapScoreMs = g.lastScoreChangeMs;
+            break;
+          }
+        }
+      }
+
+      if (snapPos >= 0) {
+        pos = snapPos;
+        slotStart = now;
+      } else {
+        uint32_t curDwell = cycle[pos].dwellMs;
+        bool expired = (now - slotStart) >= curDwell;
+        if ((forceNext || expired) && cycle.size() > 1) {
+          int nextPos = (pos + 1) % (int)cycle.size();
+          if (nextPos == 0 && peekAdvance > 0 && !otherLive.empty()) {
+            peekIdx = (peekIdx + peekAdvance) % otherLive.size();
+          }
+          pos = nextPos;
+          slotStart = now;
+        } else if (expired) {
+          slotStart = now;
+        }
+      }
     }
-    out = games[list[pos]];
+
+    out = games[cycle[pos].idx];
     curKey = out.key;
     slotElapsed = now - slotStart;
+    if (slotDwellOut) *slotDwellOut = cycle[pos].dwellMs;
     return true;
   }
 
   static bool hasLiveImportant(const std::vector<GameInfo>& games) {
     for (auto& g : games) {
       if (g.state != GS_LIVE && g.state != GS_BREAK) continue;
-      if (g.isFavorite || g.awayRank || g.homeRank || g.league == L_NFL || g.league == L_WNBA) return true;
+      if (g.isFavorite || g.isPrimetime || g.awayRank || g.homeRank || g.league == L_NFL || g.league == L_WNBA)
+        return true;
     }
     return false;
   }

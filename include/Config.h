@@ -66,7 +66,8 @@ struct FavoriteTeam {
 enum GameState : uint8_t { GS_PRE, GS_LIVE, GS_BREAK, GS_FINAL };
 
 struct GameInfo {
-  String key;  // league:eventId
+  String key;      // league:eventId
+  String eventId;  // raw ESPN event id for fast single-event polling
   LeagueId league = L_NFL;
   String awayId, homeId, awayAbbr, homeAbbr;
   uint32_t awayColor = 0xFFFFFF, homeColor = 0xFFFFFF;
@@ -74,14 +75,16 @@ struct GameInfo {
   int awayRank = 0, homeRank = 0;
   GameState state = GS_PRE;
   bool isHalftime = false;
-  String statusText, clockText, broadcast;
+  bool inTimeout = false;  // soft stoppage: explicit TV/official timeout or unchanged clock >= 60s
+  String statusText, clockText, broadcast, lastPlayId;
   uint8_t possessionSide = 0;  // 0 none, 1 away, 2 home
   bool isFavorite = false;
+  bool isPrimetime = false;
   int priority = 0;
   time_t startEpoch = 0;
   uint32_t lastScoreChangeMs = 0;
+  uint32_t lastClockChangeMs = 0;
   uint8_t scoredSide = 0;
-  uint8_t staleClockPolls = 0;
 };
 
 struct Settings {

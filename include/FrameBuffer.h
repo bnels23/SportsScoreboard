@@ -21,7 +21,10 @@ class FrameBuffer {
     cfg.gpio.a = Pins::PIN_A; cfg.gpio.b = Pins::PIN_B; cfg.gpio.c = Pins::PIN_C; cfg.gpio.d = Pins::PIN_D;
     cfg.gpio.e = -1;
     cfg.gpio.lat = Pins::PIN_LAT; cfg.gpio.oe = Pins::PIN_OE; cfg.gpio.clk = Pins::PIN_CLK;
-    // If your panel shows garbage/dim rows, try: cfg.driver = HUB75_I2S_CFG::FM6126A;
+    // Waveshare RGB-Matrix-P4-64x32 uses FM6124 driver chips (FM6126A is another option if rows look dim/garbled).
+    cfg.driver = HUB75_I2S_CFG::FM6124;
+    cfg.i2sspeed = HUB75_I2S_CFG::HZ_8M;
+    cfg.latch_blanking = 4;
     panel = new MatrixPanel_I2S_DMA(cfg);
     if (!panel->begin()) {
       logf("HUB75 panel begin() failed (out of DMA RAM?)");

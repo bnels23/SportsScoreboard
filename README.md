@@ -12,9 +12,11 @@ Leagues: NFL, CFB, MBB, WBB, WNBA (MLB/NBA/NHL optional). Favorites: ISU, UNI, I
    `python simulator/matrix_sim.py --host <ip>` also works over WiFi.
 
 ## Behavior
-- Favorite live (active play): only live favorite games are shown.
-- Favorite on a break (halftime, end of period, stalled clock): cycles other live games.
-- Otherwise: recent finals (24h), today's games, each favorite's next game; capped, favorites first.
+- Live favorite games (e.g. ISU, UNI, IOWA, Fever) and live Primetime NFL games (TNF, SNF, MNF, standalone national windows) dominate the display (~75-85%+ of screen time when other games are live, 100% when alone).
+- While featured games are on a break/halftime, the board checks other live games (or top recent finals during halftime if nothing else is live).
+- When any non-featured games are live (no favorite or primetime NFL live), only live games rotate—no pregame/final clutter.
+- When no games are live: recent finals (24h), today's games, and each favorite's next game rotate in priority order.
+- College favorites automatically pull from their conference scoreboard so non-Top-25 live games (such as UNI WBB/MBB/CFB) stay live even when ESPN's default scoreboard omits them.
 - Hold BOOT 5s to reset WiFi.
 
 ## Remote updates

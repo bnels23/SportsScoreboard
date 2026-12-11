@@ -47,9 +47,10 @@ static bool inQuietHours(const Settings& s) {
 static void netTask(void*) {
   SportsFetcher fetcher;
   RemoteUpdater remote(storage);
-  uint32_t nextFetch = 0, nextRemote = 0;
+  uint32_t nextFullFetch = 0, nextFastFetch = 0, nextRemote = 0;
+  bool didFastBoot = false, didFullBoot = false;
   for (;;) {
-    vTaskDelay(pdMS_TO_TICKS(300));
+    vTaskDelay(pdMS_TO_TICKS(150));
     if (WiFi.status() != WL_CONNECTED) continue;
     uint32_t now = millis();
     bool autoSync;
@@ -57,35 +58,92 @@ static void netTask(void*) {
       LockGuard g;
       autoSync = app().settings.autoRemoteSync;
     }
-    if (g_refetch) { g_refetch = false; nextFetch = 0; }
+    if (g_refetch) {
+      g_refetch = false;
+      nextFullFetch = 0;
+      nextFastFetch = 0;
+      fetcher.resetConnection();
+    }
 
     if (app().forceSync) { app().forceSync = false; remote.syncConfig(); }
     if (app().forceOta) { app().forceOta = false; remote.checkFirmware(true); }
-    if (autoSync && RemoteUpdater::clockReady() && (int32_t)(now - nextRemote) >= 0) {
+    if (autoSync && didFullBoot && RemoteUpdater::clockReady() && (int32_t)(now - nextRemote) >= 0) {
       bool ok = remote.syncConfig();
       bool deferred = ok ? remote.checkFirmware(false) : false;
       nextRemote = millis() + (!ok ? 10 * 60 * 1000UL : (deferred ? 15 * 60 * 1000UL : 6UL * 3600 * 1000));
     }
 
-    if ((int32_t)(millis() - nextFetch) >= 0) {
+    if ((int32_t)(millis() - nextFullFetch) >= 0) {
       Settings s;
+      bool hasLiveNow = false;
       {
         LockGuard g;
         s = app().settings;
+        for (const auto& gm : app().games) {
+          if (gm.state == GS_LIVE || gm.state == GS_BREAK) { hasLiveNow = true; break; }
+        }
       }
       std::vector<GameInfo> out;
-      bool ok = fetcher.poll(s, out);
+      bool fast = !didFastBoot && !didFullBoot;
+      bool liveOnly = didFullBoot && hasLiveNow;
+      bool ok = fetcher.poll(s, out, fast, liveOnly);
       {
         LockGuard g;
         if (ok) {
-          app().games = out;
-          app().lastFetchMs = millis();
-          app().fetchStatus = String("ok, ") + (int)out.size() + " games";
+          if (!fast || !out.empty()) {
+            app().games = out;
+            app().lastFetchMs = millis();
+            app().fetchStatus = String("ok, ") + (int)out.size() + " games";
+          }
         } else {
           app().fetchStatus = fetcher.lastError.length() ? fetcher.lastError : String("error");
         }
       }
-      nextFetch = millis() + (ok ? SportsFetcher::nextPollMs(out) : (fetcher.lastError.startsWith("waiting") ? 3000 : 20000));
+      if (ok && fast) {
+        didFastBoot = true;
+        nextFullFetch = millis() + 200;  // run the full poll right away in the background
+        nextFastFetch = 0;
+      } else {
+        if (ok) didFullBoot = true;
+        if (ok) {
+          uint32_t tNow = millis();
+          nextFullFetch = tNow + SportsFetcher::nextFullPollMs(out);
+          uint32_t fastMs = SportsFetcher::fastFocusPollMs(out);
+          nextFastFetch = fastMs ? (tNow + fastMs) : 0;
+        } else {
+          nextFullFetch = millis() + (fetcher.lastError.startsWith("waiting") ? 500 : 15000);
+          nextFastFetch = 0;
+        }
+      }
+    } else if (didFullBoot && nextFastFetch != 0 && (int32_t)(millis() - nextFastFetch) >= 0) {
+      // Ultra-fast single-event live poll (3s solo / 4s multi-focus) over reused TLS socket.
+      std::vector<GameInfo> snap;
+      {
+        LockGuard g;
+        snap = app().games;
+      }
+      bool stateChanged = false;
+      bool ok = fetcher.pollFastFocus(snap, stateChanged);
+      if (ok) {
+        {
+          LockGuard g;
+          if (!g_refetch) {
+            app().games = snap;
+            app().lastFetchMs = millis();
+            app().fetchStatus = String("live, ") + (int)snap.size() + " games";
+          }
+        }
+        uint32_t tNow = millis();
+        uint32_t fastMs = SportsFetcher::fastFocusPollMs(snap);
+        nextFastFetch = fastMs ? (tNow + fastMs) : 0;
+        if (stateChanged) {
+          // Focus game hit end-of-quarter, halftime, or final: refresh full board right away.
+          nextFullFetch = tNow + 200;
+        }
+      } else {
+        // Retry shortly; full background sweep will also recover automatically.
+        nextFastFetch = millis() + 5000UL;
+      }
     }
   }
 }
@@ -94,6 +152,7 @@ void setup() {
   Serial.begin(921600);
   delay(200);
   logf("Scoreboard fw %s starting (hub75=%d)", FW_VERSION, USE_HUB75);
+  Serial.flush();
   pinMode(Pins::BOOT_BTN, INPUT_PULLUP);
   fb.begin();
   storage.begin();
@@ -106,8 +165,9 @@ void setup() {
   String ssid, pass;
   g_hasSavedWifi = storage.getWifi(ssid, pass);
   uint32_t t0 = millis();
-  splashUntil = t0 + 2500;
+  splashUntil = t0 + 1500;
   bool connected = false;
+  bool ntpStarted = false;
   if (g_hasSavedWifi) {
     WiFi.mode(WIFI_STA);
     WiFi.setHostname("scoreboard");
@@ -118,7 +178,10 @@ void setup() {
   while (millis() - t0 < 20000) {
     renderer.splash(millis() - t0);
     fb.flush(app().settings.brightness);
-    if (g_hasSavedWifi && WiFi.status() == WL_CONNECTED && millis() > splashUntil) { connected = true; break; }
+    if (g_hasSavedWifi && !ntpStarted && WiFi.status() == WL_CONNECTED) {
+      configTzTime(app().settings.tzPosix.c_str(), "time.google.com", "pool.ntp.org", "time.nist.gov");
+      ntpStarted = true;
+    }    if (g_hasSavedWifi && WiFi.status() == WL_CONNECTED && millis() > splashUntil) { connected = true; break; }
     if (!g_hasSavedWifi && millis() > splashUntil) break;
     delay(33);
   }
@@ -127,9 +190,9 @@ void setup() {
   if (connected) {
     g_ip = WiFi.localIP().toString();
     logf("WiFi connected, IP %s", g_ip.c_str());
-    configTzTime(app().settings.tzPosix.c_str(), "pool.ntp.org", "time.nist.gov");
+    if (!ntpStarted) configTzTime(app().settings.tzPosix.c_str(), "time.google.com", "pool.ntp.org", "time.nist.gov");
     portal.startMdns();
-    toastUntil = millis() + 3000;
+    toastUntil = millis() + 2000;
     g_showToast = true;
     xTaskCreatePinnedToCore(netTask, "net", 20480, nullptr, 1, nullptr, 0);
   } else {
@@ -235,20 +298,20 @@ void loop() {
     bool have;
     bool favLive;
     bool hasMultiple = false;
-    uint32_t dwell;
+    uint32_t dwell, slotDwell = 0;
     {
       LockGuard lg;
       dwell = app().settings.rotationSec * 1000UL;
       bool stepNext = app().forceNextGame;
       app().forceNextGame = false;
-      have = rotation.current(app().games, now, dwell, g, slotElapsed, &hasMultiple, stepNext);
+      have = rotation.current(app().games, now, dwell, g, slotElapsed, &hasMultiple, stepNext, &slotDwell);
       app().activeGameKey = have ? g.key : "";
       favLive = RotationEngine::hasLiveFavorite(app().games);
     }
     if (inQuietHours(quietCopy) && !favLive) {
       renderer.blank();
     } else if (have) {
-      renderer.drawGame(g, now, slotElapsed, dwell, hasMultiple);
+      renderer.drawGame(g, now, slotElapsed, slotDwell, hasMultiple);
     } else {
       bool loaded;
       {
@@ -256,7 +319,7 @@ void loop() {
         loaded = app().lastFetchMs != 0;
       }
       if (loaded) renderer.message("NO GAMES", "", "", 0x707070);
-      else renderer.splash(now, 0.5f);
+      else renderer.splash(now, 1.0f);
     }
   }
   fb.flush(brightness);
