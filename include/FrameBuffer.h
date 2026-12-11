@@ -83,12 +83,12 @@ class FrameBuffer {
   }
 
   // Proportionally kerned 5x7 text (trims blank side columns on I, 1, :, ., ! for crisp spacing).
-  static int width5x7Prop(const String& s) {
+  static int width5x7Prop(const String& s, int spaceW = 3) {
     if (!s.length()) return 0;
     int w = 0;
     for (size_t n = 0; n < s.length(); n++) {
       if (s[n] == ' ') {
-        w += 3;
+        w += spaceW;
       } else {
         int f, l;
         glyph5x7Bounds(s[n], f, l);
@@ -99,11 +99,11 @@ class FrameBuffer {
     return w;
   }
 
-  int text5x7Prop(int x, int y, const String& s, uint32_t c) {
+  int text5x7Prop(int x, int y, const String& s, uint32_t c, int spaceW = 3) {
     int start = x;
     for (size_t n = 0; n < s.length(); n++) {
       if (s[n] == ' ') {
-        x += 3;
+        x += spaceW;
         continue;
       }
       char ch = toupper((unsigned char)s[n]);

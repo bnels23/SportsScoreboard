@@ -192,37 +192,69 @@ class DisplayRenderer {
       if (txt.length() > 11) txt = txt.substring(0, 11);
       centered(23, txt, 0x4CD4FF);
     } else {
-      // Right-anchored 3x5 league/broadcast tag (alternates smoothly when broadcast exists).
-      String meta = String(leagueInfo(g.league).tag);
-      if (g.broadcast.length() && ((slotElapsed / 3500) % 2 == 1)) {
-        meta = g.broadcast;
-      }
-      if (meta.length() > 5) meta = meta.substring(0, 5);
-      int metaW = FrameBuffer::width3x5(meta);
-      int metaX = MATRIX_W - 1 - metaW;
+      // Right-anchored 3x5 league/broadcast tag (alternates when a broadcast exists).
+      String leagueTag = String(leagueInfo(g.league).tag);
+      if (leagueTag.length() > 5) leagueTag = leagueTag.substring(0, 5);
+      String broadcastTag = g.broadcast;
+      if (broadcastTag.length() > 5) broadcastTag = broadcastTag.substring(0, 5);
+      String meta = (broadcastTag.length() && ((slotElapsed / 3500) % 2 == 1)) ? broadcastTag : leagueTag;
 
       String status = g.statusText;
       if (g.state == GS_LIVE) {
         // Smooth breathing live crimson diamond on left + steady live clock.
         float breath = 0.45f + 0.55f * (0.5f + 0.5f * sinf(nowMs / 360.0f));
-        drawDiamond(2, 26, dim(0xFF283A, breath));
-        int sx = 6;
-        int availWithMeta = metaX - sx - 2;
-        if (FrameBuffer::width5x7Prop(status) <= availWithMeta) {
-          fb.text5x7Prop(sx, 23, status, 0xFFB833);
-          fb.text3x5(metaX, 24, meta, 0x9BAAC2);
+
+        // Try progressively tighter layouts; pick one that fits the WIDEST tag so the diamond/clock never jitter
+        // when the tag alternates between league (NFL) and broadcast (PRIME).
+        auto pickLayout = [&](int tagW, int& cx, int& sx, int& spaceW, int& rightEdge) -> bool {
+          struct L { int cx, sx, sp, re; };
+          static const L opts[3] = {{2, 6, 3, MATRIX_W - 1}, {1, 4, 2, MATRIX_W - 1}, {1, 4, 2, MATRIX_W}};
+          for (const auto& o : opts) {
+            int avail = (o.re - tagW) - o.sx - (o.sx == 6 ? 2 : 1);
+            if (FrameBuffer::width5x7Prop(status, o.sp) <= avail) {
+              cx = o.cx; sx = o.sx; spaceW = o.sp; rightEdge = o.re;
+              return true;
+            }
+          }
+          return false;
+        };
+
+        int maxMetaW = FrameBuffer::width3x5(leagueTag);
+        if (broadcastTag.length()) maxMetaW = max(maxMetaW, FrameBuffer::width3x5(broadcastTag));
+        int cx = 1, sx = 4, spaceW = 2, rightEdge = MATRIX_W;
+        String drawMeta = meta;
+        bool showMeta = pickLayout(maxMetaW, cx, sx, spaceW, rightEdge);
+        if (!showMeta) {
+          showMeta = pickLayout(FrameBuffer::width3x5(meta), cx, sx, spaceW, rightEdge);
+          if (!showMeta && meta != leagueTag) {
+            drawMeta = leagueTag;
+            showMeta = pickLayout(FrameBuffer::width3x5(leagueTag), cx, sx, spaceW, rightEdge);
+          }
+        }
+        drawDiamond(cx, 26, dim(0xFF283A, breath));
+        if (showMeta) {
+          int metaX = rightEdge - FrameBuffer::width3x5(drawMeta);
+          fb.text5x7Prop(sx, 23, status, 0xFFB833, spaceW);
+          fb.text3x5(metaX, 24, drawMeta, 0x9BAAC2);
         } else {
-          while (status.length() > 1 && FrameBuffer::width5x7Prop(status) > MATRIX_W - sx - 1)
+          sx = 4; spaceW = 2;
+          while (status.length() > 1 && FrameBuffer::width5x7Prop(status, spaceW) > MATRIX_W - sx - 1)
             status = status.substring(0, status.length() - 1);
-          fb.text5x7Prop(sx, 23, status, 0xFFB833);
+          fb.text5x7Prop(sx, 23, status, 0xFFB833, spaceW);
         }
       } else {
         uint32_t col = (g.state == GS_FINAL) ? 0x38EE7C : 0xFFE044;
-        int sx = 1;
-        int availWithMeta = metaX - sx - 2;
-        if (FrameBuffer::width5x7Prop(status) <= availWithMeta) {
+        const int sx = 1, rightEdge = MATRIX_W - 1;
+        int stW = FrameBuffer::width5x7Prop(status);
+        String drawMeta = meta;
+        bool showMeta = stW <= rightEdge - FrameBuffer::width3x5(drawMeta) - sx - 2;
+        if (!showMeta && meta != leagueTag) {
+          drawMeta = leagueTag;
+          showMeta = stW <= rightEdge - FrameBuffer::width3x5(drawMeta) - sx - 2;
+        }
+        if (showMeta) {
           fb.text5x7Prop(sx, 23, status, col);
-          fb.text3x5(metaX, 24, meta, 0x9BAAC2);
+          fb.text3x5(rightEdge - FrameBuffer::width3x5(drawMeta), 24, drawMeta, 0x9BAAC2);
         } else {
           while (status.length() > 1 && FrameBuffer::width5x7Prop(status) > MATRIX_W - 2)
             status = status.substring(0, status.length() - 1);

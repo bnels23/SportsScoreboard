@@ -48,7 +48,10 @@ static void netTask(void*) {
   SportsFetcher fetcher;
   RemoteUpdater remote(storage);
   uint32_t nextFullFetch = 0, nextFastFetch = 0, nextRemote = 0;
-  bool didFastBoot = false, didFullBoot = false;
+  bool didFastBoot = false, didFullBoot = false, didBootRemote = false;
+  // Give NTP up to 8s so the power-on GitHub check can validate TLS certificates.
+  for (int i = 0; i < 80 && !RemoteUpdater::clockReady() && WiFi.status() == WL_CONNECTED; i++)
+    vTaskDelay(pdMS_TO_TICKS(100));
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(150));
     if (WiFi.status() != WL_CONNECTED) continue;
@@ -67,11 +70,23 @@ static void netTask(void*) {
 
     if (app().forceSync) { app().forceSync = false; fetcher.resetConnection(); remote.syncConfig(); }
     if (app().forceOta) { app().forceOta = false; fetcher.resetConnection(); remote.checkFirmware(true); }
-    if (autoSync && didFullBoot && RemoteUpdater::clockReady() && (int32_t)(now - nextRemote) >= 0) {
+    if (!didBootRemote && RemoteUpdater::clockReady()) {
+      // Power-on GitHub check: config + firmware, never deferred by live games.
+      didBootRemote = true;
+      if (autoSync) {
+        fetcher.resetConnection();
+        bool cfgOk = remote.syncConfig();
+        RemoteUpdater::OtaResult otaRes = remote.checkFirmware(true);
+        nextRemote = millis() + ((cfgOk && otaRes != RemoteUpdater::OtaResult::Failed) ? 6UL * 3600 * 1000 : 10UL * 60 * 1000);
+      } else {
+        nextRemote = millis() + 6UL * 3600 * 1000;
+      }
+    } else if (autoSync && didBootRemote && didFullBoot && RemoteUpdater::clockReady() && (int32_t)(now - nextRemote) >= 0) {
       fetcher.resetConnection();
-      bool ok = remote.syncConfig();
-      bool deferred = ok ? remote.checkFirmware(false) : false;
-      nextRemote = millis() + (!ok ? 10 * 60 * 1000UL : (deferred ? 15 * 60 * 1000UL : 6UL * 3600 * 1000));
+      bool cfgOk = remote.syncConfig();
+      RemoteUpdater::OtaResult otaRes = remote.checkFirmware(false);
+      nextRemote = millis() + ((otaRes == RemoteUpdater::OtaResult::Failed || !cfgOk) ? 10UL * 60 * 1000
+                               : (otaRes == RemoteUpdater::OtaResult::Deferred ? 15UL * 60 * 1000 : 6UL * 3600 * 1000));
     }
 
     if ((int32_t)(millis() - nextFullFetch) >= 0) {
@@ -173,6 +188,7 @@ void setup() {
     WiFi.mode(WIFI_STA);
     WiFi.setHostname("scoreboard");
     WiFi.setAutoReconnect(true);
+    WiFi.setSleep(false);
     WiFi.begin(ssid.c_str(), pass.c_str());
     logf("Connecting to '%s'", ssid.c_str());
   }

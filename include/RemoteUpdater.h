@@ -31,6 +31,7 @@ inline AppState& app() {
 
 class RemoteUpdater {
  public:
+  enum class OtaResult : uint8_t { UpToDate, Deferred, Failed };
   StorageManager& storage;
   explicit RemoteUpdater(StorageManager& s) : storage(s) {}
 
@@ -64,7 +65,15 @@ class RemoteUpdater {
            host == "release-assets.githubusercontent.com" || host == "codeload.github.com";
   }
 
-  static bool getJson(const char* url, JsonDocument& doc) {
+  // Appends a changing query param so GitHub's raw CDN never serves a stale version.json/config.json.
+  static String cacheBustUrl(const char* url) {
+    String u = url;
+    u += (u.indexOf('?') >= 0) ? "&t=" : "?t=";
+    u += String((unsigned long)time(nullptr));
+    return u;
+  }
+
+  static bool getJson(const String& url, JsonDocument& doc) {
     if (!clockReady()) {
       setStatus("waiting for clock sync");
       return false;
@@ -77,16 +86,18 @@ class RemoteUpdater {
     http.setTimeout(10000);
     if (!http.begin(client, url)) return false;
     http.addHeader("Cache-Control", "no-cache");
+    http.addHeader("User-Agent", "Mozilla/5.0 ESP32Scoreboard");
+    http.addHeader("Accept-Encoding", "identity");
     int code = http.GET();
     if (code != 200) {
-      http.end();
       client.stop();
+      http.end();
       setStatus(String("HTTP ") + code);
       return false;
     }
     DeserializationError e = deserializeJson(doc, http.getStream(), DeserializationOption::NestingLimit(16));
-    http.end();
     client.stop();
+    http.end();
     if (e) {
       setStatus(String("JSON error: ") + e.c_str());
       return false;
@@ -97,7 +108,7 @@ class RemoteUpdater {
   // Applies GitHub config.json when its configVersion is newer. Never touches WiFi.
   bool syncConfig() {
     JsonDocument doc;
-    if (!getJson(REMOTE_CONFIG_URL, doc)) return false;
+    if (!getJson(cacheBustUrl(REMOTE_CONFIG_URL), doc)) return false;
     LockGuard g;
     bool applied = storage.applyRemoteConfig(app().settings, doc);
     if (applied) app().settingsChanged = true;
@@ -151,8 +162,8 @@ class RemoteUpdater {
 
       if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
         String loc = http.header("Location");
-        http.end();
         client.stop();
+        http.end();
         if (!loc.length()) {
           setStatus("OTA failed: empty redirect");
           return false;
@@ -162,8 +173,8 @@ class RemoteUpdater {
       }
 
       if (code != 200) {
-        http.end();
         client.stop();
+        http.end();
         setStatus(String("OTA HTTP ") + code);
         return false;
       }
@@ -171,16 +182,16 @@ class RemoteUpdater {
       int contentLen = http.getSize();
       size_t freeSpace = ESP.getFreeSketchSpace();
       if (contentLen <= 0 || (size_t)contentLen > freeSpace) {
-        http.end();
         client.stop();
+        http.end();
         setStatus("OTA failed: invalid firmware size");
         return false;
       }
 
       if (!Update.begin((size_t)contentLen, U_FLASH)) {
         String err = Update.errorString();
-        http.end();
         client.stop();
+        http.end();
         setStatus(String("OTA begin failed: ") + err);
         return false;
       }
@@ -223,8 +234,8 @@ class RemoteUpdater {
       uint8_t digest[32];
       mbedtls_sha256_finish_ret(&sha, digest);
       mbedtls_sha256_free(&sha);
-      http.end();
       client.stop();
+      http.end();
 
       if (!ok || written != (size_t)contentLen) {
         Update.abort();
@@ -259,10 +270,9 @@ class RemoteUpdater {
     return false;
   }
 
-  // Returns true if the check was deferred (live game) so the caller can retry soon.
-  bool checkFirmware(bool force) {
+  OtaResult checkFirmware(bool force) {
     JsonDocument doc;
-    if (!getJson(REMOTE_VERSION_URL, doc)) return false;
+    if (!getJson(cacheBustUrl(REMOTE_VERSION_URL), doc)) return OtaResult::Failed;
     const char* ver = doc["version"] | "0.0.0";
 #if USE_HUB75
     const char* url = doc["url_hub75"] | "";
@@ -273,7 +283,7 @@ class RemoteUpdater {
 #endif
     if (!newer(ver, FW_VERSION) || !strlen(url)) {
       setStatus(String("firmware up to date (") + FW_VERSION + ")");
-      return false;
+      return OtaResult::UpToDate;
     }
     bool live;
     {
@@ -282,13 +292,13 @@ class RemoteUpdater {
     }
     if (live && !force) {
       setStatus(String("firmware ") + ver + " deferred: live game in progress");
-      return true;
+      return OtaResult::Deferred;
     }
     setStatus(String("installing firmware ") + ver);
     app().updating = true;
     delay(300);
     bool ok = downloadAndFlash(String(url), sha);
     if (!ok) app().updating = false;
-    return false;
+    return ok ? OtaResult::UpToDate : OtaResult::Failed;
   }
 };

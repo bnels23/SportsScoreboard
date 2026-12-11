@@ -870,8 +870,9 @@ $('brightness').oninput=()=>{
   updateSliderLabels();
   S.brightness=+$('brightness').value;
   clearTimeout(bTimer);
-  bTimer=setTimeout(()=>post('/api/settings',{brightness:S.brightness}),120);
+  bTimer=setTimeout(()=>post('/api/settings',{brightness:S.brightness,persist:false}),120);
 };
+$('brightness').onchange=()=>{clearTimeout(bTimer);S.brightness=+$('brightness').value;post('/api/settings',{brightness:S.brightness})};
 $('rotationSec').oninput=()=>{updateSliderLabels();markDirty()};
 $('maxGames').oninput=()=>{updateSliderLabels();markDirty()};
 $('quietHoursEnabled').onchange=()=>{syncQuietUi();markDirty()};
@@ -1139,11 +1140,22 @@ class WebPortal {
         server.send(400, "application/json", "{\"ok\":false}");
         return;
       }
+      bool persist = d["persist"].is<bool>() ? d["persist"].as<bool>() : true;
       {
         LockGuard g;
-        settingsFromJson(app().settings, d, false);
-        storage.save(app().settings);
-        app().settingsChanged = true;
+        Settings& cur = app().settings;
+        String prevTz = cur.tzPosix;
+        int prevMax = cur.maxGames;
+        bool prevLeagues[L_COUNT];
+        for (int i = 0; i < L_COUNT; i++) prevLeagues[i] = cur.leagueOn[i];
+        std::vector<FavoriteTeam> prevFavs = cur.favorites;
+        settingsFromJson(cur, d, false);
+        bool needRefetch = prevTz != cur.tzPosix || prevMax != cur.maxGames || prevFavs.size() != cur.favorites.size();
+        for (int i = 0; i < L_COUNT && !needRefetch; i++) needRefetch = prevLeagues[i] != cur.leagueOn[i];
+        for (size_t i = 0; i < prevFavs.size() && !needRefetch; i++)
+          needRefetch = prevFavs[i].league != cur.favorites[i].league || prevFavs[i].teamId != cur.favorites[i].teamId;
+        if (persist) storage.save(cur);
+        if (needRefetch) app().settingsChanged = true;
       }
       server.send(200, "application/json", "{\"ok\":true}");
     });

@@ -353,7 +353,7 @@ class SportsFetcher {
     co["team"]["color"] = true;
     co["team"]["alternateColor"] = true;
     c["broadcasts"][0]["names"] = true;
-    c["broadcasts"][0]["media"]["shortName"] = true;
+    c["geoBroadcasts"][0]["media"]["shortName"] = true;
     c["situation"]["possession"] = true;
     c["situation"]["lastPlay"]["id"] = true;
     c["situation"]["lastPlay"]["type"]["text"] = true;
@@ -400,7 +400,7 @@ class SportsFetcher {
     g.lastPlayId = String(comp["situation"]["lastPlay"]["id"] | "");
     const char* lpType = comp["situation"]["lastPlay"]["type"]["text"] | "";
     const char* bn = comp["broadcasts"][0]["names"][0] | (const char*)nullptr;
-    if (!bn) bn = comp["broadcasts"][0]["media"]["shortName"] | "";
+    if (!bn) bn = comp["geoBroadcasts"][0]["media"]["shortName"] | "";
     g.broadcast = normalizeBroadcast(bn);
     g.isPrimetime = isPrimetimeNfl(g);
 
