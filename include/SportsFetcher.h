@@ -165,18 +165,20 @@ class SportsFetcher {
   String lastError;
   uint32_t lastFetchMs = 0;
 
-  // Persistent TLS keep-alive client for site.api.espn.com (eliminates ~1.5s TLS handshake per poll).
-  WiFiClientSecure espnClient;
-  HTTPClient espnHttp;
+  // Dedicated persistent TLS client used ONLY for tiny (8-14 KB) single-event fast polls.
+  // Closed before any full-board poll or OTA so we never hold two mbedTLS contexts in RAM at once.
+  WiFiClientSecure fastClient;
+  HTTPClient fastHttp;
 
   SportsFetcher() {
-    espnClient.setCACert(ROOT_CA_CERTS);
-    espnHttp.setReuse(true);
+    fastClient.setCACert(ROOT_CA_CERTS);
+    fastHttp.setReuse(true);
   }
 
   void resetConnection() {
-    espnHttp.end();
-    espnClient.stop();
+    // CRITICAL: stop() TLS socket BEFORE end() so HTTPClient::disconnect() never blocks in flush()!
+    fastClient.stop();
+    fastHttp.end();
   }
 
   // Buffered, yielding reader: far fewer TLS reads than byte-at-a-time, and lets IDLE0 run.
@@ -238,57 +240,93 @@ class SportsFetcher {
     }
   };
 
-  bool httpGetJson(const String& url, JsonDocument& doc, JsonDocument& filter) {
-    // Attempt 0: HTTP/1.1 keep-alive on persistent TLS socket; Attempt 1: fresh socket fallback (HTTP/1.0 if chunked).
-    bool forceHttp10 = false;
+  // Proven HTTP/1.0 stream-parser for full scoreboards & team endpoints (avoids chunked encoding completely).
+  static bool httpGetJsonHttp10(const String& url, JsonDocument& doc, JsonDocument& filter) {
+    WiFiClientSecure client;
+    client.setCACert(ROOT_CA_CERTS);
+    HTTPClient http;
+    http.useHTTP10(true);
+    http.setTimeout(10000);
+    http.setConnectTimeout(8000);
+    if (!http.begin(client, url)) return false;
+    http.addHeader("User-Agent", "Mozilla/5.0 ESP32Scoreboard");
+    http.addHeader("Accept-Encoding", "identity");
+    vTaskDelay(pdMS_TO_TICKS(5));
+    int code = http.GET();
+    vTaskDelay(pdMS_TO_TICKS(5));
+    if (code != 200) {
+      logf("HTTP %d for %s", code, url.c_str());
+      client.stop();
+      http.end();
+      vTaskDelay(pdMS_TO_TICKS(5));
+      return false;
+    }
+    BufferedClientReader reader(http.getStream(), http.getSize());
+    DeserializationError e = deserializeJson(doc, reader, DeserializationOption::Filter(filter),
+                                                  DeserializationOption::NestingLimit(24));
+    client.stop();
+    http.end();
+    vTaskDelay(pdMS_TO_TICKS(5));
+    if (e) {
+      logf("JSON err %s for %s", e.c_str(), url.c_str());
+      return false;
+    }
+    return true;
+  }
+
+  // Ultra-fast HTTP/1.1 keep-alive getter ONLY for single-event /scoreboard/<id> (~8-14 KB, exact Content-Length).
+  // Falls back transparently to HTTP/1.0 if a response is ever chunked or the keep-alive socket drops.
+  bool httpGetFastEventJson(const String& url, JsonDocument& doc, JsonDocument& filter) {
     for (int attempt = 0; attempt < 2; attempt++) {
-      espnHttp.useHTTP10(forceHttp10);
-      espnHttp.setTimeout(10000);
-      espnHttp.setConnectTimeout(8000);
-      if (!espnHttp.begin(espnClient, url)) {
+      fastHttp.useHTTP10(false);
+      fastHttp.setReuse(true);
+      fastHttp.setTimeout(6000);
+      fastHttp.setConnectTimeout(6000);
+      if (!fastHttp.begin(fastClient, url)) {
         resetConnection();
         continue;
       }
-      espnHttp.addHeader("User-Agent", "Mozilla/5.0 ESP32Scoreboard");
-      espnHttp.addHeader("Accept-Encoding", "identity");
-      if (!forceHttp10) espnHttp.addHeader("Connection", "keep-alive");
-      vTaskDelay(pdMS_TO_TICKS(5));
-      int code = espnHttp.GET();
-      vTaskDelay(pdMS_TO_TICKS(5));
+      fastHttp.addHeader("User-Agent", "Mozilla/5.0 ESP32Scoreboard");
+      fastHttp.addHeader("Accept-Encoding", "identity");
+      // NOTE: Do NOT add a duplicate "Connection: keep-alive" header — HTTPClient::sendHeader adds it automatically!
+      vTaskDelay(pdMS_TO_TICKS(2));
+      int code = fastHttp.GET();
       if (code <= 0) {
-        // Stale keep-alive socket or transient drop: tear down and retry once.
         resetConnection();
         continue;
       }
       if (code != 200) {
-        logf("HTTP %d for %s", code, url.c_str());
+        logf("Fast HTTP %d for %s", code, url.c_str());
         resetConnection();
         return false;
       }
-      int sz = espnHttp.getSize();
-      if (!forceHttp10 && sz < 0) {
-        // Chunked response on HTTP/1.1: fall back cleanly to HTTP/1.0 streaming.
+      int sz = fastHttp.getSize();
+      if (sz <= 0) {
         resetConnection();
-        forceHttp10 = true;
-        continue;
+        return httpGetJsonHttp10(url, doc, filter);
       }
-      BufferedClientReader reader(espnHttp.getStream(), sz);
+      BufferedClientReader reader(fastHttp.getStream(), sz);
       DeserializationError e = deserializeJson(doc, reader, DeserializationOption::Filter(filter),
                                                     DeserializationOption::NestingLimit(24));
-      bool cleanStream = !forceHttp10 && reader.drainRemaining();
-      espnHttp.end();  // With setReuse(true), keeps underlying TCP/TLS socket open if clean!
+      bool cleanStream = !e && reader.drainRemaining();
       if (!cleanStream) {
-        espnClient.stop();
-      }
-      vTaskDelay(pdMS_TO_TICKS(5));
-      if (e) {
-        logf("JSON err %s for %s", e.c_str(), url.c_str());
         resetConnection();
+      } else {
+        fastHttp.end();  // Safe: stream fully drained, keeps TLS socket open for next 3s tick!
+      }
+      if (e) {
+        logf("Fast JSON err %s for %s", e.c_str(), url.c_str());
         return false;
       }
       return true;
     }
-    return false;
+    return httpGetJsonHttp10(url, doc, filter);
+  }
+
+  bool httpGetJson(const String& url, JsonDocument& doc, JsonDocument& filter) {
+    // Always close the fast single-event TLS socket before opening a full-board HTTP/1.0 TLS socket.
+    resetConnection();
+    return httpGetJsonHttp10(url, doc, filter);
   }
 
   static void buildEventFilter(JsonObject ev) {
@@ -516,10 +554,13 @@ class SportsFetcher {
       JsonDocument doc;
       String url = String("https://site.api.espn.com/apis/site/v2/sports/") + leagueInfo(old.league).path +
                    "/scoreboard/" + old.eventId;
-      if (!httpGetJson(url, doc, filter)) continue;
+      uint32_t t0 = millis();
+      if (!httpGetFastEventJson(url, doc, filter)) continue;
       GameInfo fresh;
       if (!parseEvent(doc.as<JsonVariantConst>(), old.league, fresh, now)) continue;
       okCount++;
+      logf("fast %s %d-%d %s (%lums)", (fresh.awayAbbr + "@" + fresh.homeAbbr).c_str(),
+           fresh.awayScore, fresh.homeScore, fresh.statusText.c_str(), (unsigned long)(millis() - t0));
       fresh.isFavorite = old.isFavorite;
       if (!fresh.broadcast.length() && old.broadcast.length()) {
         fresh.broadcast = old.broadcast;

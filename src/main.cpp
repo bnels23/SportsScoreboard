@@ -65,9 +65,10 @@ static void netTask(void*) {
       fetcher.resetConnection();
     }
 
-    if (app().forceSync) { app().forceSync = false; remote.syncConfig(); }
-    if (app().forceOta) { app().forceOta = false; remote.checkFirmware(true); }
+    if (app().forceSync) { app().forceSync = false; fetcher.resetConnection(); remote.syncConfig(); }
+    if (app().forceOta) { app().forceOta = false; fetcher.resetConnection(); remote.checkFirmware(true); }
     if (autoSync && didFullBoot && RemoteUpdater::clockReady() && (int32_t)(now - nextRemote) >= 0) {
+      fetcher.resetConnection();
       bool ok = remote.syncConfig();
       bool deferred = ok ? remote.checkFirmware(false) : false;
       nextRemote = millis() + (!ok ? 10 * 60 * 1000UL : (deferred ? 15 * 60 * 1000UL : 6UL * 3600 * 1000));
