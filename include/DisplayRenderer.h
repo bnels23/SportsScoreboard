@@ -137,7 +137,7 @@ class DisplayRenderer {
   }
 
   void drawGame(const GameInfo& g, uint32_t nowMs, uint32_t slotElapsed, uint32_t dwellMs = 0,
-                bool showProgress = false) {
+                bool showProgress = false, bool showLiveDot = true) {
     fb.clear();
     bool showScore = g.state != GS_PRE;
     bool awayWins = (g.state == GS_FINAL) && (g.awayScore > g.homeScore);
@@ -207,10 +207,21 @@ class DisplayRenderer {
         // Try progressively tighter layouts; pick one that fits the WIDEST tag so the diamond/clock never jitter
         // when the tag alternates between league (NFL) and broadcast (PRIME).
         auto pickLayout = [&](int tagW, int& cx, int& sx, int& spaceW, int& rightEdge) -> bool {
-          struct L { int cx, sx, sp, re; };
-          static const L opts[3] = {{2, 6, 3, MATRIX_W - 1}, {1, 4, 2, MATRIX_W - 1}, {1, 4, 2, MATRIX_W}};
-          for (const auto& o : opts) {
-            int avail = (o.re - tagW) - o.sx - (o.sx == 6 ? 2 : 1);
+          struct L { int cx, sx, sp, re, gap; };
+          static const L optsDot[3] = {
+              {2, 6, 3, MATRIX_W - 1, 2},
+              {1, 4, 2, MATRIX_W - 1, 1},
+              {1, 4, 2, MATRIX_W, 1},
+          };
+          static const L optsNoDot[3] = {
+              {0, 1, 3, MATRIX_W - 1, 2},
+              {0, 1, 2, MATRIX_W - 1, 1},
+              {0, 0, 2, MATRIX_W, 1},
+          };
+          const L* opts = showLiveDot ? optsDot : optsNoDot;
+          for (int i = 0; i < 3; i++) {
+            const auto& o = opts[i];
+            int avail = (o.re - tagW) - o.sx - o.gap;
             if (FrameBuffer::width5x7Prop(status, o.sp) <= avail) {
               cx = o.cx; sx = o.sx; spaceW = o.sp; rightEdge = o.re;
               return true;
@@ -221,7 +232,7 @@ class DisplayRenderer {
 
         int maxMetaW = FrameBuffer::width3x5(leagueTag);
         if (broadcastTag.length()) maxMetaW = max(maxMetaW, FrameBuffer::width3x5(broadcastTag));
-        int cx = 1, sx = 4, spaceW = 2, rightEdge = MATRIX_W;
+        int cx = 1, sx = showLiveDot ? 4 : 1, spaceW = 2, rightEdge = MATRIX_W;
         String drawMeta = meta;
         bool showMeta = pickLayout(maxMetaW, cx, sx, spaceW, rightEdge);
         if (!showMeta) {
@@ -231,13 +242,13 @@ class DisplayRenderer {
             showMeta = pickLayout(FrameBuffer::width3x5(leagueTag), cx, sx, spaceW, rightEdge);
           }
         }
-        drawDiamond(cx, 26, dim(0xFF283A, breath));
+        if (showLiveDot) drawDiamond(cx, 26, dim(0xFF283A, breath));
         if (showMeta) {
           int metaX = rightEdge - FrameBuffer::width3x5(drawMeta);
           fb.text5x7Prop(sx, 23, status, 0xFFB833, spaceW);
           fb.text3x5(metaX, 24, drawMeta, 0x9BAAC2);
         } else {
-          sx = 4; spaceW = 2;
+          sx = showLiveDot ? 4 : 1; spaceW = 2;
           while (status.length() > 1 && FrameBuffer::width5x7Prop(status, spaceW) > MATRIX_W - sx - 1)
             status = status.substring(0, status.length() - 1);
           fb.text5x7Prop(sx, 23, status, 0xFFB833, spaceW);

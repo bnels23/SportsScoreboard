@@ -116,6 +116,17 @@ static void netTask(void*) {
         }
       }
       if (ok && fast) {
+        // If a focus live game is on, immediately pull its single-event endpoint (~150ms) so cold boots
+        // show the up-to-the-second score/clock before the slower multi-league background sweep runs.
+        bool fastChanged = false;
+        if (!out.empty() && fetcher.pollFastFocus(out, fastChanged)) {
+          LockGuard g;
+          if (!g_refetch) {
+            app().games = out;
+            app().lastFetchMs = millis();
+            app().fetchStatus = String("live, ") + (int)out.size() + " games";
+          }
+        }
         didFastBoot = true;
         nextFullFetch = millis() + 200;  // run the full poll right away in the background
         nextFastFetch = 0;
@@ -287,10 +298,12 @@ void loop() {
   }
 
   int brightness;
+  bool showLiveDot;
   Settings quietCopy;
   {
     LockGuard g;
     brightness = app().settings.brightness;
+    showLiveDot = app().settings.showLiveDot;
     quietCopy.quietHoursEnabled = app().settings.quietHoursEnabled;
     quietCopy.quietStartMin = app().settings.quietStartMin;
     quietCopy.quietEndMin = app().settings.quietEndMin;
@@ -328,7 +341,7 @@ void loop() {
     if (inQuietHours(quietCopy) && !favLive) {
       renderer.blank();
     } else if (have) {
-      renderer.drawGame(g, now, slotElapsed, slotDwell, hasMultiple);
+      renderer.drawGame(g, now, slotElapsed, slotDwell, hasMultiple, showLiveDot);
     } else {
       bool loaded;
       {

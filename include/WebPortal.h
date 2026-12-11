@@ -683,6 +683,14 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
           <p class="hint">Favorite teams always stay in rotation above this limit.</p>
         </div>
 
+        <label class="toggle-row" for="showLiveDot">
+          <span class="toggle-copy">
+            <span class="toggle-title">Live red indicator</span>
+            <span class="toggle-desc">Show pulsing red marker next to live clock (off aligns left)</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="showLiveDot"><span class="switch-track"></span></span>
+        </label>
+
         <div class="divider"></div>
 
         <div class="field">
@@ -830,7 +838,7 @@ function fill(){
   $('maxGames').value=S.maxGames;
   $('quietStart').value=S.quietStart;
   $('quietEnd').value=S.quietEnd;
-  ['quietHoursEnabled','autoRemoteSync'].forEach(k=>$(k).checked=!!S[k]);
+  ['quietHoursEnabled','autoRemoteSync','showLiveDot'].forEach(k=>$(k).checked=!!S[k]);
   document.querySelectorAll('input[name=tz]').forEach(r=>r.checked=(r.value===S.tz));
   LG.forEach(k=>$('lg_'+k).checked=!!(S.leagues&&S.leagues[k]));
   updateSliderLabels();
@@ -846,7 +854,7 @@ function save(){
   S.quietEnd=$('quietEnd').value;
   const tzSel=document.querySelector('input[name=tz]:checked');
   if(tzSel)S.tz=tzSel.value;
-  ['quietHoursEnabled','autoRemoteSync'].forEach(k=>S[k]=$(k).checked);
+  ['quietHoursEnabled','autoRemoteSync','showLiveDot'].forEach(k=>S[k]=$(k).checked);
   S.leagues=S.leagues||{};
   LG.forEach(k=>S.leagues[k]=$('lg_'+k).checked);
   const n=$('sv'),btn=$('saveBtn');
@@ -875,6 +883,7 @@ $('brightness').oninput=()=>{
 $('brightness').onchange=()=>{clearTimeout(bTimer);S.brightness=+$('brightness').value;post('/api/settings',{brightness:S.brightness})};
 $('rotationSec').oninput=()=>{updateSliderLabels();markDirty()};
 $('maxGames').oninput=()=>{updateSliderLabels();markDirty()};
+$('showLiveDot').onchange=()=>{S.showLiveDot=$('showLiveDot').checked;post('/api/settings',{showLiveDot:S.showLiveDot}).then(()=>setTimeout(frame,80))};
 $('quietHoursEnabled').onchange=()=>{syncQuietUi();markDirty()};
 ['quietStart','quietEnd','autoRemoteSync'].forEach(k=>$(k).onchange=markDirty);
 document.querySelectorAll('input[name=tz]').forEach(r=>r.onchange=markDirty);
