@@ -21,6 +21,7 @@ struct AppState {
   volatile bool updating = false;       // firmware flash in progress (renderer shows UPDATING)
   volatile bool apMode = false;
   volatile bool settingsChanged = false;
+  volatile uint32_t netPauseUntilMs = 0;  // pause background ESPN fetches while settings are being saved
   char activeGameKey[18] = "";
   char pinnedGameKey[18] = "";
   String remoteStatus = "not checked yet";

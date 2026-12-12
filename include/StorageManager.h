@@ -169,48 +169,58 @@ class StorageManager {
 
   Settings load() {
     Settings s = defaultSettings();
+    // Primary storage: ESP-IDF NVS (CRC-protected, atomic, fast — same rock-solid store as WiFi creds).
+    prefs.begin("cfg", true);
+    String raw = prefs.getString("json", "");
+    prefs.end();
+    if (raw.length() > 2) {
+      JsonDocument d;
+      if (!deserializeJson(d, raw)) {
+        s.configVersion = d["configVersion"] | 0;
+        settingsFromJson(s, d, false);
+        if (!d["userCustomized"].is<bool>()) s.userCustomized = true;
+        logf("settings loaded from NVS (%d favs, host=%s)", (int)s.favorites.size(), s.hostname.c_str());
+        return s;
+      }
+      logf("NVS settings corrupt, checking LittleFS");
+    }
+    // One-time migration from legacy LittleFS /settings.json (preserves existing boards seamlessly).
     File f = LittleFS.open("/settings.json", "r");
     if (!f) return s;
     JsonDocument d;
-    if (!deserializeJson(d, f)) {
+    bool ok = !deserializeJson(d, f);
+    f.close();
+    if (ok) {
       s.configVersion = d["configVersion"] | 0;
       settingsFromJson(s, d, false);
-      // Existing settings.json from older firmware predating userCustomized is preserved as customized.
       if (!d["userCustomized"].is<bool>()) s.userCustomized = true;
+      logf("migrating settings from LittleFS to NVS (%d favs)", (int)s.favorites.size());
+      save(s);
     } else {
       logf("settings.json corrupt, using defaults");
     }
-    f.close();
     return s;
   }
 
   bool save(const Settings& s) {
     JsonDocument d;
     settingsToJson(s, d);
-    File f = LittleFS.open("/settings.tmp", "w");
-    if (!f) {
-      logf("settings.tmp open failed, remounting LittleFS");
-      LittleFS.begin(true);
-      f = LittleFS.open("/settings.tmp", "w");
-      if (!f) {
-        logf("settings.tmp open failed after remount");
-        return false;
-      }
-    }
-    size_t n = serializeJson(d, f);
-    f.flush();
-    f.close();
-    if (n == 0) {
-      LittleFS.remove("/settings.tmp");
-      logf("settings.tmp write failed");
+    String out;
+    out.reserve(1024);
+    size_t n = serializeJson(d, out);
+    d.clear();
+    if (n == 0 || out.length() > 3800) {
+      logf("settings serialize failed (len=%u)", (unsigned)out.length());
       return false;
     }
-    if (!LittleFS.rename("/settings.tmp", "/settings.json")) {
-      LittleFS.remove("/settings.json");
-      if (!LittleFS.rename("/settings.tmp", "/settings.json")) {
-        logf("settings.json atomic rename failed");
-        return false;
-      }
+    prefs.begin("cfg", false);
+    size_t written = prefs.putString("json", out);
+    String verify = prefs.getString("json", "");
+    prefs.end();
+    if (written == 0 || verify != out) {
+      logf("NVS settings write/verify failed (w=%u, len=%u, vlen=%u)", (unsigned)written, (unsigned)out.length(),
+           (unsigned)verify.length());
+      return false;
     }
     return true;
   }

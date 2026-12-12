@@ -87,6 +87,12 @@ static void netTask(void*) {
     vTaskDelay(pdMS_TO_TICKS(150));
     if (WiFi.status() != WL_CONNECTED) continue;
     uint32_t now = millis();
+    // Pause background ESPN polling briefly while the user is saving settings in the Web Portal.
+    uint32_t pauseUntil = app().netPauseUntilMs;
+    if (pauseUntil != 0 && (int32_t)(now - pauseUntil) < 0) {
+      fetcher.resetConnection();
+      continue;
+    }
     bool autoSync;
     {
       LockGuard g;

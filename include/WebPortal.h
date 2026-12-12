@@ -1150,13 +1150,14 @@ async function save(){
   }
   saving=false;
   btn.disabled=false;
-  if(r&&r.ok){
+  if(r&&r.ok&&(r.favs===undefined||r.favs===(S.favorites||[]).length)){
     const hostMsg=(S.hostname!==prevHost)?(' · http://'+S.hostname+'.local'):'';
-    n.textContent='Saved '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+hostMsg;
+    const favMsg=(r.favs!==undefined)?(' ('+r.favs+(r.favs===1?' team':' teams')+')'):'';
+    n.textContent='Saved'+favMsg+' '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+hostMsg;
     n.className='save-note ok';
     btn.textContent='Saved';
     setTimeout(()=>{btn.textContent='Save settings'},2200);
-    setTimeout(loadGames,1200);
+    setTimeout(loadGames,1500);
   }else{
     n.textContent=(r&&r.err)?('Save failed ('+r.err+')'):'Save failed — try again';
     n.className='save-note dirty';
@@ -1607,6 +1608,7 @@ class WebPortal {
     server.on("/api/settings", HTTP_POST, [this]() {
       server.client().setTimeout(3);
       if (!requireValidPost(4096)) return;
+      app().netPauseUntilMs = millis() + 2500UL;
       JsonDocument d;
       if (deserializeJson(d, server.arg("plain"), DeserializationOption::NestingLimit(12))) {
         server.sendHeader("Connection", "close");
