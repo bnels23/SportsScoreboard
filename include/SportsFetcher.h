@@ -42,9 +42,8 @@ inline String formatStart(time_t epoch, time_t now) {
   bool sameDay = t.tm_yday == n.tm_yday && t.tm_year == n.tm_year;
   double diff = difftime(epoch, now);
   if (sameDay) {
-    // "TODAY 12PM" (53px) and "TODAY 7:30PM" (62px) fit cleanly; use "TDY 12:30PM" (54px) for 2-digit hr + min.
-    const char* prefix = (h12 >= 10 && t.tm_min != 0) ? "TDY" : "TODAY";
-    snprintf(out, sizeof(out), "%s %s", prefix, tmStr);
+    // Renderer styles "TODAY " as a compact 3x5 tag next to the 5x7 time (max 58px even for "TODAY 12:30PM").
+    snprintf(out, sizeof(out), "TODAY %s", tmStr);
   } else if (diff < 6 * 86400.0) {
     snprintf(out, sizeof(out), "%s %s", DOW[t.tm_wday], tmStr);
   } else {

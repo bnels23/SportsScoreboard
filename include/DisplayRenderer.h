@@ -226,11 +226,22 @@ class DisplayRenderer {
     // Bottom broadcast scorebug row (y=23..29).
     if (g.state == GS_PRE) {
       String txt(g.statusText);
-      int sp = 3;
-      if (FrameBuffer::width5x7Prop(txt, 3) > MATRIX_W) sp = 2;
-      while (txt.length() > 1 && FrameBuffer::width5x7Prop(txt, sp) > MATRIX_W)
-        txt = txt.substring(0, txt.length() - 1);
-      centered(23, txt, 0x4CD4FF, sp);
+      if (txt.startsWith("TODAY ") && txt.length() > 6) {
+        String timePart = txt.substring(6);
+        int tagW = FrameBuffer::width3x5("TODAY");
+        int timeW = FrameBuffer::width5x7Prop(timePart, 2);
+        int gap = (tagW + 4 + timeW <= MATRIX_W - 2) ? 4 : 3;
+        int totalW = tagW + gap + timeW;
+        int x0 = max(0, (MATRIX_W - totalW) / 2);
+        fb.text3x5(x0, 24, "TODAY", 0x8CA6C8);
+        fb.text5x7Prop(x0 + tagW + gap, 23, timePart, 0x4CD4FF, 2);
+      } else {
+        int sp = 3;
+        if (FrameBuffer::width5x7Prop(txt, 3) > MATRIX_W) sp = 2;
+        while (txt.length() > 1 && FrameBuffer::width5x7Prop(txt, sp) > MATRIX_W)
+          txt = txt.substring(0, txt.length() - 1);
+        centered(23, txt, 0x4CD4FF, sp);
+      }
     } else {
       // Right-anchored 3x5 league/broadcast tag (alternates when a broadcast exists).
       String leagueTag = String(leagueInfo(g.league).tag);

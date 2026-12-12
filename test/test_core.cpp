@@ -68,14 +68,13 @@ static void testCopyStrAndLayoutWidths() {
   int primeW = FrameBuffer::width3x5("PRIME");
   assert(1 + clkW + 2 + primeW <= MATRIX_W - 1);
 
-  // Upcoming AM/PM + TODAY / TDY strings must fit cleanly inside 64px without truncation!
-  assert(FrameBuffer::width5x7Prop("TODAY 12PM", 3) <= MATRIX_W);
-  assert(FrameBuffer::width5x7Prop("TODAY 9PM", 3) <= MATRIX_W);
-  assert(FrameBuffer::width5x7Prop("TODAY 7:30PM", 2) <= MATRIX_W);
-  assert(FrameBuffer::width5x7Prop("TDY 12:30PM", 2) <= MATRIX_W);
+  // Mini 3x5 TODAY + big 5x7 time must fit with clean margins even for worst-case "12:30PM"!
+  int miniTodayW = FrameBuffer::width3x5("TODAY") + 4 + FrameBuffer::width5x7Prop("12:30PM", 2);
+  assert(miniTodayW <= MATRIX_W - 4);
   assert(FrameBuffer::width5x7Prop("SUN 12:30PM", 3) <= MATRIX_W);
   assert(FrameBuffer::width5x7Prop("SAT DEC 12", 3) <= MATRIX_W);
-  printf("[PASS] copyStr, splash IP (%dpx), live PRIME (%d+%dpx), & AM/PM TODAY widths\n", maxIpW, clkW, primeW);
+  printf("[PASS] copyStr, splash IP (%dpx), live PRIME (%d+%dpx), & mini-TODAY (%dpx)\n",
+         maxIpW, clkW, primeW, miniTodayW);
 }
 
 static void testStaleRegressionGuard() {
