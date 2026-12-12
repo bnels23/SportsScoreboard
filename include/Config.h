@@ -74,6 +74,14 @@ struct FavoriteTeam {
   String abbr;
 };
 
+enum PrefConfBit : uint8_t {
+  CONF_BIG12 = 1 << 0,
+  CONF_BIG10 = 1 << 1,
+  CONF_SEC   = 1 << 2,
+  CONF_ACC   = 1 << 3,
+  CONF_BEAST = 1 << 4,
+};
+
 enum GameState : uint8_t { GS_PRE, GS_LIVE, GS_BREAK, GS_FINAL };
 
 // Fixed-buffer POD-like struct: zero per-game heap allocations (prevents 24/7 ESP32 heap fragmentation).
@@ -85,6 +93,7 @@ struct GameInfo {
   char homeId[10] = "";
   char awayAbbr[8] = "";
   char homeAbbr[8] = "";
+  uint16_t awayConfId = 0, homeConfId = 0;
   uint32_t awayColor = 0xFFFFFF, homeColor = 0xFFFFFF;
   int awayScore = 0, homeScore = 0;
   int awayRank = 0, homeRank = 0;
@@ -100,6 +109,10 @@ struct GameInfo {
   uint8_t possessionSide = 0;  // 0 none, 1 away, 2 home
   bool isFavorite = false;
   bool isPrimetime = false;
+  bool isPowerConf = false;
+  bool isPreferredConf = false;
+  bool isCrunchTime = false;
+  bool isUpsetAlert = false;
   int priority = 0;
   time_t startEpoch = 0;
   uint32_t lastScoreChangeMs = 0;
@@ -115,7 +128,9 @@ struct Settings {
   bool userCustomized = false;
   int brightness = 160;
   int rotationSec = 7;
-  int maxGames = 18;
+  int maxGames = 48;
+  uint8_t collegeScope = 1;   // 0 = Top 25 + Favorites, 1 = Power 4/5 + Top 25
+  uint8_t prefConfMask = 0;   // PrefConfBit mask to sort preferred conferences first
   bool quietHoursEnabled = false;
   int quietStartMin = 22 * 60 + 30;
   int quietEndMin = 6 * 60 + 30;

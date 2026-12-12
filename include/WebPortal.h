@@ -661,6 +661,13 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
 }
 .manual-fav[open] summary{margin-bottom:10px}
 .dim-block.disabled{opacity:0.48;pointer-events:none}
+.conf-pills{display:flex;flex-wrap:wrap;gap:6px}
+.conf-pill{display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border:1px solid var(--border-strong);border-radius:99px;font-size:var(--text-sm);cursor:pointer;user-select:none;background:var(--surface-alt)}
+.conf-pill input{margin:0;accent-color:var(--accent)}
+.pin-btn{border:1px solid var(--border-strong);background:var(--surface);color:var(--muted);border-radius:6px;padding:2px 7px;font-size:0.75rem;font-weight:600;cursor:pointer;margin-top:3px}
+.pin-btn:hover{border-color:var(--ink);color:var(--ink)}
+.pin-btn.pinned{background:var(--accent);border-color:var(--accent);color:#fff}
+.badge{display:inline-block;padding:1px 5px;border-radius:4px;font-size:0.7rem;font-weight:700;margin-left:4px;background:#fef3c7;color:#92400e}
 
 /* Buttons: 1 primary crimson CTA per section, restrained neutral outline for secondary tools */
 .btn{
@@ -821,9 +828,9 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
         <div class="field">
           <div class="field-head">
             <label for="maxGames">Other games in rotation</label>
-            <span id="mv" class="field-val num">18 max</span>
+            <span id="mv" class="field-val num">48 max</span>
           </div>
-          <input type="range" id="maxGames" min="5" max="40">
+          <input type="range" id="maxGames" min="10" max="64">
           <p class="hint">Favorite teams always stay in rotation above this limit.</p>
         </div>
 
@@ -920,8 +927,27 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
     <div class="col">
       <div id="leagues-sec" class="panel">
         <h2>Leagues</h2>
-        <p class="hint">Choose which leagues the scoreboard fetches from ESPN.</p>
+        <p class="hint">Choose which leagues the scoreboard fetches from ESPN. NFL shows the full weekly slate.</p>
         <div id="leagues" class="league-grid"></div>
+        <div class="divider"></div>
+        <div class="field">
+          <label for="collegeScope">College game coverage (CFB, MBB, WBB)</label>
+          <select id="collegeScope" aria-label="College game coverage">
+            <option value="1">Power 4 / Power 5 + Top 25 (Recommended)</option>
+            <option value="0">Top 25 + Favorites only</option>
+          </select>
+        </div>
+        <div class="field">
+          <span class="field-label">Preferred conference boost (optional)</span>
+          <div class="conf-pills">
+            <label class="conf-pill"><input type="checkbox" id="pc_1" value="1">Big 12</label>
+            <label class="conf-pill"><input type="checkbox" id="pc_2" value="2">Big Ten</label>
+            <label class="conf-pill"><input type="checkbox" id="pc_4" value="4">SEC</label>
+            <label class="conf-pill"><input type="checkbox" id="pc_8" value="8">ACC</label>
+            <label class="conf-pill"><input type="checkbox" id="pc_16" value="16">Big East</label>
+          </div>
+          <p class="hint">Selected conferences sort to the front of college slates without hiding other Power 4/5 games.</p>
+        </div>
       </div>
 
       <div id="favorites" class="panel">
@@ -968,7 +994,8 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
 <script>
 const LG=['nfl','cfb','cbb','wcbb','wnba','mlb','nba','nhl'];
 const LN={nfl:'NFL',cfb:'College Football',cbb:"Men's College BB",wcbb:"Women's College BB",wnba:'WNBA',mlb:'MLB',nba:'NBA',nhl:'NHL'};
-let S={leagues:{},favorites:[]},activeKey='',bTimer=null,frameBusy=false;
+const PC_BITS=[1,2,4,8,16];
+let S={leagues:{},favorites:[]},activeKey='',pinnedKey='',bTimer=null,frameBusy=false;
 const $=id=>document.getElementById(id);
 function esc(t){return String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function post(u,b){return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):''}).then(r=>r.json()).catch(()=>({}))}
@@ -1059,6 +1086,9 @@ function fill(){
   $('hostname').value=S.hostname||'scoreboard';
   ['quietHoursEnabled','dimModeEnabled','autoRemoteSync'].forEach(k=>$(k).checked=!!S[k]);
   if(S.tz)$('tz').value=S.tz;
+  $('collegeScope').value=String(S.collegeScope===0?0:1);
+  const pm=S.prefConfMask||0;
+  PC_BITS.forEach(b=>$('pc_'+b).checked=!!(pm&b));
   LG.forEach(k=>$('lg_'+k).checked=!!(S.leagues&&S.leagues[k]));
   updateSliderLabels();
   syncDimUi();
@@ -1080,6 +1110,8 @@ function save(){
   $('hostname').value=S.hostname;
   syncHostPreview();
   S.tz=$('tz').value;
+  S.collegeScope=+$('collegeScope').value;
+  S.prefConfMask=PC_BITS.reduce((acc,b)=>acc+($('pc_'+b).checked?b:0),0);
   ['quietHoursEnabled','dimModeEnabled','autoRemoteSync'].forEach(k=>S[k]=$(k).checked);
   S.leagues=S.leagues||{};
   LG.forEach(k=>S.leagues[k]=$('lg_'+k).checked);
@@ -1116,10 +1148,12 @@ $('hostname').oninput=()=>{syncHostPreview();markDirty()};
 $('fq').onfocus=loadTeamDb;
 $('fq').oninput=renderTeamHits;
 $('fl').onchange=renderTeamHits;
-['tz','dimStart','dimEnd','quietStart','quietEnd','autoRemoteSync'].forEach(k=>$(k).onchange=markDirty);
+['tz','collegeScope','dimStart','dimEnd','quietStart','quietEnd','autoRemoteSync'].forEach(k=>$(k).onchange=markDirty);
+PC_BITS.forEach(b=>$('pc_'+b).onchange=markDirty);
 LG.forEach(k=>$('lg_'+k).onchange=markDirty);
 
 function nextGame(){post('/api/rotation/next').then(()=>{setTimeout(frame,80);setTimeout(info,150)})}
+function togglePin(k){const next=(pinnedKey===k)?'':k;post('/api/pin',{key:next}).then(()=>{pinnedKey=next;if(lastGames.length)renderGames(lastGames);setTimeout(frame,80);setTimeout(info,150)})}
 function syncNow(){$('rs').textContent='Syncing remote config...';post('/api/remote/sync').then(()=>setTimeout(info,1200))}
 function otaNow(){$('rs').textContent='Checking GitHub for firmware...';post('/api/ota/check').then(()=>setTimeout(info,1500))}
 function togglePass(btn){const p=$('pass');const show=p.type==='password';p.type=show?'text':'password';btn.textContent=show?'Hide':'Show'}
@@ -1161,14 +1195,16 @@ function renderGames(list){
   }
   $('games').innerHTML=list.map(g=>{
     const isAct=activeKey&&g.key===activeKey;
+    const isPin=pinnedKey&&g.key===pinnedKey;
     const pre=g.state==='pre';
     const sub=[g.league,g.broadcast].filter(Boolean).join(' · ');
+    const tag=(g.upset?'<span class="badge">UPSET</span>':'')+(g.crunch?'<span class="badge">CRUNCH</span>':'');
     return `<div class="game-row${isAct?' active':''}">
       <div class="matchup">
         <div class="team-line"><span class="team-id"><span class="swatch" style="background:${esc(g.awayColor)}"></span>${g.awayRank?`<span class="rank num">${g.awayRank}</span>`:''}<span class="abbr">${esc(g.away)}</span></span><span class="score num">${pre?'':g.awayScore}</span></div>
         <div class="team-line"><span class="team-id"><span class="swatch" style="background:${esc(g.homeColor)}"></span>${g.homeRank?`<span class="rank num">${g.homeRank}</span>`:''}<span class="abbr">${esc(g.home)}</span></span><span class="score num">${pre?'':g.homeScore}</span></div>
       </div>
-      <div class="game-meta"><span class="game-status num">${esc(g.status)}</span><span class="game-sub">${esc(sub)}</span></div>
+      <div class="game-meta"><span class="game-status num">${esc(g.status)}${tag}</span><span class="game-sub">${esc(sub)}</span><button type="button" class="pin-btn${isPin?' pinned':''}" onclick="togglePin('${esc(g.key)}')">${isPin?'Pinned':'Pin'}</button></div>
     </div>`;
   }).join('');
 }
@@ -1179,12 +1215,13 @@ function loadGames(){
 }
 function info(){
   fetch('/api/state').then(r=>r.json()).then(s=>{
-    const prevKey=activeKey;
+    const prevKey=activeKey,prevPin=pinnedKey;
     activeKey=s.activeKey||'';
+    pinnedKey=s.pinnedKey||'';
     $('st').innerHTML=`<span><strong>${esc((s.hostname||'scoreboard')+'.local')}</strong> &middot; ${esc(s.ip)} &middot; ${s.rssi} dBm</span><span>v${esc(s.fw)} &middot; ${s.games} games &middot; ${esc(s.fetch)}</span>`;
     $('rs').textContent=s.remote||'Ready';
     if(s.apMode&&!didAutoScan){didAutoScan=true;scan();}
-    if(prevKey!==activeKey&&lastGames.length)renderGames(lastGames);
+    if((prevKey!==activeKey||prevPin!==pinnedKey)&&lastGames.length)renderGames(lastGames);
   }).catch(()=>{});
 }
 
@@ -1407,6 +1444,7 @@ class WebPortal {
         d["fetch"] = app().fetchStatus;
         d["remote"] = app().remoteStatus;
         d["activeKey"] = app().activeGameKey;
+        d["pinnedKey"] = app().pinnedGameKey;
         d["heap"] = (uint32_t)ESP.getFreeHeap();
         d["maxAlloc"] = (uint32_t)ESP.getMaxAllocHeap();
       }
@@ -1441,6 +1479,8 @@ class WebPortal {
           o["state"] = gm.state == GS_PRE ? "pre" : (gm.state == GS_FINAL ? "final" : (gm.state == GS_BREAK ? "break" : "live"));
           o["fav"] = gm.isFavorite;
           o["primetime"] = gm.isPrimetime;
+          o["crunch"] = gm.isCrunchTime;
+          o["upset"] = gm.isUpsetAlert;
           o["priority"] = gm.priority;
           o["broadcast"] = gm.broadcast;
         }
@@ -1455,6 +1495,23 @@ class WebPortal {
     server.on("/api/rotation/next", HTTP_POST, [this]() {
       if (!requireValidPost(256)) return;
       app().forceNextGame = true;
+      server.sendHeader("Connection", "close");
+      server.send(200, "application/json", "{\"ok\":true}");
+    });
+
+    server.on("/api/pin", HTTP_POST, [this]() {
+      if (!requireValidPost(256)) return;
+      JsonDocument d;
+      if (deserializeJson(d, server.arg("plain"), DeserializationOption::NestingLimit(4))) {
+        server.sendHeader("Connection", "close");
+        server.send(400, "application/json", "{\"ok\":false}");
+        return;
+      }
+      const char* key = d["key"] | "";
+      {
+        LockGuard g;
+        copyStr(app().pinnedGameKey, sizeof(app().pinnedGameKey), key);
+      }
       server.sendHeader("Connection", "close");
       server.send(200, "application/json", "{\"ok\":true}");
     });
@@ -1489,11 +1546,14 @@ class WebPortal {
         String prevTz = cur.tzPosix;
         String prevHost = cur.hostname;
         int prevMax = cur.maxGames;
+        uint8_t prevScope = cur.collegeScope;
+        uint8_t prevConf = cur.prefConfMask;
         bool prevLeagues[L_COUNT];
         for (int i = 0; i < L_COUNT; i++) prevLeagues[i] = cur.leagueOn[i];
         std::vector<FavoriteTeam> prevFavs = cur.favorites;
         settingsFromJson(cur, d, false);
-        bool needRefetch = prevTz != cur.tzPosix || prevMax != cur.maxGames || prevFavs.size() != cur.favorites.size();
+        bool needRefetch = prevTz != cur.tzPosix || prevMax != cur.maxGames || prevScope != cur.collegeScope ||
+                           prevConf != cur.prefConfMask || prevFavs.size() != cur.favorites.size();
         for (int i = 0; i < L_COUNT && !needRefetch; i++) needRefetch = prevLeagues[i] != cur.leagueOn[i];
         for (size_t i = 0; i < prevFavs.size() && !needRefetch; i++)
           needRefetch = prevFavs[i].league != cur.favorites[i].league || prevFavs[i].teamId != cur.favorites[i].teamId;

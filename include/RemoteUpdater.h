@@ -21,6 +21,7 @@ struct AppState {
   volatile bool apMode = false;
   volatile bool settingsChanged = false;
   String activeGameKey = "";
+  char pinnedGameKey[18] = "";
   String remoteStatus = "not checked yet";
   String fetchStatus = "starting";
   uint32_t lastFetchMs = 0;

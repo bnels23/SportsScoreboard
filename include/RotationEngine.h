@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <time.h>
 #include "Config.h"
 
@@ -21,6 +22,7 @@
 class RotationEngine {
  public:
   char curKey[18] = "";
+  int curPos = -1;
   uint32_t slotStart = 0;
   size_t peekIdx = 0;
   uint32_t lastSnapScoreMs = 0;
@@ -38,11 +40,30 @@ class RotationEngine {
 
   bool current(const std::vector<GameInfo>& games, uint32_t now, uint32_t baseDwellMs, GameInfo& out,
                uint32_t& slotElapsed, bool* hasMultiple = nullptr, bool forceNext = false,
-               uint32_t* slotDwellOut = nullptr) {
+               uint32_t* slotDwellOut = nullptr, const char* pinnedKey = nullptr) {
     struct Slot {
       int idx;
       uint32_t dwellMs;
     };
+
+    // CASE 0: Manual Web Portal pin overrides everything until unpinned or game leaves the board.
+    if (pinnedKey && pinnedKey[0]) {
+      for (int i = 0; i < (int)games.size(); i++) {
+        if (strEq(games[i].key, pinnedKey)) {
+          if (hasMultiple) *hasMultiple = false;
+          if (!strEq(curKey, games[i].key)) {
+            copyStr(curKey, sizeof(curKey), games[i].key);
+            slotStart = now;
+          } else if ((now - slotStart) >= 60000UL) {
+            slotStart = now;
+          }
+          out = games[i];
+          slotElapsed = now - slotStart;
+          if (slotDwellOut) *slotDwellOut = 60000UL;
+          return true;
+        }
+      }
+    }
 
     std::vector<int> featPlaying, featPaused, featBreak, otherLive;
     for (int i = 0; i < (int)games.size(); i++) {
@@ -148,47 +169,97 @@ class RotationEngine {
       // CASE 3b: A featured game just went FINAL (< 45s ago) -> hold it so you don't miss the final score!
       for (int i : freshFeatFinal) cycle.push_back({i, 45000UL});
     } else {
-      // CASE 4: No featured game live -> cycle any non-featured live games along with finals and upcoming games.
-      for (int i : otherLive) cycle.push_back({i, baseDwellMs});
+      // CASE 4: No featured game live -> cycle any non-featured live games, recent finals, and upcoming games.
+      // Adaptive dwell: live gets full dwell (extended for crunch/upset), upcoming gets snappy glance dwell.
+      uint32_t preDwell = (baseDwellMs * 2UL) / 3UL;
+      if (preDwell < 4000UL) preDwell = 4000UL;
+      if (preDwell > baseDwellMs) preDwell = baseDwellMs;
+
+      for (int i : otherLive) {
+        uint32_t d = baseDwellMs;
+        if (games[i].isCrunchTime || games[i].isUpsetAlert) {
+          d = baseDwellMs + 3000UL;
+          if (d > 12000UL) d = 12000UL;
+        }
+        cycle.push_back({i, d});
+      }
 
       time_t wallNow = time(nullptr);
-      time_t soonCutoff = (wallNow > MIN_VALID_EPOCH) ? (wallNow + 36L * 3600L) : 0;
+      bool busyLiveDay = otherLive.size() >= 2;
+      // On busy live game days, keep upcoming focused on imminent games (<=8h); otherwise next 36h (full week for NFL).
+      time_t soonCutoff = (wallNow > MIN_VALID_EPOCH) ? (wallNow + (busyLiveDay ? 8L * 3600L : 36L * 3600L)) : 0;
 
-      // Block 1: Favorite teams — recent finals first, then upcoming games.
+      // Block 1: Favorite teams — recent finals first, then chronological upcoming games.
+      std::vector<int> favAnchor;
       for (int i = 0; i < (int)games.size(); i++) {
-        if (games[i].isFavorite && games[i].state == GS_FINAL) cycle.push_back({i, finalDwellMs(games[i])});
+        if (games[i].isFavorite && games[i].state == GS_FINAL) {
+          cycle.push_back({i, finalDwellMs(games[i])});
+          favAnchor.push_back(i);
+        }
       }
+      std::vector<int> favPre;
       for (int i = 0; i < (int)games.size(); i++) {
-        if (games[i].isFavorite && games[i].state == GS_PRE) cycle.push_back({i, baseDwellMs});
+        if (games[i].isFavorite && games[i].state == GS_PRE) favPre.push_back(i);
+      }
+      std::sort(favPre.begin(), favPre.end(), [&](int a, int b) { return games[a].startEpoch < games[b].startEpoch; });
+      for (int i : favPre) {
+        cycle.push_back({i, baseDwellMs});
+        favAnchor.push_back(i);
       }
 
-      // Block 2: Each sport in order — recent finals (tonight/yesterday), then upcoming (today/tomorrow).
+      // Block 2: Each sport in order — full NFL slate (up to 16), generous Power 4/5 college (up to 12), others (8).
+      std::vector<Slot> body;
       for (int li = 0; li < L_COUNT; li++) {
+        int maxFin = (li == L_NFL) ? 16 : (leagueInfo(li).college ? 12 : 8);
+        int maxPre = (li == L_NFL) ? 16 : (leagueInfo(li).college ? 12 : 8);
+
         int finCount = 0;
-        for (int i = 0; i < (int)games.size() && finCount < 3; i++) {
+        for (int i = 0; i < (int)games.size() && finCount < maxFin; i++) {
           if (!games[i].isFavorite && games[i].league == (LeagueId)li && games[i].state == GS_FINAL) {
-            cycle.push_back({i, finalDwellMs(games[i])});
+            body.push_back({i, finalDwellMs(games[i])});
             finCount++;
           }
         }
-        int preCount = 0;
-        for (int i = 0; i < (int)games.size() && preCount < 3; i++) {
+
+        std::vector<int> preIdxs;
+        for (int i = 0; i < (int)games.size(); i++) {
           const auto& g = games[i];
           if (g.isFavorite || g.league != (LeagueId)li || g.state != GS_PRE) continue;
-          if (soonCutoff && g.startEpoch > soonCutoff) continue;
-          cycle.push_back({i, baseDwellMs});
-          preCount++;
+          // Show full current week for NFL (unless busy live day); otherwise apply soonCutoff.
+          if (li != L_NFL && soonCutoff && g.startEpoch > soonCutoff) continue;
+          if (li == L_NFL && busyLiveDay && soonCutoff && g.startEpoch > soonCutoff) continue;
+          preIdxs.push_back(i);
         }
-        // If a weekly sport (e.g. NFL mid-week) has no finals or games in next 36h, include top 2 next upcoming.
-        if (finCount == 0 && preCount == 0) {
-          for (int i = 0; i < (int)games.size() && preCount < 2; i++) {
+        // If a weekly sport (e.g. CFB mid-week) has no finals or games in soonCutoff, include upcoming week.
+        if (finCount == 0 && preIdxs.empty() && !busyLiveDay) {
+          for (int i = 0; i < (int)games.size(); i++) {
             const auto& g = games[i];
-            if (!g.isFavorite && g.league == (LeagueId)li && g.state == GS_PRE) {
-              cycle.push_back({i, baseDwellMs});
-              preCount++;
-            }
+            if (!g.isFavorite && g.league == (LeagueId)li && g.state == GS_PRE) preIdxs.push_back(i);
           }
         }
+        // Sort upcoming chronologically, with user-preferred conferences leading each college block.
+        std::sort(preIdxs.begin(), preIdxs.end(), [&](int a, int b) {
+          if (games[a].isPreferredConf != games[b].isPreferredConf) return games[a].isPreferredConf;
+          if (games[a].startEpoch != games[b].startEpoch) return games[a].startEpoch < games[b].startEpoch;
+          return games[a].priority > games[b].priority;
+        });
+        int preCount = 0;
+        for (int i : preIdxs) {
+          if (preCount >= maxPre) break;
+          body.push_back({i, preDwell});
+          preCount++;
+        }
+      }
+
+      // Favorite heartbeat interleave: on big slates (>12 cards), re-surface a favorite every 12 slots.
+      size_t favCursor = 0;
+      for (size_t k = 0; k < body.size(); k++) {
+        if (k > 0 && (k % 12 == 0) && !favAnchor.empty() && (cycle.size() + body.size() > 14)) {
+          int fIdx = favAnchor[favCursor % favAnchor.size()];
+          favCursor++;
+          cycle.push_back({fIdx, baseDwellMs});
+        }
+        cycle.push_back(body[k]);
       }
 
       if (cycle.size() <= 4) {
@@ -205,10 +276,14 @@ class RotationEngine {
     }
 
     int pos = -1;
-    for (int k = 0; k < (int)cycle.size(); k++) {
-      if (strEq(games[cycle[k].idx].key, curKey)) {
-        pos = k;
-        break;
+    if (curPos >= 0 && curPos < (int)cycle.size() && strEq(games[cycle[curPos].idx].key, curKey)) {
+      pos = curPos;
+    } else {
+      for (int k = 0; k < (int)cycle.size(); k++) {
+        if (strEq(games[cycle[k].idx].key, curKey)) {
+          pos = k;
+          break;
+        }
       }
     }
 
@@ -252,6 +327,7 @@ class RotationEngine {
 
     out = games[cycle[pos].idx];
     copyStr(curKey, sizeof(curKey), out.key);
+    curPos = pos;
     slotElapsed = now - slotStart;
     if (slotDwellOut) *slotDwellOut = cycle[pos].dwellMs;
     return true;

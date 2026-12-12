@@ -94,6 +94,71 @@ inline String normalizeBroadcast(const char* raw) {
   return u;
 }
 
+// Maps ESPN conferenceId to our PrefConfBit mask (verified against live ESPN API).
+// CFB Power 4: ACC=1, Big 12=4, Big Ten=5, SEC=8.
+// CBB/WCBB Power 5: ACC=2, Big East=4, Big Ten=7, Big 12=8, SEC=23.
+inline uint8_t confBitFor(LeagueId lg, uint16_t confId) {
+  if (lg == L_CFB) {
+    if (confId == 4) return CONF_BIG12;
+    if (confId == 5) return CONF_BIG10;
+    if (confId == 8) return CONF_SEC;
+    if (confId == 1) return CONF_ACC;
+    return 0;
+  }
+  if (lg == L_CBB || lg == L_WCBB) {
+    if (confId == 8) return CONF_BIG12;
+    if (confId == 7) return CONF_BIG10;
+    if (confId == 23) return CONF_SEC;
+    if (confId == 2) return CONF_ACC;
+    if (confId == 4) return CONF_BEAST;
+    return 0;
+  }
+  return 0;
+}
+
+inline bool isPowerConfGame(const GameInfo& g) {
+  if (!leagueInfo(g.league).college) return false;
+  if (confBitFor(g.league, g.awayConfId) || confBitFor(g.league, g.homeConfId)) return true;
+  // Include Notre Dame (teamId 87) in Power 4 CFB coverage.
+  if (g.league == L_CFB && (strEq(g.awayId, "87") || strEq(g.homeId, "87"))) return true;
+  return false;
+}
+
+inline bool matchesPrefConf(const GameInfo& g, uint8_t mask) {
+  if (!mask) return false;
+  uint8_t bits = confBitFor(g.league, g.awayConfId) | confBitFor(g.league, g.homeConfId);
+  return (bits & mask) != 0;
+}
+
+inline void computeDramaFlags(GameInfo& g) {
+  g.isCrunchTime = false;
+  g.isUpsetAlert = false;
+  bool live = (g.state == GS_LIVE);
+  bool active = (g.state == GS_LIVE || g.state == GS_BREAK);
+  if (!active || g.league == L_MLB) return;
+
+  int diff = abs(g.awayScore - g.homeScore);
+  int reg = regulationPeriods(g.league);
+  if (live && g.period >= reg) {
+    bool lateClock = (g.period > reg) || (g.clockSec >= 0 && g.clockSec <= (g.league == L_NFL || g.league == L_CFB || g.league == L_NHL ? 300 : 240));
+    if (lateClock) {
+      if ((g.league == L_NFL || g.league == L_CFB) && diff <= 8) g.isCrunchTime = true;
+      else if ((g.league == L_CBB || g.league == L_WCBB || g.league == L_WNBA || g.league == L_NBA) && diff <= 6) g.isCrunchTime = true;
+      else if (g.league == L_NHL && diff <= 1) g.isCrunchTime = true;
+    }
+  }
+
+  // Upset alert: unranked team leading a ranked team in the 2nd half (or within 4 pts in the final period).
+  bool oneRanked = (g.awayRank > 0) != (g.homeRank > 0);
+  int secondHalf = (g.league == L_CBB) ? 2 : 3;
+  if (oneRanked && g.period >= secondHalf) {
+    int underdogLead = (g.awayRank == 0) ? (g.awayScore - g.homeScore) : (g.homeScore - g.awayScore);
+    if (underdogLead > 0 || (g.period >= reg && underdogLead >= -4)) {
+      g.isUpsetAlert = true;
+    }
+  }
+}
+
 inline bool isNationalBroadcast(const char* b) {
   if (!b || !*b) return false;
   static const char* L[] = {"ABC", "CBS", "NBC", "FOX", "ESPN", "ESPN2", "FS1", "TNT", "TBS",
@@ -407,6 +472,7 @@ class SportsFetcher {
     co["curatedRank"]["current"] = true;
     co["team"]["id"] = true;
     co["team"]["abbreviation"] = true;
+    co["team"]["conferenceId"] = true;
     co["team"]["color"] = true;
     co["team"]["alternateColor"] = true;
     c["broadcasts"][0]["names"] = true;
@@ -443,6 +509,7 @@ class SportsFetcher {
       const char* ha = c["homeAway"] | "";
       const char* id = c["team"]["id"] | "";
       const char* ab = c["team"]["abbreviation"] | "?";
+      uint16_t confId = (uint16_t)atoi(c["team"]["conferenceId"] | "0");
       String col = c["team"]["color"] | "";
       String alt = c["team"]["alternateColor"] | "";
       int sc = scoreOf(c["score"]);
@@ -452,10 +519,12 @@ class SportsFetcher {
       if (strcmp(ha, "home") == 0) {
         copyStr(g.homeId, sizeof(g.homeId), id);
         copyStr(g.homeAbbr, sizeof(g.homeAbbr), ab);
+        g.homeConfId = confId;
         g.homeScore = sc; g.homeRank = rk; g.homeColor = color; haveHome = true;
       } else {
         copyStr(g.awayId, sizeof(g.awayId), id);
         copyStr(g.awayAbbr, sizeof(g.awayAbbr), ab);
+        g.awayConfId = confId;
         g.awayScore = sc; g.awayRank = rk; g.awayColor = color; haveAway = true;
       }
     }
@@ -469,6 +538,7 @@ class SportsFetcher {
     copyStr(g.broadcast, sizeof(g.broadcast), normalizeBroadcast(bn).c_str());
     int seasonType = ev["season"]["type"] | 2;
     const char* noteHeadline = comp["notes"][0]["headline"] | "";
+    g.isPowerConf = isPowerConfGame(g);
     g.isPrimetime = isMarqueeGame(g, seasonType, noteHeadline);
 
     if (strcmp(tstate, "pre") == 0) {
@@ -476,7 +546,14 @@ class SportsFetcher {
       copyStr(g.statusText, sizeof(g.statusText), formatStart(g.startEpoch, now).c_str());
     } else if (strcmp(tstate, "post") == 0) {
       g.state = GS_FINAL;
-      copyStr(g.statusText, sizeof(g.statusText), (lg != L_MLB && period > regulationPeriods(lg)) ? "FINAL/OT" : "FINAL");
+      int reg = regulationPeriods(lg);
+      if (lg != L_MLB && period > reg) {
+        int ot = period - reg;
+        if (ot == 1) copyStr(g.statusText, sizeof(g.statusText), "FINAL/OT");
+        else snprintf(g.statusText, sizeof(g.statusText), "FINAL/%dOT", ot);
+      } else {
+        copyStr(g.statusText, sizeof(g.statusText), "FINAL");
+      }
     } else {
       g.state = GS_LIVE;
       copyStr(g.clockText, sizeof(g.clockText), clockRaw);
@@ -499,6 +576,7 @@ class SportsFetcher {
         if (isTimeoutPlayType(lpType)) g.inTimeout = true;
       }
     }
+    computeDramaFlags(g);
     return true;
   }
 
@@ -573,11 +651,24 @@ class SportsFetcher {
     if (g.state == GS_LIVE && !g.inTimeout) p += 20;
     if (g.isFavorite) p += 600;
     if (g.isPrimetime) p += live ? 450 : 180;
+    if (g.isCrunchTime) p += 320;
+    if (g.isUpsetAlert) p += 260;
     if (g.awayRank && g.homeRank) p += 200;
     else if (ranked) p += 120;
+    if (g.isPreferredConf) p += 95;
+    if (g.isPowerConf) p += 40;
     if (!li.college) p += 80;
     else if (nat) p += 50;
     if (g.state == GS_FINAL) p += g.isFavorite ? 60 : 30;
+    // Demote late non-featured blowouts so close games rise naturally.
+    if (g.state == GS_LIVE && !g.isFavorite && !g.isPrimetime && g.league != L_MLB) {
+      int diff = abs(g.awayScore - g.homeScore);
+      int reg = regulationPeriods(g.league);
+      if ((g.league == L_NFL || g.league == L_CFB) && g.period >= 4 && diff >= 24) p -= 180;
+      else if ((g.league == L_CBB || g.league == L_WCBB || g.league == L_WNBA || g.league == L_NBA) &&
+               g.period >= reg && diff >= 20)
+        p -= 180;
+    }
     return p;
   }
 
@@ -614,14 +705,15 @@ class SportsFetcher {
   }
 
   // Returns indices of focus live games eligible for ultra-fast single-event polling:
-  // live favorite teams and marquee games (primetime/playoff NFL, primetime ranked CFB/CFP, March Madness, WNBA playoffs).
-  static std::vector<int> getFocusLiveIndices(const std::vector<GameInfo>& games) {
+  // pinned live game, live favorite teams, and live marquee games.
+  static std::vector<int> getFocusLiveIndices(const std::vector<GameInfo>& games, const char* pinnedKey = nullptr) {
     std::vector<int> feat;
     for (int i = 0; i < (int)games.size(); i++) {
       const auto& g = games[i];
       if (g.state != GS_LIVE && g.state != GS_BREAK) continue;
       if (!SportsUtil::isDigitsOnly(g.eventId)) continue;
-      if (g.isFavorite || g.isPrimetime) feat.push_back(i);
+      bool pinned = pinnedKey && pinnedKey[0] && strEq(g.key, pinnedKey);
+      if (pinned || g.isFavorite || g.isPrimetime) feat.push_back(i);
     }
     if (feat.size() > 4) feat.resize(4);
     return feat;
@@ -629,11 +721,11 @@ class SportsFetcher {
 
   // Ultra-fast single-event refresh (~8-14 KB per game over reused TLS, ESPN Cache-Control: max-age=1).
   // Updates games in place; returns true if at least one focus game succeeded.
-  bool pollFastFocus(std::vector<GameInfo>& games, bool& anyStateChanged) {
+  bool pollFastFocus(std::vector<GameInfo>& games, bool& anyStateChanged, const char* pinnedKey = nullptr) {
     anyStateChanged = false;
     time_t now = time(nullptr);
     if (now < MIN_VALID_EPOCH) return false;
-    std::vector<int> idxs = getFocusLiveIndices(games);
+    std::vector<int> idxs = getFocusLiveIndices(games, pinnedKey);
     if (idxs.empty()) return false;
 
     int okCount = 0;
@@ -665,10 +757,15 @@ class SportsFetcher {
            fresh.awayScore, fresh.homeScore, fresh.statusText, (unsigned long)(nowMs - t0),
            (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
       fresh.isFavorite = old.isFavorite;
+      fresh.isPreferredConf = old.isPreferredConf;
+      if (old.isPowerConf) fresh.isPowerConf = true;
+      if (!fresh.awayConfId) fresh.awayConfId = old.awayConfId;
+      if (!fresh.homeConfId) fresh.homeConfId = old.homeConfId;
       if (strEmpty(fresh.broadcast) && !strEmpty(old.broadcast)) {
         copyStr(fresh.broadcast, sizeof(fresh.broadcast), old.broadcast);
       }
       if (old.isPrimetime) fresh.isPrimetime = true;
+      SportsUtil::computeDramaFlags(fresh);
       applyLiveTracking(fresh, &old, nowMs);
       fresh.lastFastPollMs = nowMs;
       fresh.regressStrikes = 0;
@@ -721,18 +818,22 @@ class SportsFetcher {
     uint32_t nowMs = millis();
 
     auto keepGameCandidate = [&](const GameInfo& g) -> bool {
-      if (g.state == GS_FINAL && g.startEpoch < now - 28 * 3600) return false;
+      // Keep NFL finals longer (~56h) so Sunday/Thursday recaps stay visible across the week.
+      long finalMaxAge = (g.league == L_NFL) ? (56L * 3600L) : (28L * 3600L);
+      if (g.state == GS_FINAL && g.startEpoch < now - finalMaxAge) return false;
       bool fav = matchesAnyFavorite(s, g);
       const LeagueInfo& li = leagueInfo(g.league);
       bool ranked = g.awayRank || g.homeRank;
       bool nat = isNationalBroadcast(g.broadcast);
-      if (!fav && li.college && !ranked && !nat) return false;
+      bool pwr = (s.collegeScope == 1) && g.isPowerConf;
+      if (!fav && li.college && !ranked && !nat && !pwr) return false;
       return true;
     };
 
     auto trimCache = [&](std::vector<GameInfo>& v, size_t maxNonFav) {
       for (auto& g : v) {
         g.isFavorite = matchesAnyFavorite(s, g);
+        g.isPreferredConf = matchesPrefConf(g, s.prefConfMask);
         g.priority = computePriority(g);
       }
       std::sort(v.begin(), v.end(), [](const GameInfo& a, const GameInfo& b) {
@@ -812,7 +913,8 @@ class SportsFetcher {
         String url = (li == L_NFL || li == L_CFB)
                          ? (base + "?limit=80")
                          : (base + "?limit=80&dates=" + dToday);
-        if (fetchBoard(url, (LeagueId)li, fresh, false, 10)) {
+        size_t cap = (li == L_NFL) ? 20 : 14;
+        if (fetchBoard(url, (LeagueId)li, fresh, false, cap)) {
           tc.games = std::move(fresh);
           tc.date = dToday;
           tc.at = millis();
@@ -887,8 +989,35 @@ class SportsFetcher {
         LeagueId league;
         String groupId;
         String key;
+        bool favsOnly;
       };
       std::vector<ConfTarget> confTargets;
+      auto addConfTarget = [&](LeagueId lg, const char* gid, bool favsOnly) {
+        String ckey = String((int)lg) + ":" + gid;
+        for (auto& t : confTargets) {
+          if (t.key == ckey) {
+            if (!favsOnly) t.favsOnly = false;
+            return;
+          }
+        }
+        confTargets.push_back({lg, String(gid), ckey, favsOnly});
+      };
+
+      // When Power 4/5 college scope is enabled, pull each Power conference cleanly (small JSON per call!).
+      if (s.collegeScope == 1) {
+        if (s.leagueOn[L_CFB]) {
+          static const char* kP4Cfb[4] = {"4", "5", "8", "1"};  // Big 12, Big Ten, SEC, ACC
+          for (auto gid : kP4Cfb) addConfTarget(L_CFB, gid, false);
+        }
+        static const char* kP5Cbb[5] = {"8", "7", "23", "2", "4"};  // Big 12, Big Ten, SEC, ACC, Big East
+        if (s.leagueOn[L_CBB]) {
+          for (auto gid : kP5Cbb) addConfTarget(L_CBB, gid, false);
+        }
+        if (s.leagueOn[L_WCBB]) {
+          for (auto gid : kP5Cbb) addConfTarget(L_WCBB, gid, false);
+        }
+      }
+
       for (const auto& f : s.favorites) {
         if (!s.leagueOn[f.league] || !isDigitsOnly(f.teamId)) continue;
         if (!leagueInfo(f.league).college) continue;
@@ -897,11 +1026,7 @@ class SportsFetcher {
           if (fetchTeamInfo(f, *fc, now)) okCount++;
         }
         if (isDigitsOnly(fc->groupId)) {
-          String ckey = String((int)f.league) + ":" + fc->groupId;
-          bool exists = false;
-          for (const auto& t : confTargets)
-            if (t.key == ckey) { exists = true; break; }
-          if (!exists) confTargets.push_back({f.league, fc->groupId, ckey});
+          addConfTarget(f.league, fc->groupId.c_str(), true);
         }
       }
 
@@ -931,7 +1056,7 @@ class SportsFetcher {
           bool need = cc->todayAt == 0 || needsFast || (millis() - cc->todayAt > 600000UL);
           if (need) {
             std::vector<GameInfo> fresh;
-            if (fetchBoard(base, t.league, fresh, true)) {
+            if (fetchBoard(base, t.league, fresh, t.favsOnly, 12)) {
               cc->todayGames = std::move(fresh);
               cc->todayAt = millis();
             }
@@ -940,7 +1065,7 @@ class SportsFetcher {
           bool needToday = cc->todayAt == 0 || cc->todayDate != dToday || needsFast || (millis() - cc->todayAt > 600000UL);
           if (needToday) {
             std::vector<GameInfo> fresh;
-            if (fetchBoard(base + "&dates=" + dToday, t.league, fresh, true)) {
+            if (fetchBoard(base + "&dates=" + dToday, t.league, fresh, t.favsOnly, 10)) {
               cc->todayGames = std::move(fresh);
               cc->todayDate = dToday;
               cc->todayAt = millis();
@@ -949,7 +1074,7 @@ class SportsFetcher {
           bool needYest = cc->yestAt == 0 || cc->yestDate != dYest || cc->yestHadLive || (millis() - cc->yestAt > 600000UL);
           if (needYest) {
             std::vector<GameInfo> fresh;
-            if (fetchBoard(base + "&dates=" + dYest, t.league, fresh, true)) {
+            if (fetchBoard(base + "&dates=" + dYest, t.league, fresh, t.favsOnly, 6)) {
               cc->yestGames = std::move(fresh);
               cc->yestDate = dYest;
               cc->yestAt = millis();
@@ -988,6 +1113,8 @@ class SportsFetcher {
     uint32_t trackNow = millis();
     for (auto& g : kept) {
       g.isFavorite = matchesAnyFavorite(s, g);
+      g.isPreferredConf = matchesPrefConf(g, s.prefConfMask);
+      computeDramaFlags(g);
       const GameInfo* oldPtr = nullptr;
       for (const auto& o : prev) {
         if (strEq(o.key, g.key)) { oldPtr = &o; break; }
@@ -1001,8 +1128,11 @@ class SportsFetcher {
                                 (oldPtr->clockSec < 0 || g.clockSec < 0 || g.clockSec >= oldPtr->clockSec));
         if (keepFresherPrev) {
           bool fav = g.isFavorite;
+          bool pref = g.isPreferredConf;
           g = *oldPtr;
           g.isFavorite = fav;
+          g.isPreferredConf = pref;
+          computeDramaFlags(g);
           g.priority = computePriority(g);
           continue;
         }
@@ -1035,15 +1165,15 @@ class SportsFetcher {
   }
 
   // Fast single-event poll interval for focus live games (3s solo, 4s multi-focus).
-  static uint32_t fastFocusPollMs(const std::vector<GameInfo>& games) {
-    auto idxs = getFocusLiveIndices(games);
+  static uint32_t fastFocusPollMs(const std::vector<GameInfo>& games, const char* pinnedKey = nullptr) {
+    auto idxs = getFocusLiveIndices(games, pinnedKey);
     if (idxs.empty()) return 0;
     return idxs.size() == 1 ? 3000UL : 4000UL;
   }
 
   // Full / league-filtered background sweep interval.
-  static uint32_t nextFullPollMs(const std::vector<GameInfo>& games) {
-    auto focus = getFocusLiveIndices(games);
+  static uint32_t nextFullPollMs(const std::vector<GameInfo>& games, const char* pinnedKey = nullptr) {
+    auto focus = getFocusLiveIndices(games, pinnedKey);
     if (!focus.empty()) {
       bool allOnBreak = true;
       for (int idx : focus) {

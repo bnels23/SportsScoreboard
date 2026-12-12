@@ -163,7 +163,41 @@ static void testRotationRules() {
   assert(rot.current(games, 85000, 7000, out, elapsed, &hasMult, true, &slotDwell));
   assert(strEq(out.key, "3:1001"));
   assert(slotDwell == 30000UL);
-  printf("[PASS] rotation marquee focus & fresh-final dwell (45s hold -> 30s cycle)\n");
+
+  // Manual pin overrides rotation cleanly.
+  assert(rot.current(games, 90000, 7000, out, elapsed, &hasMult, false, &slotDwell, "0:2002"));
+  assert(hasMult == false);
+  assert(strEq(out.key, "0:2002"));
+
+  // Full 16-game NFL upcoming slate + favorite heartbeat interleave (must advance past slot 14 without looping back!).
+  RotationEngine rotBig;
+  std::vector<GameInfo> big;
+  GameInfo fav;
+  copyStr(fav.key, sizeof(fav.key), "2:999");
+  fav.league = L_CBB;
+  fav.state = GS_FINAL;
+  fav.isFavorite = true;
+  big.push_back(fav);
+  for (int i = 0; i < 16; i++) {
+    GameInfo nf;
+    snprintf(nf.key, sizeof(nf.key), "0:%d", 5000 + i);
+    nf.league = L_NFL;
+    nf.state = GS_PRE;
+    nf.startEpoch = 1800000000 + i * 3600;
+    big.push_back(nf);
+  }
+  uint32_t t = 1000;
+  int seenNfl = 0;
+  for (int step = 0; step < 19; step++) {
+    assert(rotBig.current(big, t, 7000, out, elapsed, &hasMult, step > 0, &slotDwell));
+    if (out.league == L_NFL) {
+      seenNfl++;
+      assert(slotDwell < 7000);  // Upcoming glance dwell is faster than baseDwellMs!
+    }
+    t += 5000;
+  }
+  assert(seenNfl >= 16);  // All 16 NFL upcoming games visited + favorite heartbeat interleaved!
+  printf("[PASS] rotation marquee focus, fresh-final dwell, pin, 16-game NFL & heartbeat (%d NFL seen)\n", seenNfl);
 }
 
 static void testSemverAndSplashRender() {

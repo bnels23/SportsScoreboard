@@ -131,11 +131,16 @@ static void netTask(void*) {
           app().fetchStatus = fetcher.lastError.length() ? fetcher.lastError : String("error");
         }
       }
+      char pinCopy[18] = "";
+      {
+        LockGuard g;
+        copyStr(pinCopy, sizeof(pinCopy), app().pinnedGameKey);
+      }
       if (ok && fast) {
         // If a focus live game is on, immediately pull its single-event endpoint (~150ms) so cold boots
         // show the up-to-the-second score/clock before the slower multi-league background sweep runs.
         bool fastChanged = false;
-        if (!out.empty() && fetcher.pollFastFocus(out, fastChanged)) {
+        if (!out.empty() && fetcher.pollFastFocus(out, fastChanged, pinCopy)) {
           LockGuard g;
           if (!g_refetch) {
             app().games = out;
@@ -150,8 +155,8 @@ static void netTask(void*) {
         if (ok) didFullBoot = true;
         if (ok) {
           uint32_t tNow = millis();
-          nextFullFetch = tNow + SportsFetcher::nextFullPollMs(out);
-          uint32_t fastMs = SportsFetcher::fastFocusPollMs(out);
+          nextFullFetch = tNow + SportsFetcher::nextFullPollMs(out, pinCopy);
+          uint32_t fastMs = SportsFetcher::fastFocusPollMs(out, pinCopy);
           nextFastFetch = fastMs ? (tNow + fastMs) : 0;
         } else {
           nextFullFetch = millis() + (fetcher.lastError.startsWith("waiting") ? 500 : 15000);
@@ -161,12 +166,14 @@ static void netTask(void*) {
     } else if (didFullBoot && nextFastFetch != 0 && (int32_t)(millis() - nextFastFetch) >= 0) {
       // Ultra-fast single-event live poll (3s solo / 4s multi-focus) over reused TLS socket.
       std::vector<GameInfo> snap;
+      char pinCopy[18] = "";
       {
         LockGuard g;
         snap = app().games;
+        copyStr(pinCopy, sizeof(pinCopy), app().pinnedGameKey);
       }
       bool stateChanged = false;
-      bool ok = fetcher.pollFastFocus(snap, stateChanged);
+      bool ok = fetcher.pollFastFocus(snap, stateChanged, pinCopy);
       if (ok) {
         {
           LockGuard g;
@@ -177,7 +184,7 @@ static void netTask(void*) {
           }
         }
         uint32_t tNow = millis();
-        uint32_t fastMs = SportsFetcher::fastFocusPollMs(snap);
+        uint32_t fastMs = SportsFetcher::fastFocusPollMs(snap, pinCopy);
         nextFastFetch = fastMs ? (tNow + fastMs) : 0;
         if (stateChanged) {
           // Focus game hit end-of-quarter, halftime, or final: refresh full board right away.
@@ -396,7 +403,9 @@ void loop() {
       dwell = app().settings.rotationSec * 1000UL;
       bool stepNext = app().forceNextGame;
       app().forceNextGame = false;
-      have = rotation.current(app().games, now, dwell, g, slotElapsed, &hasMultiple, stepNext, &slotDwell);
+      if (stepNext) app().pinnedGameKey[0] = '\0';
+      have = rotation.current(app().games, now, dwell, g, slotElapsed, &hasMultiple, stepNext, &slotDwell,
+                              app().pinnedGameKey);
       app().activeGameKey = have ? g.key : "";
       favLive = RotationEngine::hasLiveFavorite(app().games);
     }

@@ -76,6 +76,8 @@ inline void settingsToJson(const Settings& s, JsonDocument& d) {
   d["brightness"] = constrain(s.brightness, MIN_BRIGHTNESS, MAX_BRIGHTNESS);
   d["rotationSec"] = s.rotationSec;
   d["maxGames"] = s.maxGames;
+  d["collegeScope"] = (int)s.collegeScope;
+  d["prefConfMask"] = (int)s.prefConfMask;
   d["quietHoursEnabled"] = s.quietHoursEnabled;
   d["quietStart"] = fmtHHMM(s.quietStartMin);
   d["quietEnd"] = fmtHHMM(s.quietEndMin);
@@ -103,7 +105,9 @@ inline void settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
   if (d["userCustomized"].is<bool>() && !remote) s.userCustomized = d["userCustomized"];
   if (d["brightness"].is<int>()) s.brightness = constrain((int)d["brightness"], MIN_BRIGHTNESS, MAX_BRIGHTNESS);
   if (d["rotationSec"].is<int>()) s.rotationSec = constrain((int)d["rotationSec"], 3, 30);
-  if (d["maxGames"].is<int>()) s.maxGames = constrain((int)d["maxGames"], 5, 40);
+  if (d["maxGames"].is<int>()) s.maxGames = constrain((int)d["maxGames"], 10, 64);
+  if (d["collegeScope"].is<int>()) s.collegeScope = (uint8_t)constrain((int)d["collegeScope"], 0, 1);
+  if (d["prefConfMask"].is<int>()) s.prefConfMask = (uint8_t)((int)d["prefConfMask"] & 0x1F);
   if (d["quietHoursEnabled"].is<bool>()) s.quietHoursEnabled = d["quietHoursEnabled"];
   if (d["quietStart"].is<const char*>()) s.quietStartMin = parseHHMM(d["quietStart"], s.quietStartMin);
   if (d["quietEnd"].is<const char*>()) s.quietEndMin = parseHHMM(d["quietEnd"], s.quietEndMin);

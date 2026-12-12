@@ -243,12 +243,24 @@ class DisplayRenderer {
         centered(23, txt, 0x4CD4FF, sp);
       }
     } else {
-      // Right-anchored 3x5 league/broadcast tag (alternates when a broadcast exists).
+      // Right-anchored 3x5 league / broadcast / UPSET tag.
       String leagueTag = String(leagueInfo(g.league).tag);
       if (leagueTag.length() > 5) leagueTag = leagueTag.substring(0, 5);
       String broadcastTag(g.broadcast);
       if (broadcastTag.length() > 5) broadcastTag = broadcastTag.substring(0, 5);
-      String meta = (broadcastTag.length() && ((slotElapsed / 3500) % 2 == 1)) ? broadcastTag : leagueTag;
+      String meta = leagueTag;
+      uint32_t metaCol = 0x9BAAC2;
+      if (g.state == GS_LIVE && g.isUpsetAlert) {
+        int phase = (int)((slotElapsed / 3000) % (broadcastTag.length() ? 3 : 2));
+        if (phase == 1) {
+          meta = "UPSET";
+          metaCol = 0xFFD000;
+        } else if (phase == 2 && broadcastTag.length()) {
+          meta = broadcastTag;
+        }
+      } else if (broadcastTag.length() && ((slotElapsed / 3500) % 2 == 1)) {
+        meta = broadcastTag;
+      }
 
       String status(g.statusText);
       if (g.state == GS_LIVE) {
@@ -273,20 +285,23 @@ class DisplayRenderer {
 
         int maxMetaW = FrameBuffer::width3x5(leagueTag);
         if (broadcastTag.length()) maxMetaW = max(maxMetaW, FrameBuffer::width3x5(broadcastTag));
+        if (g.isUpsetAlert) maxMetaW = max(maxMetaW, FrameBuffer::width3x5("UPSET"));
         int sx = 1, spaceW = 3, rightEdge = MATRIX_W - 1;
         String drawMeta = meta;
+        uint32_t drawMetaCol = metaCol;
         bool showMeta = pickLayout(maxMetaW, sx, spaceW, rightEdge);
         if (!showMeta) {
           showMeta = pickLayout(FrameBuffer::width3x5(meta), sx, spaceW, rightEdge);
           if (!showMeta && meta != leagueTag) {
             drawMeta = leagueTag;
+            drawMetaCol = 0x9BAAC2;
             showMeta = pickLayout(FrameBuffer::width3x5(leagueTag), sx, spaceW, rightEdge);
           }
         }
         if (showMeta) {
           int metaX = rightEdge - FrameBuffer::width3x5(drawMeta);
           fb.text5x7Prop(sx, 23, status, 0xFFB833, spaceW);
-          fb.text3x5(metaX, 24, drawMeta, 0x9BAAC2);
+          fb.text3x5(metaX, 24, drawMeta, drawMetaCol);
         } else {
           sx = 1; spaceW = 2;
           while (status.length() > 1 && FrameBuffer::width5x7Prop(status, spaceW) > MATRIX_W - sx - 1)
@@ -318,7 +333,7 @@ class DisplayRenderer {
     if (showProgress && dwellMs > 0) {
       int fillW = (int)min((uint32_t)(MATRIX_W - 2), (uint32_t)((uint64_t)slotElapsed * (MATRIX_W - 2) / dwellMs));
       uint32_t trackCol = 0x10151F;
-      uint32_t fillCol = g.isFavorite ? 0x5A4614 : 0x2B4366;
+      uint32_t fillCol = g.isCrunchTime ? 0xA83818 : (g.isFavorite ? 0x5A4614 : 0x2B4366);
       for (int x = 1; x <= MATRIX_W - 2; x++) {
         fb.set(x, 31, (x - 1 < fillW) ? fillCol : trackCol);
       }
