@@ -215,6 +215,8 @@ inline bool isMarqueeGame(const GameInfo& g, int seasonType, const char* noteHea
   }
 
   if (g.league == L_CBB || g.league == L_WCBB) {
+    bool top25Matchup = g.awayRank > 0 && g.homeRank > 0;
+    if (top25Matchup) return true;
     if (!post) return false;
     bool ncaaNote = note.indexOf("NCAA") >= 0 || note.indexOf("MARCH") >= 0 || note.indexOf("FINAL FOUR") >= 0 ||
                     note.indexOf("ELITE") >= 0 || note.indexOf("SWEET") >= 0 || note.indexOf("CHAMPIONSHIP") >= 0 ||
@@ -293,6 +295,7 @@ class SportsFetcher {
 
   SportsFetcher() {
     fastClient.setCACert(ROOT_CA_CERTS);
+    fastClient.setHandshakeTimeout(10);
     fastHttp.setReuse(true);
   }
 
@@ -343,12 +346,12 @@ class SportsFetcher {
 
   // Buffered, yielding reader: far fewer TLS reads than byte-at-a-time, and lets IDLE0 run.
   struct BufferedClientReader {
-    Stream& c;
+    WiFiClient& c;
     int remaining;
     uint8_t buf[1024];
     size_t pos = 0, len = 0;
     uint32_t lastYield = 0;
-    BufferedClientReader(Stream& s, int total) : c(s), remaining(total) {}
+    BufferedClientReader(WiFiClient& s, int total) : c(s), remaining(total) {}
     bool refill() {
       if (remaining == 0) return false;
       kickNetWatchdog();
@@ -370,6 +373,7 @@ class SportsFetcher {
             return true;
           }
         } else {
+          if (!c.connected()) return false;
           vTaskDelay(1);
           lastYield = millis();
         }
@@ -404,12 +408,14 @@ class SportsFetcher {
   // Proven HTTP/1.0 stream-parser for full scoreboards & team endpoints (avoids chunked encoding completely).
   static bool httpGetJsonHttp10(const String& url, JsonDocument& doc, JsonDocument& filter) {
     kickNetWatchdog();
+    if (WiFi.status() != WL_CONNECTED) return false;
     if (ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) {
       logf("low heap (%u/%u), skip %s", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(), url.c_str());
       return false;
     }
     WiFiClientSecure client;
     client.setCACert(ROOT_CA_CERTS);
+    client.setHandshakeTimeout(10);
     HTTPClient http;
     http.useHTTP10(true);
     http.setTimeout(10000);
@@ -444,6 +450,7 @@ class SportsFetcher {
   // Falls back transparently to HTTP/1.0 if a response is ever chunked or the keep-alive socket drops.
   bool httpGetFastEventJson(const String& url, JsonDocument& doc, JsonDocument& filter) {
     kickNetWatchdog();
+    if (WiFi.status() != WL_CONNECTED) return false;
     for (int attempt = 0; attempt < 2; attempt++) {
       if (!fastClient.connected() && ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) {
         logf("low heap fast skip (%u/%u)", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
@@ -969,9 +976,15 @@ class SportsFetcher {
       kept.push_back(std::move(g));
     };
     const bool heapRoomy = ESP.getMaxAllocHeap() >= MIN_EXTRA_BOARD_HEAP;
+    uint8_t order[L_COUNT];
+    memcpy(order, s.leagueOrder, L_COUNT);
+    normalizeLeagueOrder(order);
+    uint8_t leagueRank[L_COUNT];
+    for (int oi = 0; oi < L_COUNT; oi++) leagueRank[order[oi]] = (uint8_t)oi;
 
     bool anyTodayLive = false;
-    for (int li = 0; li < L_COUNT; li++) {
+    for (int oi = 0; oi < L_COUNT; oi++) {
+      int li = (int)order[oi];
       if (!s.leagueOn[li]) {
         todayCache[li].games.clear(); todayCache[li].games.shrink_to_fit();
         yestCache[li].games.clear();  yestCache[li].games.shrink_to_fit();
@@ -994,11 +1007,12 @@ class SportsFetcher {
       bool needToday = fastBoot || (!freshCache && (!liveLeaguesOnly || leagueHasLiveOrSoon || (nowMs - tc.at > 180000UL)));
 
       String base = String("https://site.api.espn.com/apis/site/v2/sports/") + leagueInfo(li).path + "/scoreboard";
+      const char* lim = leagueInfo(li).college ? "50" : "80";
       if (needToday) {
         std::vector<GameInfo> fresh;
         String url = (li == L_NFL || li == L_CFB)
-                         ? (base + "?limit=80")
-                         : (base + "?limit=80&dates=" + dToday);
+                         ? (base + "?limit=" + lim)
+                         : (base + "?limit=" + lim + "&dates=" + dToday);
         size_t cap = (li == L_NFL) ? 16 : 8;
         size_t hardCap = (li == L_NFL) ? 20 : 12;
         if (fetchBoard(url, (LeagueId)li, fresh, false, cap, hardCap)) {
@@ -1020,7 +1034,7 @@ class SportsFetcher {
         bool needYest = yc.at == 0 || yc.date != dYest || yc.hadLive || (nowMs - yc.at > 600000UL);
         if (needYest && !fastBoot && heapRoomy && !(liveLeaguesOnly && !yc.hadLive)) {
           std::vector<GameInfo> fresh;
-          if (fetchBoard(base + "?limit=80&dates=" + dYest, (LeagueId)li, fresh, false, 4, 6)) {
+          if (fetchBoard(base + "?limit=" + lim + "&dates=" + dYest, (LeagueId)li, fresh, false, 4, 6)) {
             yc.games = std::move(fresh);
             yc.date = dYest;
             yc.at = millis();
@@ -1103,6 +1117,25 @@ class SportsFetcher {
         confTargets.push_back({lg, String(gid), ckey, favsOnly, favsOnly});
       };
 
+      // Favorites fallback FIRST: guarantee each favorite's next upcoming game (and college conference groupId)
+      // before running optional Power 4/5 conference sweeps so favorites are never starved.
+      for (const auto& f : s.favorites) {
+        if (!s.leagueOn[f.league] || !isDigitsOnly(f.teamId)) continue;
+        bool onBoard = false;
+        for (const auto& g : kept)
+          if (teamMatches(f, g) && g.state != GS_FINAL) onBoard = true;
+        FavCache* fc = getFavCache(f);
+        bool needGroup = leagueInfo(f.league).college && !fc->groupId[0];
+        bool need = (!onBoard || needGroup) &&
+                    (fc->at == 0 || millis() - fc->at > 600000UL ||
+                     (fc->nextStartEpoch > 0 && fc->nextStartEpoch <= now + 3 * 3600));
+        if (need && fetchTeamInfo(f, *fc, now)) okCount++;
+        if (leagueInfo(f.league).college && isDigitsOnly(fc->groupId)) {
+          addConfTarget(f.league, fc->groupId, true);
+        }
+      }
+      for (const auto& g : favPool) pushUniq(g);
+
       // When Power 4/5 college scope is enabled, pull each Power conference cleanly (small JSON per call!).
       if (s.collegeScope == 1) {
         if (s.leagueOn[L_CFB]) {
@@ -1115,18 +1148,6 @@ class SportsFetcher {
         }
         if (s.leagueOn[L_WCBB]) {
           for (auto gid : kP5Cbb) addConfTarget(L_WCBB, gid, false);
-        }
-      }
-
-      for (const auto& f : s.favorites) {
-        if (!s.leagueOn[f.league] || !isDigitsOnly(f.teamId)) continue;
-        if (!leagueInfo(f.league).college) continue;
-        FavCache* fc = getFavCache(f);
-        if (!fc->groupId[0] && (fc->at == 0 || millis() - fc->at > 600000UL)) {
-          if (fetchTeamInfo(f, *fc, now)) okCount++;
-        }
-        if (isDigitsOnly(fc->groupId)) {
-          addConfTarget(f.league, fc->groupId, true);
         }
       }
 
@@ -1205,20 +1226,6 @@ class SportsFetcher {
         }
       }
       for (const auto& g : confPool) pushUniq(g);
-
-      // Favorites fallback: guarantee each favorite's next upcoming game even if days away.
-      for (const auto& f : s.favorites) {
-        if (!s.leagueOn[f.league] || !isDigitsOnly(f.teamId)) continue;
-        bool onBoard = false;
-        for (const auto& g : kept)
-          if (teamMatches(f, g) && g.state != GS_FINAL) onBoard = true;
-        if (onBoard) continue;
-        FavCache* fc = getFavCache(f);
-        bool need = fc->at == 0 || millis() - fc->at > 600000UL ||
-                    (fc->nextStartEpoch > 0 && fc->nextStartEpoch <= now + 3 * 3600);
-        if (need && fetchTeamInfo(f, *fc, now)) okCount++;
-      }
-      for (const auto& g : favPool) pushUniq(g);
     }  // !fastBoot
 
     if (okCount == 0) {
@@ -1258,9 +1265,52 @@ class SportsFetcher {
       g.priority = computePriority(g);
     }
 
-    std::sort(kept.begin(), kept.end(), [](const GameInfo& a, const GameInfo& b) {
-      if (a.priority != b.priority) return a.priority > b.priority;
-      return a.startEpoch < b.startEpoch;
+    auto isTodayLocal = [&](time_t ep) -> bool {
+      if (ep <= MIN_VALID_EPOCH) return true;
+      struct tm gt;
+      localtime_r(&ep, &gt);
+      return gt.tm_year == tt.tm_year && gt.tm_yday == tt.tm_yday;
+    };
+    auto idleTier = [&](const GameInfo& g) -> int {
+      bool todayOrFinal = (g.state == GS_FINAL) || isTodayLocal(g.startEpoch);
+      if (g.isFavorite) return todayOrFinal ? 0 : 2;
+      return todayOrFinal ? 1 : 3;
+    };
+
+    std::sort(kept.begin(), kept.end(), [&](const GameInfo& a, const GameInfo& b) {
+      bool aLive = (a.state == GS_LIVE || a.state == GS_BREAK);
+      bool bLive = (b.state == GS_LIVE || b.state == GS_BREAK);
+      if (aLive != bLive) return aLive;
+      if (aLive) {
+        if (a.priority != b.priority) return a.priority > b.priority;
+        if (leagueRank[a.league] != leagueRank[b.league]) return leagueRank[a.league] < leagueRank[b.league];
+        return a.startEpoch < b.startEpoch;
+      }
+      // 4-tier non-live order:
+      // 0: Fav finals/today -> 1: Other leagues finals/today (League Order) ->
+      // 2: Fav later this week (soonest) -> 3: Other leagues later this week (soonest, League Order tiebreaker).
+      int ta = idleTier(a), tb = idleTier(b);
+      if (ta != tb) return ta < tb;
+      if (ta == 0) {
+        bool aFin = (a.state == GS_FINAL), bFin = (b.state == GS_FINAL);
+        if (aFin != bFin) return aFin;
+        if (a.startEpoch != b.startEpoch) return a.startEpoch < b.startEpoch;
+        return a.priority > b.priority;
+      }
+      if (ta == 1) {
+        if (leagueRank[a.league] != leagueRank[b.league]) return leagueRank[a.league] < leagueRank[b.league];
+        bool aFin = (a.state == GS_FINAL), bFin = (b.state == GS_FINAL);
+        if (aFin != bFin) return aFin;
+        if (a.priority != b.priority) return a.priority > b.priority;
+        return a.startEpoch < b.startEpoch;
+      }
+      if (ta == 2) {
+        if (a.startEpoch != b.startEpoch) return a.startEpoch < b.startEpoch;
+        return a.priority > b.priority;
+      }
+      if (a.startEpoch != b.startEpoch) return a.startEpoch < b.startEpoch;
+      if (leagueRank[a.league] != leagueRank[b.league]) return leagueRank[a.league] < leagueRank[b.league];
+      return a.priority > b.priority;
     });
 
     out.clear();

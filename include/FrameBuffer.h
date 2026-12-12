@@ -284,7 +284,9 @@ inline uint32_t lookupKnownTeamColor(const String& abbr, LeagueId league) {
   return 0;
 }
 
-// Make team colors accurate and vivid on a black RGB LED matrix (never turning crimson/blue/green into white).
+// Primary-first, hue-preserving LED color calibration in HSV space.
+// Preserves team primary colors across all leagues (only falling back to alternateColor when primary is
+// near-black or dark neutral charcoal/gray) while compensating for HUB75 RGB LED perceptual quirks.
 inline uint32_t boostLedColor(const String& primaryHex, const String& altHex, const String& abbr, LeagueId league) {
   // Always use vibrant tuned colors for our core favorites.
   if (abbr == "UNI" && league != L_NFL) return 0xAA44FF;
@@ -297,15 +299,42 @@ inline uint32_t boostLedColor(const String& primaryHex, const String& altHex, co
     out = strtoul(h.c_str(), nullptr, 16);
     return true;
   };
-  auto lum = [](uint32_t c) { return 0.299f * ((c >> 16) & 255) + 0.587f * ((c >> 8) & 255) + 0.114f * (c & 255); };
-  auto chroma = [](uint32_t c) {
-    int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
-    return max(r, max(g, b)) - min(r, min(g, b));
+  auto lumRgb = [](int r, int g, int b) { return 0.299f * r + 0.587f * g + 0.114f * b; };
+  auto rgbToHsv = [](int r, int g, int b, float& hDeg, float& s, float& v) {
+    float rf = r / 255.0f, gf = g / 255.0f, bf = b / 255.0f;
+    float mx = max(rf, max(gf, bf)), mn = min(rf, min(gf, bf));
+    float d = mx - mn;
+    v = mx;
+    s = (mx > 0.0001f) ? (d / mx) : 0.0f;
+    if (d < 0.0001f) {
+      hDeg = 0.0f;
+    } else if (mx == rf) {
+      hDeg = 60.0f * fmodf((gf - bf) / d + 6.0f, 6.0f);
+    } else if (mx == gf) {
+      hDeg = 60.0f * ((bf - rf) / d + 2.0f);
+    } else {
+      hDeg = 60.0f * ((rf - gf) / d + 4.0f);
+    }
   };
-  auto sat = [](uint32_t c) {
-    int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
-    int mx = max(r, max(g, b)), mn = min(r, min(g, b));
-    return mx > 0 ? (float)(mx - mn) / (float)mx : 0.0f;
+  auto hsvToRgb = [](float hDeg, float s, float v) -> uint32_t {
+    s = max(0.0f, min(1.0f, s));
+    v = max(0.0f, min(1.0f, v));
+    float h = fmodf(hDeg, 360.0f);
+    if (h < 0.0f) h += 360.0f;
+    float c = v * s;
+    float x = c * (1.0f - fabsf(fmodf(h / 60.0f, 2.0f) - 1.0f));
+    float m = v - c;
+    float rf = 0, gf = 0, bf = 0;
+    if (h < 60.0f)       { rf = c; gf = x; bf = 0; }
+    else if (h < 120.0f) { rf = x; gf = c; bf = 0; }
+    else if (h < 180.0f) { rf = 0; gf = c; bf = x; }
+    else if (h < 240.0f) { rf = 0; gf = x; bf = c; }
+    else if (h < 300.0f) { rf = x; gf = 0; bf = c; }
+    else                 { rf = c; gf = 0; bf = x; }
+    int r = min(255, max(0, (int)lroundf((rf + m) * 255.0f)));
+    int g = min(255, max(0, (int)lroundf((gf + m) * 255.0f)));
+    int b = min(255, max(0, (int)lroundf((bf + m) * 255.0f)));
+    return ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
   };
 
   uint32_t c = 0;
@@ -318,50 +347,94 @@ inline uint32_t boostLedColor(const String& primaryHex, const String& altHex, co
     return pal[h % 8];
   }
 
-  // Only fall back to alternateColor if primary is near-black/achromatic OR very dark navy/charcoal,
-  // AND alternateColor is genuinely colorful (NOT white or gray!).
-  bool primaryDarkNeutral = (max((int)((c >> 16) & 255), max((int)((c >> 8) & 255), (int)(c & 255))) < 48) ||
-                            (chroma(c) < 22 && lum(c) < 110);
-  bool primaryVeryDark = lum(c) < 46;
+  int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+  int mx = max(r, max(g, b)), mn = min(r, min(g, b));
+  int chroma = mx - mn;
+
+  // Strictly primary-first: only swap to alternateColor when primary is near-black (mx < 36)
+  // or dark neutral charcoal/gray (chroma < 18 and mx < 110).
+  bool isBlackOrDarkGray = (mx < 36) || (chroma < 18 && mx < 110);
   uint32_t a = 0;
-  if ((primaryDarkNeutral || primaryVeryDark) && parse(altHex, a)) {
-    if (sat(a) >= 0.40f && chroma(a) >= 60 && lum(a) >= 75) {
-      c = a;
+  if (isBlackOrDarkGray && parse(altHex, a)) {
+    int ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+    int amx = max(ar, max(ag, ab)), amn = min(ar, min(ag, ab));
+    int ach = amx - amn;
+    float asat = amx > 0 ? (float)ach / (float)amx : 0.0f;
+    if ((asat >= 0.35f && ach >= 50 && lumRgb(ar, ag, ab) >= 55.0f) || (mx < 24 && amx >= 150)) {
+      r = ar; g = ag; b = ab;
+      mx = amx; mn = amn; chroma = ach;
     }
   }
 
-  // If still near-black with no colorful alternate, try known table before brightening.
-  int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
-  int mx = max(r, max(g, b));
-  int mn = min(r, min(g, b));
   if (mx < 24) {
     uint32_t known = lookupKnownTeamColor(abbr, league);
     return known ? known : 0xD0D0D0;
   }
 
-  // Preserve hue while boosting brightness and keeping saturation punchy for LEDs.
-  if (mx < 215 || lum(c) < 95) {
-    // Slightly pull down the floor on dark murky colors (e.g. dark forest green MSU #173f35) so hue stays rich.
-    if (mx < 110 && (mx - mn) >= 18) {
-      int cut = (int)(mn * 0.45f);
-      r = max(0, r - cut); g = max(0, g - cut); b = max(0, b - cut);
-      mx = max(r, max(g, b));
-    }
-    if (mx > 0) {
-      float k = 245.0f / (float)mx;
-      r = min(255, (int)(r * k));
-      g = min(255, (int)(g * k));
-      b = min(255, (int)(b * k));
-    }
-    // Deep pure blues/purples look dim on LEDs because human eyes are less sensitive to blue — lift slightly.
-    float boostedLum = 0.299f * r + 0.587f * g + 0.114f * b;
-    if (boostedLum < 85 && b >= r && b >= g) {
-      r = min(255, r + 35);
-      g = min(255, g + 65);
-    } else if (boostedLum < 80 && r > g && r > b) {
-      g = min(255, g + 25);
-      b = min(255, b + 20);
-    }
+  float h, s, v;
+  rgbToHsv(r, g, b, h, s, v);
+
+  // Neutral / silver / white primaries (e.g. Raiders, Spurs, Nets)
+  if (s < 0.15f) {
+    float nv = max(0.78f, min(0.95f, v));
+    return hsvToRgb(h, s, nv);
   }
-  return ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+
+  float nh = h, ns = s, nv = v;
+  // Slightly enrich saturation on dark primaries so lifting value never washes them into pastels.
+  if (v < 0.45f && s >= 0.35f) ns = min(1.0f, s * 1.15f + 0.08f);
+
+  if (h >= 330.0f || h < 18.0f) {
+    // Red / Crimson / Garnet / Maroon: keep dark garnet/maroon (FSU, MINN, WSH) rich red, never hot pink.
+    if (h >= 330.0f && h < 350.0f && v < 0.55f) {
+      nh = min(358.0f, h + 10.0f);
+      ns = min(1.0f, max(ns, 0.88f));
+      nv = max(v, 0.84f);
+    } else {
+      if (s >= 0.50f) ns = min(1.0f, max(ns, 0.85f));
+      nv = max(v, 0.92f);
+    }
+  } else if (h < 65.0f) {
+    // Brown / Orange / Gold / Yellow
+    nv = max(v, 0.90f);
+    if (v < 0.35f) {  // Dark brown (CLE) -> rich burnt orange-brown
+      nv = 0.85f;
+      ns = min(1.0f, max(ns, 0.90f));
+    }
+  } else if (h < 162.0f) {
+    // Forest / Kelly / Lime Green: cap brightness slightly and trim blue undertone so GB/NYJ stay true green.
+    if (h >= 135.0f && v < 0.45f) {
+      nh = max(128.0f, h - 14.0f);
+      ns = min(1.0f, max(ns, 0.85f));
+      nv = max(v, 0.80f);
+    } else {
+      nv = max(v, 0.85f);
+    }
+  } else if (h < 196.0f) {
+    // Teal / Midnight Green / Aqua: keep green-dominant (G >= B) so JAX/PHI/MIA read teal/green, not sky blue!
+    if (h < 172.0f && v < 0.35f) {         // Deep forest-teal (MSU) -> Spartan green
+      nh = 142.0f; ns = 0.86f; nv = 0.78f;
+    } else if (h >= 182.0f && v < 0.38f) { // Midnight green (PHI) -> deep green-teal
+      nh = 166.0f; ns = 0.92f; nv = 0.78f;
+    } else {                               // Classic teal (JAX, MIA) -> true teal
+      nh = min(h, 176.0f);
+      if (v < 0.65f) ns = min(1.0f, max(ns, 0.92f));
+      nv = max(v, 0.84f);
+    }
+  } else if (h < 252.0f) {
+    // Sky / Royal / Navy Blue: lift value cleanly while preserving true royal blue hue (never cyan/sky).
+    if (h >= 205.0f && v < 0.65f) {
+      nh = max(210.0f, min(226.0f, h));
+      ns = (v < 0.45f) ? min(ns, 0.84f) : min(ns, 0.90f);
+      nv = 0.96f;
+    } else {
+      nv = max(v, 0.92f);
+    }
+  } else {
+    // Purple / Violet (BAL, MIN, LSU, TCU, KSU): keep vivid purple, never lavender.
+    if (h < 275.0f) nh = max(264.0f, min(286.0f, h));
+    ns = (v < 0.45f) ? min(ns, 0.80f) : min(ns, 0.88f);
+    nv = max(v, 0.95f);
+  }
+  return hsvToRgb(nh, ns, nv);
 }

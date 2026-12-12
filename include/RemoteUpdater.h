@@ -17,10 +17,11 @@ struct AppState {
   volatile bool forceSync = false;      // web: sync remote config now
   volatile bool forceOta = false;       // web: check + install firmware now
   volatile bool forceNextGame = false;  // web: advance rotation immediately
+  volatile bool resetRotation = false;  // jump back to top of priority/league order (e.g. after full boot or order edit)
   volatile bool updating = false;       // firmware flash in progress (renderer shows UPDATING)
   volatile bool apMode = false;
   volatile bool settingsChanged = false;
-  String activeGameKey = "";
+  char activeGameKey[18] = "";
   char pinnedGameKey[18] = "";
   String remoteStatus = "not checked yet";
   String fetchStatus = "starting";
@@ -87,6 +88,7 @@ class RemoteUpdater {
     }
     WiFiClientSecure client;
     client.setCACert(ROOT_CA_CERTS);
+    client.setHandshakeTimeout(10);
     HTTPClient http;
     http.useHTTP10(true);
     http.setConnectTimeout(8000);
@@ -171,6 +173,7 @@ class RemoteUpdater {
       }
       WiFiClientSecure client;
       client.setCACert(ROOT_CA_CERTS);
+      client.setHandshakeTimeout(10);
       HTTPClient http;
       http.useHTTP10(true);
       http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);

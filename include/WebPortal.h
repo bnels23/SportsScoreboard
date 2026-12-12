@@ -1449,6 +1449,7 @@ class WebPortal {
     server.on("/api/frame", HTTP_GET, [this]() {
       static uint8_t buf[MATRIX_W * MATRIX_H * 2];
       fb.toRgb565(buf);
+      server.client().setTimeout(2);
       server.sendHeader("Cache-Control", "no-store");
       server.sendHeader("Connection", "close");
       server.send_P(200, "application/octet-stream", (const char*)buf, sizeof(buf));
@@ -1481,18 +1482,30 @@ class WebPortal {
       server.send(200, "application/json", out);
     });
 
-    // Streamed one game at a time: peak heap stays under 0.5 KB regardless of game count.
+    // Batched chunked streaming: peak heap stays minimal and short socket timeout prevents Core 1 WDT stalls.
     server.on("/api/games", HTTP_GET, [this]() {
+      server.client().setTimeout(2);
       server.sendHeader("Cache-Control", "no-store");
       server.sendHeader("Connection", "close");
       server.setContentLength(CONTENT_LENGTH_UNKNOWN);
       server.send(200, "application/json", "");
-      server.sendContent("[");
       size_t n = 0;
       {
         LockGuard g;
         n = app().games.size();
       }
+      char batch[1600];
+      size_t blen = 0;
+      batch[blen++] = '[';
+      auto flushBatch = [&]() -> bool {
+        if (blen == 0) return true;
+        if (!server.client().connected()) return false;
+        batch[blen] = '\0';
+        server.sendContent(batch, blen);
+        blen = 0;
+        esp_task_wdt_reset();
+        return server.client().connected();
+      };
       for (size_t i = 0; i < n; i++) {
         GameInfo gm;
         {
@@ -1508,7 +1521,7 @@ class WebPortal {
         jsonEscapeCopy(bc, sizeof(bc), gm.broadcast);
         const char* st = gm.state == GS_PRE ? "pre" : (gm.state == GS_FINAL ? "final" : (gm.state == GS_BREAK ? "break" : "live"));
         char chunk[420];
-        snprintf(chunk, sizeof(chunk),
+        int clen = snprintf(chunk, sizeof(chunk),
                  "%s{\"key\":\"%s\",\"league\":\"%s\",\"away\":\"%s\",\"home\":\"%s\",\"awayScore\":%d,\"homeScore\":%d,"
                  "\"awayRank\":%d,\"homeRank\":%d,\"awayColor\":\"#%06X\",\"homeColor\":\"#%06X\",\"status\":\"%s\","
                  "\"state\":\"%s\",\"fav\":%s,\"primetime\":%s,\"crunch\":%s,\"upset\":%s,\"priority\":%d,\"broadcast\":\"%s\"}",
@@ -1516,11 +1529,20 @@ class WebPortal {
                  gm.homeRank, (unsigned)(gm.awayColor & 0xFFFFFF), (unsigned)(gm.homeColor & 0xFFFFFF), status, st,
                  gm.isFavorite ? "true" : "false", gm.isPrimetime ? "true" : "false", gm.isCrunchTime ? "true" : "false",
                  gm.isUpsetAlert ? "true" : "false", gm.priority, bc);
-        server.sendContent(chunk);  // outside LockGuard: slow clients never block the network task
-        esp_task_wdt_reset();
+        if (clen <= 0) continue;
+        if ((size_t)clen >= sizeof(chunk)) clen = (int)sizeof(chunk) - 1;
+        if (blen + (size_t)clen + 2 >= sizeof(batch)) {
+          if (!flushBatch()) break;
+        }
+        memcpy(batch + blen, chunk, (size_t)clen);
+        blen += (size_t)clen;
       }
-      server.sendContent("]");
-      server.sendContent("");
+      if (server.client().connected()) {
+        if (blen + 2 >= sizeof(batch)) flushBatch();
+        batch[blen++] = ']';
+        flushBatch();
+        if (server.client().connected()) server.sendContent("", 0);
+      }
     });
 
     server.on("/api/rotation/next", HTTP_POST, [this]() {
@@ -1580,15 +1602,24 @@ class WebPortal {
         uint8_t prevScope = cur.collegeScope;
         uint8_t prevConf = cur.prefConfMask;
         bool prevLeagues[L_COUNT];
-        for (int i = 0; i < L_COUNT; i++) prevLeagues[i] = cur.leagueOn[i];
+        uint8_t prevOrder[L_COUNT];
+        for (int i = 0; i < L_COUNT; i++) {
+          prevLeagues[i] = cur.leagueOn[i];
+          prevOrder[i] = cur.leagueOrder[i];
+        }
         std::vector<FavoriteTeam> prevFavs = cur.favorites;
         settingsFromJson(cur, d, false);
         d.clear();  // free the incoming document BEFORE storage.save() builds its own
+        bool orderChanged = false;
+        for (int i = 0; i < L_COUNT; i++) {
+          if (prevOrder[i] != cur.leagueOrder[i]) { orderChanged = true; break; }
+        }
+        bool favsChanged = prevFavs.size() != cur.favorites.size();
+        for (size_t i = 0; i < prevFavs.size() && !favsChanged; i++)
+          favsChanged = prevFavs[i].league != cur.favorites[i].league || prevFavs[i].teamId != cur.favorites[i].teamId;
         bool needRefetch = prevTz != cur.tzPosix || prevMax != cur.maxGames || prevScope != cur.collegeScope ||
-                           prevConf != cur.prefConfMask || prevFavs.size() != cur.favorites.size();
+                           prevConf != cur.prefConfMask || favsChanged || orderChanged;
         for (int i = 0; i < L_COUNT && !needRefetch; i++) needRefetch = prevLeagues[i] != cur.leagueOn[i];
-        for (size_t i = 0; i < prevFavs.size() && !needRefetch; i++)
-          needRefetch = prevFavs[i].league != cur.favorites[i].league || prevFavs[i].teamId != cur.favorites[i].teamId;
         if (cur.hostname != prevHost) {
           hostChanged = true;
           newHost = cur.hostname;
@@ -1597,6 +1628,7 @@ class WebPortal {
           cur.userCustomized = true;
           storage.save(cur);
         }
+        if (orderChanged || favsChanged) app().resetRotation = true;
         if (needRefetch) app().settingsChanged = true;
       }
       if (hostChanged && !apMode) {

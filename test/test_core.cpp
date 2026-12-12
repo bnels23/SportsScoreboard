@@ -169,9 +169,10 @@ static void testRotationRules() {
   assert(hasMult == false);
   assert(strEq(out.key, "0:2002"));
 
-  // Full 16-game NFL upcoming slate + favorite heartbeat interleave (must advance past slot 14 without looping back!).
+  // Clean single pass on a quiet day: 1 favorite + 16 NFL upcoming (today) -> all 16 visited, no heartbeat repeats!
   RotationEngine rotBig;
   std::vector<GameInfo> big;
+  time_t wallToday = 1797091200;  // 2026-12-12 16:00:00 UTC (mid-day)
   GameInfo fav;
   copyStr(fav.key, sizeof(fav.key), "2:999");
   fav.league = L_CBB;
@@ -183,21 +184,23 @@ static void testRotationRules() {
     snprintf(nf.key, sizeof(nf.key), "0:%d", 5000 + i);
     nf.league = L_NFL;
     nf.state = GS_PRE;
-    nf.startEpoch = 1800000000 + i * 3600;
+    nf.startEpoch = wallToday + 600 + i * 60;  // all same day
     big.push_back(nf);
   }
   uint32_t t = 1000;
-  int seenNfl = 0;
-  for (int step = 0; step < 19; step++) {
-    assert(rotBig.current(big, t, 7000, out, elapsed, &hasMult, step > 0, &slotDwell));
+  int seenNfl = 0, seenFav = 0;
+  for (int step = 0; step < 17; step++) {
+    assert(rotBig.current(big, t, 7000, out, elapsed, &hasMult, step > 0, &slotDwell, nullptr, nullptr, false, wallToday));
     if (out.league == L_NFL) {
       seenNfl++;
       assert(slotDwell < 7000);  // Upcoming glance dwell is faster than baseDwellMs!
+    } else if (out.isFavorite) {
+      seenFav++;
     }
     t += 5000;
   }
-  assert(seenNfl >= 16);  // All 16 NFL upcoming games visited + favorite heartbeat interleaved!
-  printf("[PASS] rotation marquee focus, fresh-final dwell, pin, 16-game NFL & heartbeat (%d NFL seen)\n", seenNfl);
+  assert(seenFav == 1 && seenNfl == 16);  // Exact clean single pass: 1 favorite + 16 NFL!
+  printf("[PASS] rotation marquee focus, fresh-final dwell, pin, & clean single-pass (%d NFL seen)\n", seenNfl);
 }
 
 static void testSemverAndSplashRender() {
@@ -266,11 +269,206 @@ static void testMemoryGuardsAndLeagueOrder() {
   RotationEngine rot2;
   assert(rot2.current(games, 1000, 7000, out, elapsed, &multi, false, &dw, nullptr, order));
   assert(strEq(out.key, "0:99"));
+
+  // Fast-boot -> full-boot transition: when favorites arrive while showing a non-favorite NFL game,
+  // RotationEngine must jump straight to the newly arrived favorite instead of finishing the NFL slate.
+  RotationEngine rotBoot;
+  std::vector<GameInfo> bootGames;
+  bootGames.push_back(mk("0:501", L_NFL, GS_PRE, false));
+  bootGames.push_back(mk("0:502", L_NFL, GS_PRE, false));
+  assert(rotBoot.current(bootGames, 1000, 7000, out, elapsed, &multi, false, &dw, nullptr, order));
+  assert(strEq(out.key, "0:501"));
+  bootGames.push_back(mk("2:777", L_CBB, GS_PRE, true));
+  assert(rotBoot.current(bootGames, 2000, 7000, out, elapsed, &multi, false, &dw, nullptr, order));
+  assert(strEq(out.key, "2:777"));
+
+  // Explicit resetToStart jumps immediately to the top of a new leagueOrder.
+  uint8_t cfbFirst[L_COUNT] = {L_CFB, L_NFL, L_CBB, L_WCBB, L_WNBA, L_MLB, L_NBA, L_NHL};
+  std::vector<GameInfo> noFavs;
+  noFavs.push_back(mk("0:601", L_NFL, GS_FINAL, false));
+  noFavs.push_back(mk("1:602", L_CFB, GS_FINAL, false));
+  RotationEngine rotOrder;
+  assert(rotOrder.current(noFavs, 1000, 7000, out, elapsed, &multi, false, &dw, nullptr, order));
+  assert(strEq(out.key, "0:601"));
+  assert(rotOrder.current(noFavs, 2000, 7000, out, elapsed, &multi, false, &dw, nullptr, cfbFirst, true));
+  assert(strEq(out.key, "1:602"));
   printf("[PASS] memory ceilings, league order permutation & favorite-first user-ordered rotation\n");
+}
+
+static void testTieredPrioritiesAndLiveRegimes() {
+  time_t wallToday = 1797091200;  // 2026-12-12 16:00:00 UTC
+  time_t futureDay = wallToday + 3 * 86400;
+  uint8_t nflFirst[L_COUNT] = {L_NFL, L_CFB, L_CBB, L_WCBB, L_WNBA, L_MLB, L_NBA, L_NHL};
+
+  auto mk = [](const char* key, LeagueId lg, GameState st, bool fav, bool pt, time_t ep, int prio = 0) {
+    GameInfo g;
+    copyStr(g.key, sizeof(g.key), key);
+    g.league = lg;
+    g.state = st;
+    g.isFavorite = fav;
+    g.isPrimetime = pt;
+    g.startEpoch = ep;
+    g.priority = prio;
+    return g;
+  };
+
+  // 1. Idle 4-tier date-aware order:
+  // Even with NFL first in leagueOrder, Tuesday/today CBB comes BEFORE Sunday NFL!
+  // Order must be: Fav Today -> Today CBB -> Future Fav -> Future NFL.
+  std::vector<GameInfo> idleGames;
+  idleGames.push_back(mk("0:sunNfl", L_NFL, GS_PRE, false, false, futureDay + 3600));
+  idleGames.push_back(mk("2:todayCbb", L_CBB, GS_PRE, false, false, wallToday + 3600));
+  idleGames.push_back(mk("1:futFav", L_CFB, GS_PRE, true, false, futureDay));
+  idleGames.push_back(mk("3:todayFav", L_WCBB, GS_PRE, true, false, wallToday + 1800));
+  RotationEngine rotIdle;
+  GameInfo out;
+  uint32_t el = 0, dw = 0;
+  bool multi = false;
+  const char* expectIdle[4] = {"3:todayFav", "2:todayCbb", "1:futFav", "0:sunNfl"};
+  for (int i = 0; i < 4; i++) {
+    assert(rotIdle.current(idleGames, 1000 + i * 8000, 7000, out, el, &multi, i > 0, &dw, nullptr, nflFirst, false, wallToday));
+    assert(strEq(out.key, expectIdle[i]));
+  }
+
+  // 2. Regular live games only:
+  // Light live (2 games) -> excitement-ordered live first, then Tier 1 Fav & Tier 2 Today, NO future games.
+  std::vector<GameInfo> lightLive = idleGames;
+  lightLive.push_back(mk("2:liveLow", L_CBB, GS_LIVE, false, false, wallToday, 1050));
+  lightLive.push_back(mk("3:liveHigh", L_WCBB, GS_LIVE, false, false, wallToday, 1380));
+  RotationEngine rotLight;
+  const char* expectLight[4] = {"3:liveHigh", "2:liveLow", "3:todayFav", "2:todayCbb"};
+  for (int i = 0; i < 4; i++) {
+    assert(rotLight.current(lightLive, 1000 + i * 8000, 7000, out, el, &multi, i > 0, &dw, nullptr, nflFirst, false, wallToday));
+    assert(strEq(out.key, expectLight[i]));
+  }
+  // Wrap around -> back to 3:liveHigh (future games excluded while live!).
+  assert(rotLight.current(lightLive, 40000, 7000, out, el, &multi, true, &dw, nullptr, nflFirst, false, wallToday));
+  assert(strEq(out.key, "3:liveHigh"));
+
+  // Heavy live (4 games) -> ONLY live + Tier 1 Fav (non-favorite today CBB dropped!).
+  std::vector<GameInfo> heavyLive = lightLive;
+  heavyLive.push_back(mk("0:live3", L_NFL, GS_LIVE, false, false, wallToday, 1200));
+  heavyLive.push_back(mk("0:live4", L_NFL, GS_LIVE, false, false, wallToday, 1100));
+  RotationEngine rotHeavy;
+  const char* expectHeavy[5] = {"3:liveHigh", "0:live3", "0:live4", "2:liveLow", "3:todayFav"};
+  for (int i = 0; i < 5; i++) {
+    assert(rotHeavy.current(heavyLive, 1000 + i * 8000, 7000, out, el, &multi, i > 0, &dw, nullptr, nflFirst, false, wallToday));
+    assert(strEq(out.key, expectHeavy[i]));
+  }
+  assert(rotHeavy.current(heavyLive, 50000, 7000, out, el, &multi, true, &dw, nullptr, nflFirst, false, wallToday));
+  assert(strEq(out.key, "3:liveHigh"));
+
+  // 3. Multiple big live games:
+  // 3a. Favorite + Primetime NFL -> 50/50 split (equal dwell).
+  std::vector<GameInfo> favAndNfl;
+  favAndNfl.push_back(mk("2:favLive", L_CBB, GS_LIVE, true, false, wallToday, 1700));
+  favAndNfl.push_back(mk("0:snf", L_NFL, GS_LIVE, false, true, wallToday, 1550));
+  RotationEngine rotEq;
+  uint32_t d1 = 0, d2 = 0;
+  assert(rotEq.current(favAndNfl, 1000, 7000, out, el, &multi, false, &d1, nullptr, nflFirst, false, wallToday));
+  assert(strEq(out.key, "2:favLive"));
+  assert(rotEq.current(favAndNfl, 9000, 7000, out, el, &multi, true, &d2, nullptr, nflFirst, false, wallToday));
+  assert(strEq(out.key, "0:snf"));
+  assert(d1 == d2 && d1 == 21000UL);
+
+  // 3b. Favorite + non-NFL marquee (Top-25 vs Top-25) -> Favorite dominates (~28s vs ~7s).
+  std::vector<GameInfo> favAndTop25;
+  favAndTop25.push_back(mk("2:favLive", L_CBB, GS_LIVE, true, false, wallToday, 1700));
+  favAndTop25.push_back(mk("2:top25", L_CBB, GS_LIVE, false, true, wallToday, 1500));
+  RotationEngine rotDom;
+  assert(rotDom.current(favAndTop25, 1000, 7000, out, el, &multi, false, &d1, nullptr, nflFirst, false, wallToday));
+  assert(strEq(out.key, "2:favLive"));
+  assert(rotDom.current(favAndTop25, 9000, 7000, out, el, &multi, true, &d2, nullptr, nflFirst, false, wallToday));
+  assert(strEq(out.key, "2:top25"));
+  assert(d1 >= 26000UL && d2 <= 7000UL);
+
+  // 4. Late-game thriller peek: <=2m left, 1-possession non-featured game briefly pops up (~6s),
+  //    UNLESS the active big game is also in crunch time!
+  std::vector<GameInfo> thrillerGames;
+  GameInfo bigFav = mk("2:favLive", L_CBB, GS_LIVE, true, false, wallToday, 1700);
+  bigFav.period = 1;
+  bigFav.clockSec = 600;
+  GameInfo thriller = mk("2:thriller", L_CBB, GS_LIVE, false, false, wallToday, 1400);
+  thriller.period = 2;
+  thriller.clockSec = 45;
+  thriller.awayScore = 71;
+  thriller.homeScore = 70;
+  thriller.isCrunchTime = true;
+  thrillerGames.push_back(bigFav);
+  thrillerGames.push_back(thriller);
+  RotationEngine rotThrill;
+  assert(rotThrill.current(thrillerGames, 1000, 7000, out, el, &multi, false, &d1, nullptr, nflFirst, false, wallToday));
+  assert(multi == true && strEq(out.key, "2:favLive"));
+  assert(rotThrill.current(thrillerGames, 9000, 7000, out, el, &multi, true, &d2, nullptr, nflFirst, false, wallToday));
+  assert(strEq(out.key, "2:thriller") && d2 == 6000UL);
+  // Now put bigFav in crunch time too -> thriller must NOT interrupt!
+  thrillerGames[0].isCrunchTime = true;
+  assert(rotThrill.current(thrillerGames, 16000, 7000, out, el, &multi, false, &d1, nullptr, nflFirst, false, wallToday));
+  assert(multi == false && strEq(out.key, "2:favLive"));
+
+  // 5. Previous-day finals clear once today's games start (both Favorite and non-favorite finals):
+  time_t yestNight = wallToday - 16 * 3600;
+  std::vector<GameInfo> prevFinGames;
+  prevFinGames.push_back(mk("2:yestFavFin", L_CBB, GS_FINAL, true, false, yestNight));
+  prevFinGames.push_back(mk("0:yestNflFin", L_NFL, GS_FINAL, false, true, yestNight));
+  prevFinGames.push_back(mk("3:todayFavPre", L_WCBB, GS_PRE, true, false, wallToday + 3600));
+  RotationEngine rotPrev;
+  // Morning before today's games start -> previous-day Favorite final leads!
+  assert(rotPrev.current(prevFinGames, 1000, 7000, out, el, &multi, false, &d1, nullptr, nflFirst, false, wallToday));
+  assert(strEq(out.key, "2:yestFavFin"));
+  // Once a live game starts today -> previous-day finals are cleared!
+  prevFinGames.push_back(mk("2:todayLive", L_CBB, GS_LIVE, false, false, wallToday, 1200));
+  RotationEngine rotStarted;
+  assert(rotStarted.current(prevFinGames, 1000, 7000, out, el, &multi, false, &d1, nullptr, nflFirst, false, wallToday));
+  assert(strEq(out.key, "2:todayLive"));
+  assert(rotStarted.current(prevFinGames, 9000, 7000, out, el, &multi, true, &d1, nullptr, nflFirst, false, wallToday));
+  assert(strEq(out.key, "3:todayFavPre"));
+  // Wraps straight back to todayLive (neither yestFavFin nor yestNflFin shown!).
+  assert(rotStarted.current(prevFinGames, 17000, 7000, out, el, &multi, true, &d1, nullptr, nflFirst, false, wallToday));
+  assert(strEq(out.key, "2:todayLive"));
+
+  printf("[PASS] 4-tier idle, light/heavy regular live, fav/NFL/marquee splits, thriller peek & prev-day final clear\n");
+}
+
+static void testPrimaryLedColors() {
+  auto ch = [](uint32_t c, int& r, int& g, int& b) {
+    r = (c >> 16) & 255; g = (c >> 8) & 255; b = c & 255;
+  };
+  int r, g, b;
+  // Florida Gators: stays Royal Blue (NOT swapped to orange!)
+  ch(boostLedColor("0021a5", "fa4616", "FLA", L_CBB), r, g, b);
+  assert(b > 200 && b > r + 150 && b > g + 80);
+  // Jacksonville Jaguars: true teal (green >= blue, NOT neon sky blue!)
+  ch(boostLedColor("007487", "d7a22a", "JAX", L_NFL), r, g, b);
+  assert(g >= b && g > 180 && b > 160 && r < 20);
+  // Philadelphia Eagles: midnight green-teal (green > blue, NOT baby blue!)
+  ch(boostLedColor("06424d", "000000", "PHI", L_NFL), r, g, b);
+  assert(g > b + 25 && g > 170 && r < 30);
+  // Packers & Michigan State: true green (green clearly dominates red & blue!)
+  ch(boostLedColor("204e32", "ffb612", "GB", L_NFL), r, g, b);
+  assert(g > 180 && g > b + 100 && g > r + 100);
+  ch(boostLedColor("173f35", "ffffff", "MSU", L_CBB), r, g, b);
+  assert(g > 170 && g > b + 70 && g > r + 100);
+  // Florida State: rich garnet/crimson (NOT hot pink!)
+  ch(boostLedColor("782f40", "ceb888", "FSU", L_CFB), r, g, b);
+  assert(r > 190 && g < 50 && b < 60);
+  // Ravens: vivid purple (blue & red strong, green low — NOT lavender!)
+  ch(boostLedColor("29126f", "000000", "BAL", L_NFL), r, g, b);
+  assert(b > 200 && r > 100 && g < 60);
+  // Near-black primaries cleanly fall back to alternateColor (Texans Red, Steelers Gold, Raiders Silver).
+  ch(boostLedColor("021018", "eb0028", "HOU", L_NFL), r, g, b);
+  assert(r > 200 && g < 30 && b < 60);
+  ch(boostLedColor("000000", "ffb612", "PIT", L_NFL), r, g, b);
+  assert(r > 220 && g > 160 && b < 40);
+  ch(boostLedColor("000000", "a5acaf", "LV", L_NFL), r, g, b);
+  assert(r > 170 && g > 170 && b > 170);
+  printf("[PASS] primary-first HSV LED color calibration (FLA, JAX, PHI, GB, MSU, FSU, BAL, HOU, PIT, LV)\n");
 }
 
 int main() {
   testMemoryGuardsAndLeagueOrder();
+  testTieredPrioritiesAndLiveRegimes();
+  testPrimaryLedColors();
   testGenericDefaultsAndBrightness();
   testCopyStrAndLayoutWidths();
   testStaleRegressionGuard();

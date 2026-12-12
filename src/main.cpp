@@ -175,7 +175,10 @@ static void netTask(void*) {
         nextFullFetch = millis() + 200;  // run the full poll right away in the background
         nextFastFetch = 0;
       } else {
-        if (ok) didFullBoot = true;
+        if (ok && !didFullBoot) {
+          didFullBoot = true;
+          app().resetRotation = true;
+        }
         if (ok) {
           uint32_t tNow = millis();
           nextFullFetch = tNow + SportsFetcher::nextFullPollMs(out, pinCopy);
@@ -392,7 +395,12 @@ void loop() {
   }
 
   int brightness;
-  Settings schedCopy;
+  struct {
+    bool quietHoursEnabled;
+    int quietStartMin, quietEndMin;
+    bool dimModeEnabled;
+    int dimStartMin, dimEndMin, dimBrightness;
+  } schedCopy;
   {
     LockGuard g;
     brightness = app().settings.brightness;
@@ -428,10 +436,12 @@ void loop() {
       dwell = app().settings.rotationSec * 1000UL;
       bool stepNext = app().forceNextGame;
       app().forceNextGame = false;
+      bool resetRot = app().resetRotation;
+      app().resetRotation = false;
       if (stepNext) app().pinnedGameKey[0] = '\0';
       have = rotation.current(app().games, now, dwell, g, slotElapsed, &hasMultiple, stepNext, &slotDwell,
-                              app().pinnedGameKey, app().settings.leagueOrder);
-      app().activeGameKey = have ? g.key : "";
+                              app().pinnedGameKey, app().settings.leagueOrder, resetRot);
+      copyStr(app().activeGameKey, sizeof(app().activeGameKey), have ? g.key : "");
       favLive = RotationEngine::hasLiveFavorite(app().games);
     }
     if (inTimeWindow(schedCopy.quietHoursEnabled, schedCopy.quietStartMin, schedCopy.quietEndMin) && !favLive) {

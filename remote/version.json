@@ -1,7 +1,7 @@
 {
-  "version": "1.5.0",
-  "url_sim": "https://github.com/bnels23/SportsScoreboard/releases/download/v1.5.0/firmware_sim.bin",
-  "sha256_sim": "b61adfbd4e88031b41b19992bea608e83d9cebbed7bd434a23281076f12dc8e8",
-  "url_hub75": "https://github.com/bnels23/SportsScoreboard/releases/download/v1.5.0/firmware_hub75.bin",
-  "sha256_hub75": "251124b2b8c5ed363d7f4821a8cba6d0ac6f26899024cc02b55d35ada644ef61"
+  "version": "1.5.1",
+  "url_sim": "https://github.com/bnels23/SportsScoreboard/releases/download/v1.5.1/firmware_sim.bin",
+  "sha256_sim": "9fc18faf7149eac06a8ad321908dfccf7c6a320a8b295eb6046dc9c3e2bc14ca",
+  "url_hub75": "https://github.com/bnels23/SportsScoreboard/releases/download/v1.5.1/firmware_hub75.bin",
+  "sha256_hub75": "28d4e0078528b6d3724afdbef6269dbdc284e6e7e239bbc628ba9d230f3c9c0c"
 }
