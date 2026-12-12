@@ -982,16 +982,15 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
       </div>
 
       <div id="updates" class="panel">
-        <h2>Remote updates</h2>
+        <h2>Firmware updates</h2>
         <label class="toggle-row" for="autoRemoteSync">
           <span class="toggle-copy">
-            <span class="toggle-title">Automatic GitHub sync</span>
-            <span class="toggle-desc">Check for config and firmware updates on boot and every 6 hours</span>
+            <span class="toggle-title">Automatic firmware updates</span>
+            <span class="toggle-desc">Check GitHub for firmware updates on boot and every 6 hours</span>
           </span>
           <span class="switch"><input type="checkbox" id="autoRemoteSync"><span class="switch-track"></span></span>
         </label>
         <div class="action-row">
-          <button type="button" class="btn" onclick="syncNow()">Sync config now</button>
           <button type="button" class="btn" onclick="otaNow()">Check firmware</button>
         </div>
         <p id="rs" class="status-line">Checking status...</p>
@@ -1004,10 +1003,17 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
 const LG=['nfl','cfb','cbb','wcbb','wnba','mlb','nba','nhl'];
 const LN={nfl:'NFL',cfb:'College Football',cbb:"Men's College BB",wcbb:"Women's College BB",wnba:'WNBA',mlb:'MLB',nba:'NBA',nhl:'NHL'};
 const PC_BITS=[1,2,4,8,16];
-let S={leagues:{},favorites:[]},activeKey='',pinnedKey='',bTimer=null,frameBusy=false;
+let S={leagues:{},favorites:[]},activeKey='',pinnedKey='',bTimer=null,frameBusy=false,infoBusy=false,gamesBusy=false,saving=false;
 const $=id=>document.getElementById(id);
 function esc(t){return String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function post(u,b){return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):''}).then(r=>r.json()).catch(()=>({}))}
+function post(u,b,timeoutMs=8000){
+  const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+  const tid=ctrl?setTimeout(()=>ctrl.abort(),timeoutMs):null;
+  return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):'',signal:ctrl?ctrl.signal:undefined})
+    .then(r=>r.json().catch(()=>({ok:r.ok})))
+    .catch(()=>({ok:false,err:'timeout'}))
+    .finally(()=>{if(tid)clearTimeout(tid)});
+}
 function markDirty(){const n=$('sv');n.textContent='Unsaved changes';n.className='save-note dirty'}
 
 LG.forEach(k=>{
@@ -1110,7 +1116,11 @@ function fill(){
   renderFavs();
 }
 
-function save(){
+async function save(){
+  if(saving)return;
+  saving=true;
+  clearTimeout(bTimer);
+  const prevHost=S.hostname||'scoreboard';
   S.brightness=+$('brightness').value;
   S.dimBrightness=+$('dimBrightness').value;
   S.rotationSec=+$('rotationSec').value;
@@ -1129,20 +1139,29 @@ function save(){
   S.leagues=S.leagues||{};
   S.leagueOrder=normOrder(S.leagueOrder);
   const n=$('sv'),btn=$('saveBtn');
+  btn.disabled=true;
   n.textContent='Saving...';n.className='save-note';
   btn.textContent='Saving...';
-  post('/api/settings',S).then(r=>{
-    if(r&&r.ok){
-      n.textContent='Saved '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
-      n.className='save-note ok';
-      btn.textContent='Saved';
-      setTimeout(()=>{btn.textContent='Save settings'},2200);
-      setTimeout(loadGames,1200);
-    }else{
-      n.textContent='Save failed';n.className='save-note dirty';
-      btn.textContent='Save settings';
-    }
-  });
+  let r=await post('/api/settings',S,8000);
+  if(!(r&&r.ok)){
+    // Retry once in case a background poll or WiFi hiccup dropped the first socket.
+    await new Promise(res=>setTimeout(res,350));
+    r=await post('/api/settings',S,8000);
+  }
+  saving=false;
+  btn.disabled=false;
+  if(r&&r.ok){
+    const hostMsg=(S.hostname!==prevHost)?(' · http://'+S.hostname+'.local'):'';
+    n.textContent='Saved '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+hostMsg;
+    n.className='save-note ok';
+    btn.textContent='Saved';
+    setTimeout(()=>{btn.textContent='Save settings'},2200);
+    setTimeout(loadGames,1200);
+  }else{
+    n.textContent=(r&&r.err)?('Save failed ('+r.err+')'):'Save failed — try again';
+    n.className='save-note dirty';
+    btn.textContent='Save settings';
+  }
 }
 
 $('brightness').oninput=()=>{
@@ -1166,7 +1185,6 @@ PC_BITS.forEach(b=>$('pc_'+b).onchange=markDirty);
 
 function nextGame(){post('/api/rotation/next').then(()=>{setTimeout(frame,80);setTimeout(info,150)})}
 function togglePin(k){const next=(pinnedKey===k)?'':k;post('/api/pin',{key:next}).then(()=>{pinnedKey=next;if(lastGames.length)renderGames(lastGames);setTimeout(frame,80);setTimeout(info,150)})}
-function syncNow(){$('rs').textContent='Syncing remote config...';post('/api/remote/sync').then(()=>setTimeout(info,1200))}
 function otaNow(){$('rs').textContent='Checking GitHub for firmware...';post('/api/ota/check').then(()=>setTimeout(info,1500))}
 function togglePass(btn){const p=$('pass');const show=p.type==='password';p.type=show?'text':'password';btn.textContent=show?'Hide':'Show'}
 
@@ -1223,9 +1241,13 @@ function renderGames(list){
 
 let lastGames=[];
 function loadGames(){
-  fetch('/api/games').then(r=>r.json()).then(l=>{lastGames=l||[];renderGames(lastGames)}).catch(()=>{});
+  if(saving||gamesBusy)return;
+  gamesBusy=true;
+  fetch('/api/games').then(r=>r.json()).then(l=>{lastGames=l||[];renderGames(lastGames)}).catch(()=>{}).finally(()=>{gamesBusy=false});
 }
 function info(){
+  if(saving||infoBusy)return;
+  infoBusy=true;
   fetch('/api/state').then(r=>r.json()).then(s=>{
     const prevKey=activeKey,prevPin=pinnedKey;
     activeKey=s.activeKey||'';
@@ -1234,12 +1256,12 @@ function info(){
     $('rs').textContent=s.remote||'Ready';
     if(s.apMode&&!didAutoScan){didAutoScan=true;scan();}
     if((prevKey!==activeKey||prevPin!==pinnedKey)&&lastGames.length)renderGames(lastGames);
-  }).catch(()=>{});
+  }).catch(()=>{}).finally(()=>{infoBusy=false});
 }
 
 const cv=$('cv'),cx=cv.getContext('2d');
 function frame(){
-  if(frameBusy)return;
+  if(saving||frameBusy)return;
   frameBusy=true;
   fetch('/api/frame').then(r=>r.arrayBuffer()).then(b=>{
     const d=new Uint8Array(b);
@@ -1275,7 +1297,7 @@ fetch('/api/settings').then(r=>{
   info();
 });
 frame();
-setInterval(frame,400);
+setInterval(frame,650);
 setInterval(info,3000);
 setInterval(loadGames,10000);
 </script>
@@ -1583,15 +1605,17 @@ class WebPortal {
     });
 
     server.on("/api/settings", HTTP_POST, [this]() {
+      server.client().setTimeout(3);
       if (!requireValidPost(4096)) return;
       JsonDocument d;
       if (deserializeJson(d, server.arg("plain"), DeserializationOption::NestingLimit(12))) {
         server.sendHeader("Connection", "close");
-        server.send(400, "application/json", "{\"ok\":false}");
+        server.send(400, "application/json", "{\"ok\":false,\"err\":\"invalid json\"}");
         return;
       }
       bool persist = d["persist"].is<bool>() ? d["persist"].as<bool>() : true;
       bool hostChanged = false;
+      bool savedOk = true;
       String newHost;
       {
         LockGuard g;
@@ -1626,17 +1650,21 @@ class WebPortal {
         }
         if (persist) {
           cur.userCustomized = true;
-          storage.save(cur);
+          savedOk = storage.save(cur);
         }
         if (orderChanged || favsChanged) app().resetRotation = true;
         if (needRefetch) app().settingsChanged = true;
       }
+      server.sendHeader("Connection", "close");
+      if (!savedOk) {
+        server.send(500, "application/json", "{\"ok\":false,\"err\":\"flash write failed\"}");
+        return;
+      }
+      server.send(200, "application/json", "{\"ok\":true}");
       if (hostChanged && !apMode) {
         WiFi.setHostname(newHost.c_str());
         startMdns(newHost);
       }
-      server.sendHeader("Connection", "close");
-      server.send(200, "application/json", "{\"ok\":true}");
     });
 
     // Non-blocking async WiFi scan so Core 1 display and HTTP responses never freeze.
@@ -1691,12 +1719,6 @@ class WebPortal {
       rebootAtMs = millis() + 600;
     });
 
-    server.on("/api/remote/sync", HTTP_POST, [this]() {
-      if (!requireValidPost(256)) return;
-      app().forceSync = true;
-      server.sendHeader("Connection", "close");
-      server.send(200, "application/json", "{\"ok\":true}");
-    });
     server.on("/api/ota/check", HTTP_POST, [this]() {
       if (!requireValidPost(256)) return;
       app().forceOta = true;

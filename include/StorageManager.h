@@ -184,13 +184,18 @@ class StorageManager {
     return s;
   }
 
-  void save(const Settings& s) {
+  bool save(const Settings& s) {
     JsonDocument d;
     settingsToJson(s, d);
     File f = LittleFS.open("/settings.tmp", "w");
     if (!f) {
-      logf("settings.tmp open failed");
-      return;
+      logf("settings.tmp open failed, remounting LittleFS");
+      LittleFS.begin(true);
+      f = LittleFS.open("/settings.tmp", "w");
+      if (!f) {
+        logf("settings.tmp open failed after remount");
+        return false;
+      }
     }
     size_t n = serializeJson(d, f);
     f.flush();
@@ -198,14 +203,16 @@ class StorageManager {
     if (n == 0) {
       LittleFS.remove("/settings.tmp");
       logf("settings.tmp write failed");
-      return;
+      return false;
     }
     if (!LittleFS.rename("/settings.tmp", "/settings.json")) {
       LittleFS.remove("/settings.json");
       if (!LittleFS.rename("/settings.tmp", "/settings.json")) {
         logf("settings.json atomic rename failed");
+        return false;
       }
     }
+    return true;
   }
 
   // Per-device hardware-random 8-char WPA2 passphrase for setup AP (persisted in NVS).

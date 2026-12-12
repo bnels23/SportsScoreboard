@@ -99,7 +99,6 @@ static void netTask(void*) {
       fetcher.resetConnection();
     }
 
-    if (app().forceSync) { app().forceSync = false; fetcher.resetConnection(); remote.syncConfig(true); }
     if (app().forceOta) {
       app().forceOta = false;
       fetcher.resetConnection();
@@ -107,14 +106,13 @@ static void netTask(void*) {
       remote.checkFirmware(true);
     }
     if (!didBootRemote && RemoteUpdater::clockReady() && isWifiStableForOta()) {
-      // Power-on GitHub check once WiFi is stable: syncs generic config only if uncustomized, and checks OTA.
+      // Power-on GitHub firmware OTA check once WiFi is stable (board settings are strictly per-device).
       didBootRemote = true;
       if (autoSync) {
         fetcher.resetConnection();
         if (ESP.getMaxAllocHeap() < MIN_EXTRA_BOARD_HEAP) fetcher.freeSecondaryCaches();
-        bool cfgOk = remote.syncConfig(false);
         RemoteUpdater::OtaResult otaRes = remote.checkFirmware(true);
-        nextRemote = millis() + ((cfgOk && otaRes != RemoteUpdater::OtaResult::Failed) ? 6UL * 3600 * 1000 : 10UL * 60 * 1000);
+        nextRemote = millis() + (otaRes != RemoteUpdater::OtaResult::Failed ? 6UL * 3600 * 1000 : 10UL * 60 * 1000);
       } else {
         nextRemote = millis() + 6UL * 3600 * 1000;
       }
@@ -122,9 +120,8 @@ static void netTask(void*) {
                (int32_t)(now - nextRemote) >= 0) {
       fetcher.resetConnection();
       if (ESP.getMaxAllocHeap() < MIN_EXTRA_BOARD_HEAP) fetcher.freeSecondaryCaches();
-      bool cfgOk = remote.syncConfig(false);
       RemoteUpdater::OtaResult otaRes = remote.checkFirmware(false);
-      nextRemote = millis() + ((otaRes == RemoteUpdater::OtaResult::Failed || !cfgOk) ? 10UL * 60 * 1000
+      nextRemote = millis() + (otaRes == RemoteUpdater::OtaResult::Failed ? 10UL * 60 * 1000
                                : (otaRes == RemoteUpdater::OtaResult::Deferred ? 15UL * 60 * 1000 : 6UL * 3600 * 1000));
     }
 
