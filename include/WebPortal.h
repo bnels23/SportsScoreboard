@@ -1631,16 +1631,23 @@ class WebPortal {
           prevLeagues[i] = cur.leagueOn[i];
           prevOrder[i] = cur.leagueOrder[i];
         }
-        std::vector<FavoriteTeam> prevFavs = cur.favorites;
+        auto hashFavs = [](const std::vector<FavoriteTeam>& v) -> uint32_t {
+          uint32_t h = 2166136261u;
+          h = (h ^ (uint32_t)v.size()) * 16777619u;
+          for (const auto& f : v) {
+            h = (h ^ (uint32_t)f.league) * 16777619u;
+            for (size_t k = 0; k < f.teamId.length(); k++) h = (h ^ (uint8_t)f.teamId[k]) * 16777619u;
+          }
+          return h;
+        };
+        uint32_t prevFavHash = hashFavs(cur.favorites);
         settingsFromJson(cur, d, false);
         d.clear();  // free the incoming document BEFORE storage.save() builds its own
         bool orderChanged = false;
         for (int i = 0; i < L_COUNT; i++) {
           if (prevOrder[i] != cur.leagueOrder[i]) { orderChanged = true; break; }
         }
-        bool favsChanged = prevFavs.size() != cur.favorites.size();
-        for (size_t i = 0; i < prevFavs.size() && !favsChanged; i++)
-          favsChanged = prevFavs[i].league != cur.favorites[i].league || prevFavs[i].teamId != cur.favorites[i].teamId;
+        bool favsChanged = (prevFavHash != hashFavs(cur.favorites));
         bool needRefetch = prevTz != cur.tzPosix || prevMax != cur.maxGames || prevScope != cur.collegeScope ||
                            prevConf != cur.prefConfMask || favsChanged || orderChanged;
         for (int i = 0; i < L_COUNT && !needRefetch; i++) needRefetch = prevLeagues[i] != cur.leagueOn[i];
@@ -1651,16 +1658,25 @@ class WebPortal {
         if (persist) {
           cur.userCustomized = true;
           savedOk = storage.save(cur);
+          logf("settings %s: %d favs, host=%s, heap=%u", savedOk ? "saved" : "SAVE FAILED",
+               (int)cur.favorites.size(), cur.hostname.c_str(), (unsigned)ESP.getFreeHeap());
         }
         if (orderChanged || favsChanged) app().resetRotation = true;
         if (needRefetch) app().settingsChanged = true;
+      }
+      int savedFavs = 0;
+      {
+        LockGuard g;
+        savedFavs = (int)app().settings.favorites.size();
       }
       server.sendHeader("Connection", "close");
       if (!savedOk) {
         server.send(500, "application/json", "{\"ok\":false,\"err\":\"flash write failed\"}");
         return;
       }
-      server.send(200, "application/json", "{\"ok\":true}");
+      char resp[64];
+      snprintf(resp, sizeof(resp), "{\"ok\":true,\"favs\":%d}", savedFavs);
+      server.send(200, "application/json", resp);
       if (hostChanged && !apMode) {
         WiFi.setHostname(newHost.c_str());
         startMdns(newHost);

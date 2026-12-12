@@ -188,26 +188,39 @@ static void netTask(void*) {
       }
     } else if (didFullBoot && nextFastFetch != 0 && (int32_t)(millis() - nextFastFetch) >= 0) {
       // Ultra-fast single-event live poll (3s solo / 4s multi-focus) over reused TLS socket.
-      std::vector<GameInfo> snap;
+      // Copy ONLY the 1-4 focus games (not the entire 48-game board!) to save ~10 KB of peak heap.
+      std::vector<GameInfo> focusOnly;
       char pinCopy[18] = "";
       {
         LockGuard g;
-        snap = app().games;
         copyStr(pinCopy, sizeof(pinCopy), app().pinnedGameKey);
+        auto idxs = SportsFetcher::getFocusLiveIndices(app().games, pinCopy);
+        focusOnly.reserve(idxs.size());
+        for (int idx : idxs) focusOnly.push_back(app().games[idx]);
+      }
+      if (focusOnly.empty()) {
+        nextFastFetch = 0;
+        continue;
       }
       bool stateChanged = false;
-      bool ok = fetcher.pollFastFocus(snap, stateChanged, pinCopy);
+      bool ok = fetcher.pollFastFocus(focusOnly, stateChanged, pinCopy);
+      if (ESP.getFreeHeap() < 60000) fetcher.resetConnection();
       if (ok) {
+        uint32_t fastMs = 0;
         {
           LockGuard g;
           if (!g_refetch) {
-            app().games = snap;
+            for (const auto& fg : focusOnly) {
+              for (auto& ag : app().games) {
+                if (strEq(ag.key, fg.key)) { ag = fg; break; }
+              }
+            }
             app().lastFetchMs = millis();
-            app().fetchStatus = String("live, ") + (int)snap.size() + " games";
+            app().fetchStatus = String("live, ") + (int)app().games.size() + " games";
           }
+          fastMs = SportsFetcher::fastFocusPollMs(app().games, pinCopy);
         }
         uint32_t tNow = millis();
-        uint32_t fastMs = SportsFetcher::fastFocusPollMs(snap, pinCopy);
         nextFastFetch = fastMs ? (tNow + fastMs) : 0;
         if (stateChanged) {
           // Focus game hit end-of-quarter, halftime, or final: refresh full board right away.
