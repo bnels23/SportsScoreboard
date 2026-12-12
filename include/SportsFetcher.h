@@ -287,6 +287,12 @@ class SportsFetcher {
   DayCache tomCache[L_COUNT];
   String lastError;
   uint32_t lastFetchMs = 0;
+  int consecHttpFails = 0;
+
+  struct TlsBusyGuard {
+    TlsBusyGuard() { app().netTlsBusy = true; }
+    ~TlsBusyGuard() { app().netTlsBusy = false; }
+  };
 
   // Dedicated persistent TLS client used ONLY for tiny (8-14 KB) single-event fast polls.
   // Closed before any full-board poll or OTA so we never hold two mbedTLS contexts in RAM at once.
@@ -408,13 +414,18 @@ class SportsFetcher {
   };
 
   // Proven HTTP/1.0 stream-parser for full scoreboards & team endpoints (avoids chunked encoding completely).
-  static bool httpGetJsonHttp10(const String& url, JsonDocument& doc, JsonDocument& filter) {
+  bool httpGetJsonHttp10(const String& url, JsonDocument& doc, JsonDocument& filter) {
     kickNetWatchdog();
     if (WiFi.status() != WL_CONNECTED) return false;
+    // Immediately yield if the user opened or saved settings in the Web Portal so Core 1 never fights TLS/lwIP.
+    uint32_t pauseUntil = app().netPauseUntilMs;
+    if (pauseUntil != 0 && (int32_t)(millis() - pauseUntil) < 0) return false;
+    if (consecHttpFails >= 3) return false;
     if (ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) {
       logf("low heap (%u/%u), skip %s", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(), url.c_str());
       return false;
     }
+    TlsBusyGuard tlsGuard;
     WiFiClientSecure client;
     client.setInsecure();
     client.setHandshakeTimeout(10);
@@ -422,7 +433,10 @@ class SportsFetcher {
     http.useHTTP10(true);
     http.setTimeout(10000);
     http.setConnectTimeout(8000);
-    if (!http.begin(client, url)) return false;
+    if (!http.begin(client, url)) {
+      consecHttpFails++;
+      return false;
+    }
     http.addHeader("User-Agent", "Mozilla/5.0 ESP32Scoreboard");
     http.addHeader("Accept-Encoding", "identity");
     vTaskDelay(pdMS_TO_TICKS(5));
@@ -432,7 +446,8 @@ class SportsFetcher {
       logf("HTTP %d for %s", code, url.c_str());
       client.stop();
       http.end();
-      vTaskDelay(pdMS_TO_TICKS(5));
+      consecHttpFails++;
+      vTaskDelay(pdMS_TO_TICKS(100));
       return false;
     }
     BufferedClientReader reader(http.getStream(), http.getSize());
@@ -440,11 +455,14 @@ class SportsFetcher {
                                                   DeserializationOption::NestingLimit(24));
     client.stop();
     http.end();
-    vTaskDelay(pdMS_TO_TICKS(5));
+    // Give lwIP time to reclaim TCP pbufs/PCBs and let Core 1 WebServer serve requests without EAGAIN contention.
+    vTaskDelay(pdMS_TO_TICKS(100));
     if (e) {
       logf("JSON err %s for %s", e.c_str(), url.c_str());
+      consecHttpFails++;
       return false;
     }
+    consecHttpFails = 0;
     return true;
   }
 
@@ -453,6 +471,9 @@ class SportsFetcher {
   bool httpGetFastEventJson(const String& url, JsonDocument& doc, JsonDocument& filter) {
     kickNetWatchdog();
     if (WiFi.status() != WL_CONNECTED) return false;
+    uint32_t pauseUntil = app().netPauseUntilMs;
+    if (pauseUntil != 0 && (int32_t)(millis() - pauseUntil) < 0) return false;
+    TlsBusyGuard tlsGuard;
     for (int attempt = 0; attempt < 2; attempt++) {
       if (!fastClient.connected() && ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) {
         logf("low heap fast skip (%u/%u)", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
@@ -867,6 +888,7 @@ class SportsFetcher {
   bool poll(const Settings& s, std::vector<GameInfo>& out, bool fastBoot = false, bool liveLeaguesOnly = false) {
     using namespace SportsUtil;
     resetConnection();  // Always free fastClient mbedTLS buffers before full-board processing!
+    consecHttpFails = 0;
     if (ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) freeSecondaryCaches();
     time_t now = time(nullptr);
     if (now < MIN_VALID_EPOCH) {
@@ -1071,6 +1093,8 @@ class SportsFetcher {
     }
 
     if (!fastBoot) {
+      // Ensure generous heap headroom before fetching favorite team / conference TLS endpoints (prevents mbedTLS -32512).
+      if (ESP.getFreeHeap() < 82000 || ESP.getMaxAllocHeap() < 55000) freeSecondaryCaches();
       favCache.erase(std::remove_if(favCache.begin(), favCache.end(), [&](const FavCache& c) {
         for (const auto& f : s.favorites) {
           char k[16];
@@ -1230,6 +1254,15 @@ class SportsFetcher {
       for (const auto& g : confPool) pushUniq(g);
     }  // !fastBoot
 
+    uint32_t pauseUntil = app().netPauseUntilMs;
+    if (pauseUntil != 0 && (int32_t)(millis() - pauseUntil) < 0) {
+      lastError = "paused";
+      return false;
+    }
+    if (consecHttpFails >= 3) {
+      lastError = "net fail";
+      return false;
+    }
     if (okCount == 0) {
       lastError = "no data (offline?)";
       return false;

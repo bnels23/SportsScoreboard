@@ -22,6 +22,7 @@ struct AppState {
   volatile bool apMode = false;
   volatile bool settingsChanged = false;
   volatile uint32_t netPauseUntilMs = 0;  // pause background ESPN fetches while settings are being saved
+  volatile bool netTlsBusy = false;       // true while Core 0 holds an active outbound TLS socket
   char activeGameKey[18] = "";
   char pinnedGameKey[18] = "";
   String remoteStatus = "not checked yet";

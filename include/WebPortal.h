@@ -1003,7 +1003,7 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
 const LG=['nfl','cfb','cbb','wcbb','wnba','mlb','nba','nhl'];
 const LN={nfl:'NFL',cfb:'College Football',cbb:"Men's College BB",wcbb:"Women's College BB",wnba:'WNBA',mlb:'MLB',nba:'NBA',nhl:'NHL'};
 const PC_BITS=[1,2,4,8,16];
-let S={leagues:{},favorites:[]},activeKey='',pinnedKey='',bTimer=null,frameBusy=false,infoBusy=false,gamesBusy=false,saving=false;
+let S={leagues:{},favorites:[]},activeKey='',pinnedKey='',bTimer=null,httpBusy=false,saving=false,quietUntil=0;
 const $=id=>document.getElementById(id);
 function esc(t){return String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function post(u,b,timeoutMs=8000){
@@ -1014,7 +1014,7 @@ function post(u,b,timeoutMs=8000){
     .catch(()=>({ok:false,err:'timeout'}))
     .finally(()=>{if(tid)clearTimeout(tid)});
 }
-function markDirty(){const n=$('sv');n.textContent='Unsaved changes';n.className='save-note dirty'}
+function markDirty(){quietUntil=Math.max(quietUntil,Date.now()+6000);const n=$('sv');n.textContent='Unsaved changes';n.className='save-note dirty'}
 
 LG.forEach(k=>{
   $('fl').insertAdjacentHTML('beforeend',`<option value="${k}">${LN[k]}</option>`);
@@ -1151,13 +1151,14 @@ async function save(){
   saving=false;
   btn.disabled=false;
   if(r&&r.ok&&(r.favs===undefined||r.favs===(S.favorites||[]).length)){
+    quietUntil=Date.now()+12000;
     const hostMsg=(S.hostname!==prevHost)?(' · http://'+S.hostname+'.local'):'';
     const favMsg=(r.favs!==undefined)?(' ('+r.favs+(r.favs===1?' team':' teams')+')'):'';
     n.textContent='Saved'+favMsg+' '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+hostMsg;
     n.className='save-note ok';
     btn.textContent='Saved';
     setTimeout(()=>{btn.textContent='Save settings'},2200);
-    setTimeout(loadGames,1500);
+    setTimeout(loadGames,10000);
   }else{
     n.textContent=(r&&r.err)?('Save failed ('+r.err+')'):'Save failed — try again';
     n.className='save-note dirty';
@@ -1242,13 +1243,13 @@ function renderGames(list){
 
 let lastGames=[];
 function loadGames(){
-  if(saving||gamesBusy)return;
-  gamesBusy=true;
-  fetch('/api/games').then(r=>r.json()).then(l=>{lastGames=l||[];renderGames(lastGames)}).catch(()=>{}).finally(()=>{gamesBusy=false});
+  if(saving||httpBusy||document.hidden)return;
+  httpBusy=true;
+  fetch('/api/games').then(r=>r.status===200?r.json():null).then(l=>{if(!l)return;lastGames=l;renderGames(lastGames)}).catch(()=>{}).finally(()=>{httpBusy=false});
 }
 function info(){
-  if(saving||infoBusy)return;
-  infoBusy=true;
+  if(saving||httpBusy||document.hidden)return;
+  httpBusy=true;
   fetch('/api/state').then(r=>r.json()).then(s=>{
     const prevKey=activeKey,prevPin=pinnedKey;
     activeKey=s.activeKey||'';
@@ -1257,14 +1258,15 @@ function info(){
     $('rs').textContent=s.remote||'Ready';
     if(s.apMode&&!didAutoScan){didAutoScan=true;scan();}
     if((prevKey!==activeKey||prevPin!==pinnedKey)&&lastGames.length)renderGames(lastGames);
-  }).catch(()=>{}).finally(()=>{infoBusy=false});
+  }).catch(()=>{}).finally(()=>{httpBusy=false});
 }
 
 const cv=$('cv'),cx=cv.getContext('2d');
 function frame(){
-  if(saving||frameBusy)return;
-  frameBusy=true;
-  fetch('/api/frame').then(r=>r.arrayBuffer()).then(b=>{
+  if(saving||httpBusy||document.hidden||Date.now()<quietUntil)return;
+  httpBusy=true;
+  fetch('/api/frame').then(r=>r.status===200?r.arrayBuffer():null).then(b=>{
+    if(!b)return;
     const d=new Uint8Array(b);
     if(d.length<4096)return;
     cx.fillStyle='#040507';
@@ -1285,22 +1287,24 @@ function frame(){
         }
       }
     }
-  }).catch(()=>{}).finally(()=>{frameBusy=false});
+  }).catch(()=>{}).finally(()=>{httpBusy=false});
 }
 
 fetch('/api/settings').then(r=>{
   if(!r.ok)throw new Error('HTTP '+r.status);
   return r.json();
 }).then(s=>{
-  S=s;fill();$('saveBtn').disabled=false;info();loadGames();
+  S=s;fill();$('saveBtn').disabled=false;
+  setTimeout(info,300);
+  setTimeout(loadGames,1200);
+  setTimeout(frame,2000);
 }).catch(()=>{
   const n=$('sv');n.textContent='Failed to load settings — reload page';n.className='save-note dirty';
-  info();
+  setTimeout(info,300);
 });
-frame();
-setInterval(frame,650);
-setInterval(info,3000);
-setInterval(loadGames,10000);
+setInterval(frame,1500);
+setInterval(info,4000);
+setInterval(loadGames,12000);
 </script>
 </body>
 </html>)rawliteral";
@@ -1447,11 +1451,17 @@ class WebPortal {
     server.collectHeaders(hdrKeys, 2);
 
     server.on("/", HTTP_GET, [this]() {
+      app().netPauseUntilMs = millis() + 2500UL;
+      server.client().setTimeout(2);
       server.sendHeader("Cache-Control", "no-store");
+      server.sendHeader("Connection", "close");
       server.send_P(200, "text/html", apMode ? SETUP_HTML : INDEX_HTML);
     });
     server.on("/dashboard", HTTP_GET, [this]() {
+      app().netPauseUntilMs = millis() + 2500UL;
+      server.client().setTimeout(2);
       server.sendHeader("Cache-Control", "no-store");
+      server.sendHeader("Connection", "close");
       server.send_P(200, "text/html", INDEX_HTML);
     });
     server.on("/favicon.ico", HTTP_GET, [this]() { server.send(204, "image/x-icon", ""); });
@@ -1470,15 +1480,20 @@ class WebPortal {
     for (const char* p : probePaths) server.on(p, HTTP_GET, captiveProbe);
 
     server.on("/api/frame", HTTP_GET, [this]() {
-      static uint8_t buf[MATRIX_W * MATRIX_H * 2];
-      fb.toRgb565(buf);
       server.client().setTimeout(2);
       server.sendHeader("Cache-Control", "no-store");
       server.sendHeader("Connection", "close");
+      if (app().netTlsBusy || ESP.getFreeHeap() < 65000) {
+        server.send(204, "text/plain", "");
+        return;
+      }
+      static uint8_t buf[MATRIX_W * MATRIX_H * 2];
+      fb.toRgb565(buf);
       server.send_P(200, "application/octet-stream", (const char*)buf, sizeof(buf));
     });
 
     server.on("/api/state", HTTP_GET, [this]() {
+      server.client().setTimeout(2);
       JsonDocument d;
       {
         LockGuard g;
@@ -1510,6 +1525,10 @@ class WebPortal {
       server.client().setTimeout(2);
       server.sendHeader("Cache-Control", "no-store");
       server.sendHeader("Connection", "close");
+      if (app().netTlsBusy || ESP.getFreeHeap() < 55000) {
+        server.send(204, "text/plain", "");
+        return;
+      }
       server.setContentLength(CONTENT_LENGTH_UNKNOWN);
       server.send(200, "application/json", "");
       size_t n = 0;
@@ -1593,6 +1612,8 @@ class WebPortal {
     });
 
     server.on("/api/settings", HTTP_GET, [this]() {
+      app().netPauseUntilMs = millis() + 2500UL;
+      server.client().setTimeout(2);
       JsonDocument d;
       {
         LockGuard g;
@@ -1608,7 +1629,7 @@ class WebPortal {
     server.on("/api/settings", HTTP_POST, [this]() {
       server.client().setTimeout(3);
       if (!requireValidPost(4096)) return;
-      app().netPauseUntilMs = millis() + 2500UL;
+      app().netPauseUntilMs = millis() + 8000UL;
       JsonDocument d;
       if (deserializeJson(d, server.arg("plain"), DeserializationOption::NestingLimit(12))) {
         server.sendHeader("Connection", "close");

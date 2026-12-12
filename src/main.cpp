@@ -74,6 +74,7 @@ static void netTask(void*) {
   RemoteUpdater remote(storage);
   uint32_t nextFullFetch = 0, nextFastFetch = 0, nextRemote = 0;
   bool didFastBoot = false, didFullBoot = false, didBootRemote = false;
+  int consecutivePollFails = 0;
   kickNetWatchdog();
   // Wait up to 10s for WiFi stability (>=3s connected) + NTP clock sync before power-on GitHub check.
   for (int i = 0; i < 100; i++) {
@@ -145,6 +146,7 @@ static void netTask(void*) {
       bool fast = !didFastBoot && !didFullBoot;
       bool liveOnly = didFullBoot && hasLiveNow;
       bool ok = fetcher.poll(s, out, fast, liveOnly);
+      bool pausedAbort = (!ok && fetcher.lastError == "paused");
       {
         LockGuard g;
         if (ok) {
@@ -153,7 +155,7 @@ static void netTask(void*) {
             app().lastFetchMs = millis();
             app().fetchStatus = String("ok, ") + (int)out.size() + " games";
           }
-        } else {
+        } else if (!pausedAbort) {
           app().fetchStatus = fetcher.lastError.length() ? fetcher.lastError : String("error");
         }
       }
@@ -163,6 +165,7 @@ static void netTask(void*) {
         copyStr(pinCopy, sizeof(pinCopy), app().pinnedGameKey);
       }
       if (ok && fast) {
+        consecutivePollFails = 0;
         // If a focus live game is on, immediately pull its single-event endpoint (~150ms) so cold boots
         // show the up-to-the-second score/clock before the slower multi-league background sweep runs.
         bool fastChanged = false;
@@ -183,11 +186,36 @@ static void netTask(void*) {
           app().resetRotation = true;
         }
         if (ok) {
+          consecutivePollFails = 0;
           uint32_t tNow = millis();
           nextFullFetch = tNow + SportsFetcher::nextFullPollMs(out, pinCopy);
           uint32_t fastMs = SportsFetcher::fastFocusPollMs(out, pinCopy);
           nextFastFetch = fastMs ? (tNow + fastMs) : 0;
+        } else if (pausedAbort) {
+          // Aborted intentionally because the user opened/saved settings; resume immediately after pause expires.
+          nextFullFetch = millis() + 200;
+          nextFastFetch = 0;
         } else {
+          if (!fetcher.lastError.startsWith("waiting") && WiFi.status() == WL_CONNECTED) {
+            consecutivePollFails++;
+            bool hardFail = (fetcher.lastError == "net fail");
+            if ((hardFail && consecutivePollFails == 1) || (!hardFail && consecutivePollFails == 2)) {
+              logf("WiFi/lwIP stall detected (%s, strike=%d), bouncing WiFi",
+                   fetcher.lastError.c_str(), consecutivePollFails);
+              fetcher.resetConnection();
+              WiFi.disconnect(false);
+              vTaskDelay(pdMS_TO_TICKS(400));
+              WiFi.reconnect();
+              nextFullFetch = millis() + 6000;
+              nextFastFetch = 0;
+              continue;
+            } else if ((hardFail && consecutivePollFails >= 2) || consecutivePollFails >= 4) {
+              logf("WiFi/lwIP unrecoverable (%s, strike=%d), rebooting to recover",
+                   fetcher.lastError.c_str(), consecutivePollFails);
+              vTaskDelay(pdMS_TO_TICKS(150));
+              ESP.restart();
+            }
+          }
           nextFullFetch = millis() + (fetcher.lastError.startsWith("waiting") ? 500 : 15000);
           nextFastFetch = 0;
         }
