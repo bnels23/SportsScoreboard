@@ -1,11 +1,120 @@
 #pragma once
-#include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <WebServer.h>
 #include <WiFi.h>
 #include <algorithm>
+#include "CaptiveDns.h"
 #include "FrameBuffer.h"
 #include "RemoteUpdater.h"
+
+static const char SETUP_HTML[] PROGMEM = R"rawliteral(<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scoreboard WiFi Setup</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f3f0;color:#111418;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;font-size:15px;line-height:1.45}
+.wrap{max-width:460px;margin:0 auto;padding:20px 16px 40px}
+.hdr{margin:0 0 14px}
+.hdr h1{margin:0;font-size:1.3rem;letter-spacing:-0.02em}
+.hdr p{margin:4px 0 0;font-size:0.875rem;color:#4f5864}
+.card{background:#fff;border:1px solid #dcdde1;border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.field{display:flex;flex-direction:column;gap:6px}
+label{font-weight:600;font-size:0.9rem}
+.row{display:flex;gap:8px;align-items:center}
+.row .grow{flex:1 1 0;min-width:0}
+input,select{font-family:inherit;font-size:16px;color:#111418;background:#fff;border:1px solid #c2c6ce;border-radius:8px;padding:10px 12px;min-height:44px;width:100%}
+input:focus,select:focus{outline:none;border-color:#c41e3a;box-shadow:0 0 0 3px rgba(196,30,58,0.14)}
+.pw{position:relative;display:flex;align-items:center}
+.pw input{padding-right:64px}
+.pw button{position:absolute;right:6px;background:transparent;border:0;padding:8px;font-size:0.85rem;font-weight:600;color:#4f5864;cursor:pointer}
+.btn{font-family:inherit;font-size:15px;font-weight:600;padding:10px 16px;min-height:44px;border-radius:8px;border:1px solid #c2c6ce;background:#fff;color:#111418;cursor:pointer;white-space:nowrap}
+.btn-primary{background:#c41e3a;border-color:#c41e3a;color:#fff;width:100%}
+.btn-primary:active{background:#a3162e}
+.st{margin:0;font-size:0.875rem;color:#4f5864;min-height:1.25em}
+.st.ok{color:#157347;font-weight:600}
+.st.err{color:#b45309;font-weight:600}
+.foot{margin-top:16px;text-align:center;font-size:0.85rem}
+.foot a{color:#4f5864}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="hdr">
+    <h1>Sports Scoreboard WiFi</h1>
+    <p>Choose your 2.4 GHz home WiFi network to connect the scoreboard.</p>
+  </div>
+  <section id="wifi" class="card">
+    <div class="field">
+      <label for="ssid">WiFi network</label>
+      <div class="row">
+        <select id="ssid" class="grow"><option value="">Loading networks...</option></select>
+        <button type="button" class="btn" onclick="scan(true)">Rescan</button>
+      </div>
+      <input type="text" id="ssidCustom" placeholder="Or type network name manually" autocomplete="off" autocorrect="off" autocapitalize="none">
+    </div>
+    <div class="field">
+      <label for="pass">Password</label>
+      <div class="pw">
+        <input id="pass" type="password" autocomplete="current-password">
+        <button type="button" onclick="togglePass(this)">Show</button>
+      </div>
+    </div>
+    <button id="go" type="button" class="btn btn-primary" onclick="saveWifi()">Connect &amp; Reboot</button>
+    <p id="wf" class="st" aria-live="polite"></p>
+  </section>
+  <p class="foot"><a href="/dashboard">Open full scoreboard settings</a></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function esc(t){return String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function togglePass(b){const p=$('pass'),s=p.type==='password';p.type=s?'text':'password';b.textContent=s?'Hide':'Show'}
+let tmr=null;
+function scan(fresh,tries){
+  tries=tries||0;
+  clearTimeout(tmr);
+  if(tries===0){$('wf').className='st';$('wf').textContent=fresh?'Scanning nearby networks...':'Loading nearby networks...';}
+  fetch(fresh&&tries===0?'/api/wifi/scan?fresh=1':'/api/wifi/scan').then(r=>r.json()).then(res=>{
+    if(res&&res.scanning){
+      if(tries<15)tmr=setTimeout(()=>scan(false,tries+1),800);
+      else{$('wf').className='st err';$('wf').textContent='Scan timed out. You can type your network name above.';}
+      return;
+    }
+    const l=(res&&res.networks)?res.networks:[];
+    $('ssid').innerHTML=l.length?l.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join(''):'<option value="">No networks found (type below)</option>';
+    $('wf').className='st';
+    $('wf').textContent=l.length?(l.length+' networks found'):'No networks found. Type your network name above.';
+  }).catch(()=>{$('wf').className='st err';$('wf').textContent='Could not scan networks. Type your network name above.';});
+}
+function saveWifi(){
+  const net=$('ssidCustom').value.trim()||$('ssid').value;
+  const pw=$('pass').value;
+  if(!net){$('wf').className='st err';$('wf').textContent='Choose or type a WiFi network name first.';return}
+  if(pw.length>0&&pw.length<8){$('wf').className='st err';$('wf').textContent='WiFi password must be at least 8 characters (or blank for open WiFi).';return}
+  $('go').disabled=true;
+  $('wf').className='st';$('wf').textContent='Saving WiFi settings...';
+  fetch('/api/wifi/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid:net,pass:pw})})
+    .then(r=>r.json()).then(r=>{
+      if(r&&r.ok){
+        $('wf').className='st ok';
+        $('wf').textContent='Saved! Scoreboard is rebooting onto '+net+'. Reconnect your phone to '+net+', then open http://scoreboard.local';
+      }else{
+        $('go').disabled=false;
+        $('wf').className='st err';
+        $('wf').textContent=(r&&r.err)?('Failed: '+r.err):'Failed to save WiFi settings.';
+      }
+    }).catch(()=>{
+      $('go').disabled=false;
+      $('wf').className='st err';
+      $('wf').textContent='Connection lost while saving. Try again.';
+    });
+}
+scan(false,0);
+</script>
+</body>
+</html>)rawliteral";
 
 static const char INDEX_HTML[] PROGMEM = R"rawliteral(<!doctype html>
 <html lang="en">
@@ -663,7 +772,7 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
             <label for="brightness">LED brightness</label>
             <span id="bv" class="field-val num">63%</span>
           </div>
-          <input type="range" id="brightness" min="10" max="255">
+          <input type="range" id="brightness" min="10" max="220">
         </div>
 
         <div class="field">
@@ -719,7 +828,7 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
           <label for="ssid">Network name</label>
           <div class="inline-row">
             <select id="ssid" class="grow" aria-label="Scanned WiFi networks"><option value="">Click Scan to search networks</option></select>
-            <button type="button" class="btn" onclick="scan()">Scan</button>
+            <button type="button" class="btn" onclick="scan(0,true)">Scan</button>
           </div>
           <input type="text" id="ssidCustom" placeholder="Or enter hidden network name" aria-label="Manual WiFi network name">
         </div>
@@ -818,7 +927,7 @@ function paintRange(el){
 }
 function syncQuietUi(){$('quietRow').classList.toggle('disabled',!$('quietHoursEnabled').checked)}
 function updateSliderLabels(){
-  $('bv').textContent=Math.round((+$('brightness').value/255)*100)+'%';
+  $('bv').textContent=Math.round((+$('brightness').value/220)*100)+'%';
   $('rv').textContent=$('rotationSec').value+' sec';
   $('mv').textContent=$('maxGames').value+' max';
   ['brightness','rotationSec','maxGames'].forEach(k=>paintRange($(k)));
@@ -886,12 +995,12 @@ function otaNow(){$('rs').textContent='Checking GitHub for firmware...';post('/a
 function togglePass(btn){const p=$('pass');const show=p.type==='password';p.type=show?'text':'password';btn.textContent=show?'Hide':'Show'}
 
 let scanTimer=null,didAutoScan=false;
-function scan(tries=0){
+function scan(tries=0,fresh=false){
   clearTimeout(scanTimer);
   if(tries===0)$('wf').textContent='Scanning nearby networks...';
-  fetch('/api/wifi/scan').then(r=>r.json()).then(res=>{
+  fetch(fresh&&tries===0?'/api/wifi/scan?fresh=1':'/api/wifi/scan').then(r=>r.json()).then(res=>{
     if(res&&res.scanning){
-      if(tries<15){scanTimer=setTimeout(()=>scan(tries+1),700);}
+      if(tries<15){scanTimer=setTimeout(()=>scan(tries+1,false),700);}
       else{$('wf').textContent='Scan timed out. Try again.';}
       return;
     }
@@ -997,24 +1106,89 @@ setInterval(loadGames,10000);
 class WebPortal {
  public:
   WebServer server{80};
-  DNSServer dns;
+  CaptiveDnsServer dns;
   FrameBuffer& fb;
   StorageManager& storage;
   bool apMode = false;
   String apPass;
   bool pendingReboot = false;
   uint32_t rebootAtMs = 0;
+  std::vector<String> cachedNets;
+  bool hasCachedNets = false;
 
   WebPortal(FrameBuffer& f, StorageManager& s) : fb(f), storage(s) {}
+
+  void cacheScanResults(int n) {
+    struct NetEntry {
+      String ssid;
+      int32_t rssi;
+    };
+    std::vector<NetEntry> nets;
+    for (int i = 0; i < n; i++) {
+      String s = WiFi.SSID(i);
+      if (!s.length()) continue;
+      int32_t r = WiFi.RSSI(i);
+      bool found = false;
+      for (auto& e : nets) {
+        if (e.ssid == s) {
+          if (r > e.rssi) e.rssi = r;
+          found = true;
+          break;
+        }
+      }
+      if (!found) nets.push_back({s, r});
+    }
+    std::sort(nets.begin(), nets.end(), [](const NetEntry& a, const NetEntry& b) { return a.rssi > b.rssi; });
+    cachedNets.clear();
+    for (size_t i = 0; i < nets.size() && i < 32; i++) cachedNets.push_back(nets[i].ssid);
+    hasCachedNets = true;
+  }
+
+  void sendCachedNetsJson() {
+    JsonDocument d;
+    d["scanning"] = false;
+    JsonArray a = d["networks"].to<JsonArray>();
+    for (const auto& s : cachedNets) a.add(s);
+    String out;
+    serializeJson(d, out);
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", out);
+  }
+
+  void sendCaptiveRedirect() {
+    String url = String("http://") + WiFi.softAPIP().toString() + "/";
+    server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    server.sendHeader("Pragma", "no-cache");
+    server.sendHeader("Location", url);
+    server.send(302, "text/html",
+                "<!doctype html><html><head><meta http-equiv=\"refresh\" content=\"0;url=" + url +
+                "\"><title>WiFi Setup</title></head><body><a href=\"" + url +
+                "\">Open Sports Scoreboard WiFi Setup</a></body></html>");
+  }
 
   void startAp() {
     apMode = true;
     app().apMode = true;
     apPass = storage.getOrCreateApPassword();
+    // Stop any failed STA auto-reconnect so it never channel-hops away from the SoftAP.
+    WiFi.setAutoReconnect(false);
+    WiFi.disconnect(false);
+    // Pre-scan nearby networks BEFORE starting SoftAP so phones get the list instantly
+    // without radio channel-hopping mid-connection.
+    WiFi.mode(WIFI_STA);
+    WiFi.setSleep(false);
+    int n = WiFi.scanNetworks(false, false, false, 180);
+    if (n >= 0) cacheScanResults(n);
+    WiFi.scanDelete();
+
+    IPAddress apIp(192, 168, 4, 1);
     WiFi.mode(WIFI_AP_STA);
-    WiFi.softAP("Scoreboard-Setup", apPass.c_str());
-    dns.start(53, "*", WiFi.softAPIP());
-    logf("AP mode: Scoreboard-Setup (pass: %s) at %s", apPass.c_str(), WiFi.softAPIP().toString().c_str());
+    WiFi.setSleep(false);
+    WiFi.softAPConfig(apIp, apIp, IPAddress(255, 255, 255, 0));
+    WiFi.softAP("Scoreboard-Setup", apPass.c_str(), 1, false, 4);
+    dns.start(53, WiFi.softAPIP());
+    logf("AP mode: Scoreboard-Setup (pass: %s) at %s (%d nets cached)", apPass.c_str(),
+         WiFi.softAPIP().toString().c_str(), (int)cachedNets.size());
   }
 
   void startMdns() {
@@ -1057,7 +1231,28 @@ class WebPortal {
     const char* hdrKeys[] = {"Origin", "Host"};
     server.collectHeaders(hdrKeys, 2);
 
-    server.on("/", HTTP_GET, [this]() { server.send_P(200, "text/html", INDEX_HTML); });
+    server.on("/", HTTP_GET, [this]() {
+      server.sendHeader("Cache-Control", "no-store");
+      server.send_P(200, "text/html", apMode ? SETUP_HTML : INDEX_HTML);
+    });
+    server.on("/dashboard", HTTP_GET, [this]() {
+      server.sendHeader("Cache-Control", "no-store");
+      server.send_P(200, "text/html", INDEX_HTML);
+    });
+    server.on("/favicon.ico", HTTP_GET, [this]() { server.send(204, "image/x-icon", ""); });
+
+    // Explicit OS captive portal probe endpoints (Apple CNA, Android, Windows NCSI, Firefox).
+    auto captiveProbe = [this]() {
+      if (apMode) sendCaptiveRedirect();
+      else server.send(404, "text/plain", "not found");
+    };
+    const char* probePaths[] = {
+        "/hotspot-detect.html", "/library/test/success.html", "/generate_204",
+        "/gen_204",             "/connecttest.txt",           "/ncsi.txt",
+        "/redirect",            "/fwlink",                    "/canonical.html",
+        "/success.txt",         "/mobile/status.php",
+    };
+    for (const char* p : probePaths) server.on(p, HTTP_GET, captiveProbe);
 
     server.on("/api/frame", HTTP_GET, [this]() {
       static uint8_t buf[MATRIX_W * MATRIX_H * 2];
@@ -1121,12 +1316,14 @@ class WebPortal {
       String out;
       serializeJson(d, out);
       server.sendHeader("Cache-Control", "no-store");
+      server.sendHeader("Connection", "close");
       server.send(200, "application/json", out);
     });
 
     server.on("/api/rotation/next", HTTP_POST, [this]() {
       if (!requireValidPost(256)) return;
       app().forceNextGame = true;
+      server.sendHeader("Connection", "close");
       server.send(200, "application/json", "{\"ok\":true}");
     });
 
@@ -1139,6 +1336,7 @@ class WebPortal {
       String out;
       serializeJson(d, out);
       server.sendHeader("Cache-Control", "no-store");
+      server.sendHeader("Connection", "close");
       server.send(200, "application/json", out);
     });
 
@@ -1146,6 +1344,7 @@ class WebPortal {
       if (!requireValidPost(4096)) return;
       JsonDocument d;
       if (deserializeJson(d, server.arg("plain"), DeserializationOption::NestingLimit(12))) {
+        server.sendHeader("Connection", "close");
         server.send(400, "application/json", "{\"ok\":false}");
         return;
       }
@@ -1163,15 +1362,29 @@ class WebPortal {
         for (int i = 0; i < L_COUNT && !needRefetch; i++) needRefetch = prevLeagues[i] != cur.leagueOn[i];
         for (size_t i = 0; i < prevFavs.size() && !needRefetch; i++)
           needRefetch = prevFavs[i].league != cur.favorites[i].league || prevFavs[i].teamId != cur.favorites[i].teamId;
-        if (persist) storage.save(cur);
+        if (persist) {
+          cur.userCustomized = true;
+          storage.save(cur);
+        }
         if (needRefetch) app().settingsChanged = true;
       }
+      server.sendHeader("Connection", "close");
       server.send(200, "application/json", "{\"ok\":true}");
     });
 
     // Non-blocking async WiFi scan so Core 1 display and HTTP responses never freeze.
+    // In AP mode, returns the pre-scanned cached list immediately unless ?fresh=1 is requested.
     server.on("/api/wifi/scan", HTTP_GET, [this]() {
+      bool fresh = server.hasArg("fresh");
       int n = WiFi.scanComplete();
+      if (!fresh && apMode && hasCachedNets && n != WIFI_SCAN_RUNNING && n < 0) {
+        sendCachedNetsJson();
+        return;
+      }
+      if (fresh && n >= 0) {
+        WiFi.scanDelete();
+        n = WIFI_SCAN_FAILED;
+      }
       if (n == WIFI_SCAN_FAILED) {
         WiFi.scanNetworks(true);
         server.sendHeader("Cache-Control", "no-store");
@@ -1183,35 +1396,9 @@ class WebPortal {
         server.send(202, "application/json", "{\"scanning\":true}");
         return;
       }
-      struct NetEntry {
-        String ssid;
-        int32_t rssi;
-      };
-      std::vector<NetEntry> nets;
-      for (int i = 0; i < n; i++) {
-        String s = WiFi.SSID(i);
-        if (!s.length()) continue;
-        int32_t r = WiFi.RSSI(i);
-        bool found = false;
-        for (auto& e : nets) {
-          if (e.ssid == s) {
-            if (r > e.rssi) e.rssi = r;
-            found = true;
-            break;
-          }
-        }
-        if (!found) nets.push_back({s, r});
-      }
+      cacheScanResults(n);
       WiFi.scanDelete();
-      std::sort(nets.begin(), nets.end(), [](const NetEntry& a, const NetEntry& b) { return a.rssi > b.rssi; });
-      JsonDocument d;
-      d["scanning"] = false;
-      JsonArray a = d["networks"].to<JsonArray>();
-      for (size_t i = 0; i < nets.size() && i < 32; i++) a.add(nets[i].ssid);
-      String out;
-      serializeJson(d, out);
-      server.sendHeader("Cache-Control", "no-store");
-      server.send(200, "application/json", out);
+      sendCachedNetsJson();
     });
 
     server.on("/api/wifi/save", HTTP_POST, [this]() {
@@ -1240,18 +1427,19 @@ class WebPortal {
     server.on("/api/remote/sync", HTTP_POST, [this]() {
       if (!requireValidPost(256)) return;
       app().forceSync = true;
+      server.sendHeader("Connection", "close");
       server.send(200, "application/json", "{\"ok\":true}");
     });
     server.on("/api/ota/check", HTTP_POST, [this]() {
       if (!requireValidPost(256)) return;
       app().forceOta = true;
+      server.sendHeader("Connection", "close");
       server.send(200, "application/json", "{\"ok\":true}");
     });
 
     server.onNotFound([this]() {
       if (apMode) {  // captive portal redirect
-        server.sendHeader("Location", "http://192.168.4.1/");
-        server.send(302, "text/plain", "");
+        sendCaptiveRedirect();
       } else {
         server.send(404, "text/plain", "not found");
       }

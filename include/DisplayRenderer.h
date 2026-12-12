@@ -38,8 +38,8 @@ class DisplayRenderer {
     fb.set(x + 1, y + 1, c);
   }
 
-  // Team-color wave (ISU cardinal / Iowa gold / UNI purple / Fever red) with crisp title reveal.
-  void splash(uint32_t ms, float level = 1.0f) {
+  // Team-color wave with crisp title reveal and optional IP address along the bottom row.
+  void splash(uint32_t ms, float level = 1.0f, const char* ipLabel = nullptr) {
     static const uint32_t pal[5] = {0xFF2233, 0xFFD000, 0xAA44FF, 0xFFD000, 0xFF2A3C};
     fb.clear();
     float t = ms / 620.0f;
@@ -57,19 +57,27 @@ class DisplayRenderer {
     }
     if (level >= 0.9f && ms > 350) {
       float fade = min(1.0f, (ms - 350) / 500.0f);
-      // Feathered dark band behind title so white/gold lettering pops cleanly on real LEDs.
-      for (int y = 5; y <= 25; y++) {
-        float yEdge = (y == 5 || y == 25) ? 0.45f : 1.0f;
-        for (int x = 4; x < MATRIX_W - 4; x++) {
-          float xEdge = (x == 4 || x == MATRIX_W - 5) ? 0.45f : 1.0f;
-          float k = 1.0f - 0.74f * fade * yEdge * xEdge;
+      bool showIp = ipLabel && ipLabel[0];
+      int bandTop = showIp ? 3 : 5;
+      int bandBot = showIp ? 30 : 25;
+      // Feathered dark band behind title (and IP if present) so lettering pops cleanly on real LEDs.
+      for (int y = bandTop; y <= bandBot; y++) {
+        float yEdge = (y == bandTop || y == bandBot) ? 0.45f : 1.0f;
+        for (int x = 3; x < MATRIX_W - 3; x++) {
+          float xEdge = (x == 3 || x == MATRIX_W - 4) ? 0.45f : 1.0f;
+          float k = 1.0f - 0.76f * fade * yEdge * xEdge;
           fb.px[y][x][0] = (uint8_t)(fb.px[y][x][0] * k);
           fb.px[y][x][1] = (uint8_t)(fb.px[y][x][1] * k);
           fb.px[y][x][2] = (uint8_t)(fb.px[y][x][2] * k);
         }
       }
-      centered(8, "SPORTS", dim(0xFFFFFF, fade));
-      centered(17, "BOARD", dim(0xFFD000, fade));
+      centered(showIp ? 5 : 8, "SPORTS", dim(0xFFFFFF, fade));
+      centered(showIp ? 14 : 17, "BOARD", dim(0xFFD000, fade));
+      if (showIp) {
+        String ipStr(ipLabel);
+        int iw = FrameBuffer::width3x5(ipStr);
+        fb.text3x5(max(0, (MATRIX_W - iw) / 2), 24, ipStr, dim(0x90D8FF, fade));
+      }
     }
   }
 
@@ -159,14 +167,15 @@ class DisplayRenderer {
     if (flash && g.scoredSide == 1) awayScoreCol = pulse ? 0xFFD426 : 0xFFFFFF;
     if (flash && g.scoredSide == 2) homeScoreCol = pulse ? 0xFFD426 : 0xFFFFFF;
 
+    bool hasBc = !strEmpty(g.broadcast);
     String preTop = showScore ? "" : String(leagueInfo(g.league).tag);
-    String preBot = showScore ? "" : (g.broadcast.length() ? g.broadcast : String("VS"));
-    uint32_t preBotCol = g.broadcast.length() ? 0x7D92AE : 0x55647A;
+    String preBot = showScore ? "" : (hasBc ? String(g.broadcast) : String("VS"));
+    uint32_t preBotCol = hasBc ? 0x7D92AE : 0x55647A;
 
-    drawTeamRow(1, g.awayAbbr, g.awayColor, g.awayRank, g.awayScore, showScore,
+    drawTeamRow(1, String(g.awayAbbr), g.awayColor, g.awayRank, g.awayScore, showScore,
                 g.possessionSide == 1 && g.state != GS_FINAL, awayWins, awayLoses, flash && g.scoredSide == 1, pulse,
                 preTop, 0x9BB0CA, awayScoreCol);
-    drawTeamRow(11, g.homeAbbr, g.homeColor, g.homeRank, g.homeScore, showScore,
+    drawTeamRow(11, String(g.homeAbbr), g.homeColor, g.homeRank, g.homeScore, showScore,
                 g.possessionSide == 2 && g.state != GS_FINAL, homeWins, homeLoses, flash && g.scoredSide == 2, pulse,
                 preBot, preBotCol, homeScoreCol);
 
@@ -195,11 +204,11 @@ class DisplayRenderer {
       // Right-anchored 3x5 league/broadcast tag (alternates when a broadcast exists).
       String leagueTag = String(leagueInfo(g.league).tag);
       if (leagueTag.length() > 5) leagueTag = leagueTag.substring(0, 5);
-      String broadcastTag = g.broadcast;
+      String broadcastTag(g.broadcast);
       if (broadcastTag.length() > 5) broadcastTag = broadcastTag.substring(0, 5);
       String meta = (broadcastTag.length() && ((slotElapsed / 3500) % 2 == 1)) ? broadcastTag : leagueTag;
 
-      String status = g.statusText;
+      String status(g.statusText);
       if (g.state == GS_LIVE) {
         // Left-aligned live clock/period (matches FINAL/HALF left edge); pick a layout that fits the WIDEST tag
         // so the clock never jitters horizontally when alternating between league (NFL) and broadcast (PRIME).

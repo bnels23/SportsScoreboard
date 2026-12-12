@@ -1,19 +1,9 @@
 {
   "configVersion": 1,
+  "brightness": 160,
   "rotationSec": 7,
   "maxGames": 18,
   "tz": "CST6CDT,M3.2.0,M11.1.0",
   "leagues": { "nfl": true, "cfb": true, "cbb": true, "wcbb": true, "wnba": true, "mlb": false, "nba": false, "nhl": false },
-  "favorites": [
-    { "l": "cfb", "id": "66", "abbr": "ISU" },
-    { "l": "cfb", "id": "2460", "abbr": "UNI" },
-    { "l": "cfb", "id": "2294", "abbr": "IOWA" },
-    { "l": "cbb", "id": "66", "abbr": "ISU" },
-    { "l": "cbb", "id": "2460", "abbr": "UNI" },
-    { "l": "cbb", "id": "2294", "abbr": "IOWA" },
-    { "l": "wcbb", "id": "66", "abbr": "ISU" },
-    { "l": "wcbb", "id": "2460", "abbr": "UNI" },
-    { "l": "wcbb", "id": "2294", "abbr": "IOWA" },
-    { "l": "wnba", "id": "5", "abbr": "IND" }
-  ]
+  "favorites": []
 }

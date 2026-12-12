@@ -3,6 +3,7 @@
 #include <HTTPClient.h>
 #include <Update.h>
 #include <WiFiClientSecure.h>
+#include <esp_ota_ops.h>
 #include <mbedtls/sha256.h>
 #include <time.h>
 #include "Config.h"
@@ -105,15 +106,20 @@ class RemoteUpdater {
     return true;
   }
 
-  // Applies GitHub config.json when its configVersion is newer. Never touches WiFi.
-  bool syncConfig() {
+  // Applies GitHub config.json only for uncustomized boards (or when forced via web UI). Never touches WiFi.
+  bool syncConfig(bool force = false) {
     JsonDocument doc;
     if (!getJson(cacheBustUrl(REMOTE_CONFIG_URL), doc)) return false;
     LockGuard g;
-    bool applied = storage.applyRemoteConfig(app().settings, doc);
+    bool applied = storage.applyRemoteConfig(app().settings, doc, force);
     if (applied) app().settingsChanged = true;
-    app().remoteStatus = applied ? String("config v") + app().settings.configVersion + " applied"
-                                 : String("config up to date (v") + app().settings.configVersion + ")";
+    if (applied) {
+      app().remoteStatus = String("config v") + app().settings.configVersion + " applied";
+    } else if (!force && app().settings.userCustomized) {
+      app().remoteStatus = "custom settings preserved";
+    } else {
+      app().remoteStatus = String("config up to date (v") + app().settings.configVersion + ")";
+    }
     logf("remote: %s", app().remoteStatus.c_str());
     return true;
   }
@@ -127,8 +133,21 @@ class RemoteUpdater {
     return a3 > b3;
   }
 
-  // Streams firmware over TLS-verified HTTPS with allowlisted redirects and mandatory SHA-256 check.
+  // Streams firmware over TLS-verified HTTPS into the inactive OTA slot with allowlisted redirects
+  // and mandatory SHA-256 verification. Active partition is untouched if WiFi or power is lost mid-update.
   bool downloadAndFlash(const String& startUrl, const char* expectedSha256) {
+    if (WiFi.status() != WL_CONNECTED) {
+      setStatus("OTA skipped: WiFi offline");
+      return false;
+    }
+    if (!esp_ota_get_next_update_partition(nullptr)) {
+      setStatus("OTA failed: no inactive partition");
+      return false;
+    }
+    if (ESP.getMaxAllocHeap() < 45000) {
+      setStatus("OTA deferred: low contiguous heap");
+      return false;
+    }
     if (!startUrl.startsWith(REMOTE_RELEASE_PREFIX)) {
       setStatus("OTA rejected: untrusted URL");
       return false;
@@ -207,6 +226,11 @@ class RemoteUpdater {
       bool ok = true;
 
       while (written < (size_t)contentLen) {
+        kickNetWatchdog();
+        if (WiFi.status() != WL_CONNECTED) {
+          ok = false;
+          break;
+        }
         int avail = stream->available();
         if (avail > 0) {
           size_t toRead = min((size_t)avail, min(sizeof(buf), (size_t)contentLen - written));
@@ -271,6 +295,11 @@ class RemoteUpdater {
   }
 
   OtaResult checkFirmware(bool force) {
+    kickNetWatchdog();
+    if (WiFi.status() != WL_CONNECTED) {
+      setStatus("OTA skipped: WiFi offline");
+      return OtaResult::Failed;
+    }
     JsonDocument doc;
     if (!getJson(cacheBustUrl(REMOTE_VERSION_URL), doc)) return OtaResult::Failed;
     const char* ver = doc["version"] | "0.0.0";

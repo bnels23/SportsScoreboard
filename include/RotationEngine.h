@@ -20,7 +20,7 @@
 //      (recent finals from tonight/yesterday -> upcoming games for today/tomorrow).
 class RotationEngine {
  public:
-  String curKey;
+  char curKey[18] = "";
   uint32_t slotStart = 0;
   size_t peekIdx = 0;
   uint32_t lastSnapScoreMs = 0;
@@ -184,7 +184,7 @@ class RotationEngine {
 
     int pos = -1;
     for (int k = 0; k < (int)cycle.size(); k++) {
-      if (games[cycle[k].idx].key == curKey) {
+      if (strEq(games[cycle[k].idx].key, curKey)) {
         pos = k;
         break;
       }
@@ -229,7 +229,7 @@ class RotationEngine {
     }
 
     out = games[cycle[pos].idx];
-    curKey = out.key;
+    copyStr(curKey, sizeof(curKey), out.key);
     slotElapsed = now - slotStart;
     if (slotDwellOut) *slotDwellOut = cycle[pos].dwellMs;
     return true;

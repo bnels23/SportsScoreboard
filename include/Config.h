@@ -32,6 +32,17 @@ constexpr int BOOT_BTN = 0;
 
 constexpr int MATRIX_W = 64;
 constexpr int MATRIX_H = 32;
+constexpr int MIN_BRIGHTNESS = 10;
+constexpr int MAX_BRIGHTNESS = 220;
+
+inline void copyStr(char* dst, size_t n, const char* src) {
+  if (!dst || n == 0) return;
+  if (!src) { dst[0] = '\0'; return; }
+  strncpy(dst, src, n - 1);
+  dst[n - 1] = '\0';
+}
+inline bool strEmpty(const char* s) { return !s || !s[0]; }
+inline bool strEq(const char* a, const char* b) { return a && b && strcmp(a, b) == 0; }
 
 enum LeagueId : uint8_t { L_NFL, L_CFB, L_CBB, L_WCBB, L_WNBA, L_MLB, L_NBA, L_NHL, L_COUNT };
 
@@ -65,11 +76,15 @@ struct FavoriteTeam {
 
 enum GameState : uint8_t { GS_PRE, GS_LIVE, GS_BREAK, GS_FINAL };
 
+// Fixed-buffer POD-like struct: zero per-game heap allocations (prevents 24/7 ESP32 heap fragmentation).
 struct GameInfo {
-  String key;      // league:eventId
-  String eventId;  // raw ESPN event id for fast single-event polling
+  char key[18] = "";       // league:eventId
+  char eventId[14] = "";   // raw ESPN event id for fast single-event polling
   LeagueId league = L_NFL;
-  String awayId, homeId, awayAbbr, homeAbbr;
+  char awayId[10] = "";
+  char homeId[10] = "";
+  char awayAbbr[8] = "";
+  char homeAbbr[8] = "";
   uint32_t awayColor = 0xFFFFFF, homeColor = 0xFFFFFF;
   int awayScore = 0, homeScore = 0;
   int awayRank = 0, homeRank = 0;
@@ -78,7 +93,10 @@ struct GameInfo {
   int clockSec = -1;       // numeric seconds remaining in current period (-1 if N/A, e.g. MLB)
   bool isHalftime = false;
   bool inTimeout = false;  // soft stoppage: explicit TV/official timeout or unchanged clock >= 60s
-  String statusText, clockText, broadcast, lastPlayId;
+  char statusText[16] = "";
+  char clockText[10] = "";
+  char broadcast[8] = "";
+  char lastPlayId[20] = "";
   uint8_t possessionSide = 0;  // 0 none, 1 away, 2 home
   bool isFavorite = false;
   bool isPrimetime = false;
@@ -93,6 +111,7 @@ struct GameInfo {
 
 struct Settings {
   int configVersion = 0;
+  bool userCustomized = false;
   int brightness = 160;
   int rotationSec = 7;
   int maxGames = 18;
@@ -105,16 +124,8 @@ struct Settings {
   std::vector<FavoriteTeam> favorites;
 };
 
-inline void setDefaultFavorites(Settings& s) {
-  s.favorites.clear();
-  const LeagueId col[3] = {L_CFB, L_CBB, L_WCBB};
-  for (LeagueId l : col) {
-    s.favorites.push_back({l, "66", "ISU"});
-    s.favorites.push_back({l, "2460", "UNI"});
-    s.favorites.push_back({l, "2294", "IOWA"});
-  }
-  s.favorites.push_back({L_WNBA, "5", "IND"});
-}
+// Generic factory defaults: no hardcoded personal favorites so new boards start clean.
+inline void setDefaultFavorites(Settings& s) { s.favorites.clear(); }
 
 inline Settings defaultSettings() {
   Settings s;
@@ -123,7 +134,15 @@ inline Settings defaultSettings() {
   return s;
 }
 
-// Shared lock for settings + games, and a serial lock so logs never split a video frame.
+// Shared lock for settings + games, serial lock, and netTask watchdog heartbeat.
+inline volatile uint32_t& netWatchdogMs() {
+  static volatile uint32_t ms = 0;
+  return ms;
+}
+inline void kickNetWatchdog() {
+  uint32_t m = millis();
+  netWatchdogMs() = m ? m : 1;
+}
 inline SemaphoreHandle_t globalLock() {
   static SemaphoreHandle_t m = xSemaphoreCreateRecursiveMutex();
   return m;

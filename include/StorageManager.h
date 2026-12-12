@@ -56,7 +56,8 @@ inline String fmtHHMM(int mins) {
 
 inline void settingsToJson(const Settings& s, JsonDocument& d) {
   d["configVersion"] = s.configVersion;
-  d["brightness"] = s.brightness;
+  d["userCustomized"] = s.userCustomized;
+  d["brightness"] = constrain(s.brightness, MIN_BRIGHTNESS, MAX_BRIGHTNESS);
   d["rotationSec"] = s.rotationSec;
   d["maxGames"] = s.maxGames;
   d["quietHoursEnabled"] = s.quietHoursEnabled;
@@ -78,7 +79,8 @@ inline void settingsToJson(const Settings& s, JsonDocument& d) {
 // remote=true: only the fields accepted from GitHub (never wifi).
 inline void settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
   if (d["configVersion"].is<int>() && !remote) s.configVersion = d["configVersion"];
-  if (d["brightness"].is<int>()) s.brightness = constrain((int)d["brightness"], 10, 255);
+  if (d["userCustomized"].is<bool>() && !remote) s.userCustomized = d["userCustomized"];
+  if (d["brightness"].is<int>()) s.brightness = constrain((int)d["brightness"], MIN_BRIGHTNESS, MAX_BRIGHTNESS);
   if (d["rotationSec"].is<int>()) s.rotationSec = constrain((int)d["rotationSec"], 3, 30);
   if (d["maxGames"].is<int>()) s.maxGames = constrain((int)d["maxGames"], 5, 40);
   if (d["quietHoursEnabled"].is<bool>()) s.quietHoursEnabled = d["quietHoursEnabled"];
@@ -123,6 +125,8 @@ class StorageManager {
     if (!deserializeJson(d, f)) {
       s.configVersion = d["configVersion"] | 0;
       settingsFromJson(s, d, false);
+      // Existing settings.json from older firmware predating userCustomized is preserved as customized.
+      if (!d["userCustomized"].is<bool>()) s.userCustomized = true;
     } else {
       logf("settings.json corrupt, using defaults");
     }
@@ -190,12 +194,15 @@ class StorageManager {
     prefs.end();
   }
 
-  // Returns true when applied. Caller must hold the global lock.
-  bool applyRemoteConfig(Settings& s, JsonVariantConst doc) {
+  // Returns true when applied. Never overwrites a user-customized board unless forced.
+  // Caller must hold the global lock.
+  bool applyRemoteConfig(Settings& s, JsonVariantConst doc, bool force = false) {
+    if (!force && s.userCustomized) return false;
     int rv = doc["configVersion"] | 0;
-    if (rv <= s.configVersion) return false;
+    if (!force && rv <= s.configVersion) return false;
     settingsFromJson(s, doc, true);
     s.configVersion = rv;
+    if (force) s.userCustomized = false;
     save(s);
     return true;
   }

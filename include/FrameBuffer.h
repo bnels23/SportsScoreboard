@@ -211,6 +211,7 @@ class FrameBuffer {
   }
 
   void flush(int brightness) {
+    brightness = constrain(brightness, MIN_BRIGHTNESS, MAX_BRIGHTNESS);
 #if USE_HUB75
     if (panel) {
       panel->setBrightness8(brightness);

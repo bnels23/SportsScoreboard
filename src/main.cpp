@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_ota_ops.h>
+#include <esp_task_wdt.h>
 #include <time.h>
 #include "Config.h"
 #include "DisplayRenderer.h"
@@ -18,7 +19,10 @@ static WebPortal portal(fb, storage);
 static RotationEngine rotation;
 static volatile bool g_refetch = false;
 static bool g_hasSavedWifi = false;
-static uint32_t splashUntil = 0, bootPressStart = 0, apStartMs = 0, wifiDownSince = 0;
+static bool g_otaConfirmed = false;
+static uint32_t splashUntil = 0, bootPressStart = 0, apStartMs = 0, wifiDownSince = 0, bootStartMs = 0;
+static volatile uint32_t g_wifiStableSince = 0;
+static char g_bootIp[20] = "";
 
 static void applyTimezone() {
   String tz;
@@ -42,15 +46,28 @@ static bool inQuietHours(const Settings& s) {
   return m >= s.quietStartMin || m < s.quietEndMin;
 }
 
+static bool isWifiStableForOta() {
+  if (WiFi.status() != WL_CONNECTED) return false;
+  if (WiFi.localIP() == IPAddress(0, 0, 0, 0)) return false;
+  uint32_t since = g_wifiStableSince;
+  return since != 0 && (millis() - since >= 3000UL);
+}
+
 static void netTask(void*) {
   SportsFetcher fetcher;
   RemoteUpdater remote(storage);
   uint32_t nextFullFetch = 0, nextFastFetch = 0, nextRemote = 0;
   bool didFastBoot = false, didFullBoot = false, didBootRemote = false;
-  // Give NTP up to 8s so the power-on GitHub check can validate TLS certificates.
-  for (int i = 0; i < 80 && !RemoteUpdater::clockReady() && WiFi.status() == WL_CONNECTED; i++)
+  kickNetWatchdog();
+  // Wait up to 10s for WiFi stability (>=3s connected) + NTP clock sync before power-on GitHub check.
+  for (int i = 0; i < 100; i++) {
+    kickNetWatchdog();
+    if (WiFi.status() != WL_CONNECTED) break;
+    if (RemoteUpdater::clockReady() && isWifiStableForOta()) break;
     vTaskDelay(pdMS_TO_TICKS(100));
+  }
   for (;;) {
+    kickNetWatchdog();
     vTaskDelay(pdMS_TO_TICKS(150));
     if (WiFi.status() != WL_CONNECTED) continue;
     uint32_t now = millis();
@@ -66,22 +83,23 @@ static void netTask(void*) {
       fetcher.resetConnection();
     }
 
-    if (app().forceSync) { app().forceSync = false; fetcher.resetConnection(); remote.syncConfig(); }
+    if (app().forceSync) { app().forceSync = false; fetcher.resetConnection(); remote.syncConfig(true); }
     if (app().forceOta) { app().forceOta = false; fetcher.resetConnection(); remote.checkFirmware(true); }
-    if (!didBootRemote && RemoteUpdater::clockReady()) {
-      // Power-on GitHub check: config + firmware, never deferred by live games.
+    if (!didBootRemote && RemoteUpdater::clockReady() && isWifiStableForOta()) {
+      // Power-on GitHub check once WiFi is stable: syncs generic config only if uncustomized, and checks OTA.
       didBootRemote = true;
       if (autoSync) {
         fetcher.resetConnection();
-        bool cfgOk = remote.syncConfig();
+        bool cfgOk = remote.syncConfig(false);
         RemoteUpdater::OtaResult otaRes = remote.checkFirmware(true);
         nextRemote = millis() + ((cfgOk && otaRes != RemoteUpdater::OtaResult::Failed) ? 6UL * 3600 * 1000 : 10UL * 60 * 1000);
       } else {
         nextRemote = millis() + 6UL * 3600 * 1000;
       }
-    } else if (autoSync && didBootRemote && didFullBoot && RemoteUpdater::clockReady() && (int32_t)(now - nextRemote) >= 0) {
+    } else if (autoSync && didBootRemote && didFullBoot && RemoteUpdater::clockReady() && isWifiStableForOta() &&
+               (int32_t)(now - nextRemote) >= 0) {
       fetcher.resetConnection();
-      bool cfgOk = remote.syncConfig();
+      bool cfgOk = remote.syncConfig(false);
       RemoteUpdater::OtaResult otaRes = remote.checkFirmware(false);
       nextRemote = millis() + ((otaRes == RemoteUpdater::OtaResult::Failed || !cfgOk) ? 10UL * 60 * 1000
                                : (otaRes == RemoteUpdater::OtaResult::Deferred ? 15UL * 60 * 1000 : 6UL * 3600 * 1000));
@@ -190,7 +208,9 @@ void setup() {
   String ssid, pass;
   g_hasSavedWifi = storage.getWifi(ssid, pass);
   uint32_t t0 = millis();
+  bootStartMs = t0;
   splashUntil = t0 + 1500;
+  uint32_t ipShowUntil = 0;
   bool connected = false;
   bool ntpStarted = false;
   if (g_hasSavedWifi) {
@@ -202,32 +222,55 @@ void setup() {
     logf("Connecting to '%s'", ssid.c_str());
   }
   while (millis() - t0 < 20000) {
-    renderer.splash(millis() - t0);
-    fb.flush(app().settings.brightness);
     if (g_hasSavedWifi && !ntpStarted && WiFi.status() == WL_CONNECTED) {
       configTzTime(app().settings.tzPosix.c_str(), "time.google.com", "pool.ntp.org", "time.nist.gov");
       ntpStarted = true;
-    }    if (g_hasSavedWifi && WiFi.status() == WL_CONNECTED && millis() > splashUntil) { connected = true; break; }
+      connected = true;
+      g_wifiStableSince = millis() ? millis() : 1;
+      copyStr(g_bootIp, sizeof(g_bootIp), WiFi.localIP().toString().c_str());
+      // Briefly show the IP along the bottom of the splash screen (~2.5s) before moving to games.
+      ipShowUntil = millis() + 2500;
+    }
+    renderer.splash(millis() - t0, 1.0f, g_bootIp[0] ? g_bootIp : nullptr);
+    fb.flush(app().settings.brightness);
+    if (connected && (int32_t)(millis() - ipShowUntil) >= 0 && millis() > splashUntil) break;
     if (!g_hasSavedWifi && millis() > splashUntil) break;
     delay(33);
   }
-  if (g_hasSavedWifi && WiFi.status() == WL_CONNECTED) connected = true;
+  if (g_hasSavedWifi && WiFi.status() == WL_CONNECTED) {
+    connected = true;
+    if (!g_wifiStableSince) g_wifiStableSince = millis() ? millis() : 1;
+    if (!g_bootIp[0]) copyStr(g_bootIp, sizeof(g_bootIp), WiFi.localIP().toString().c_str());
+  }
 
   if (connected) {
-    logf("WiFi connected, IP %s (http://scoreboard.local)", WiFi.localIP().toString().c_str());
+    logf("WiFi connected, IP %s (http://scoreboard.local)", g_bootIp);
     if (!ntpStarted) configTzTime(app().settings.tzPosix.c_str(), "time.google.com", "pool.ntp.org", "time.nist.gov");
     portal.startMdns();
+    kickNetWatchdog();
     xTaskCreatePinnedToCore(netTask, "net", 20480, nullptr, 1, nullptr, 0);
   } else {
     portal.startAp();
     apStartMs = millis();
   }
   portal.begin();
-  // Confirm running OTA slot as valid when bootloader rollback is enabled.
-  esp_ota_mark_app_valid_cancel_rollback();
+  // Enable 30s hardware task watchdog on loopTask (auto-reboots if Core 1 ever locks up).
+  esp_task_wdt_init(30, true);
+  esp_task_wdt_add(nullptr);
 }
 
 void loop() {
+  esp_task_wdt_reset();
+  // Confirm running OTA slot only after stable runtime so hardware bootloader rollback reverts a bad OTA.
+  if (!g_otaConfirmed) {
+    uint32_t minStableMs = portal.apMode ? 10000UL : 20000UL;
+    if (millis() - bootStartMs >= minStableMs) {
+      g_otaConfirmed = true;
+      esp_ota_mark_app_valid_cancel_rollback();
+      logf("OTA firmware %s confirmed valid", FW_VERSION);
+    }
+  }
+
   // While OTA flash writes are in progress on Core 0, render once and stay quiet to avoid flash cache contention.
   static bool showedUpdating = false;
   if (app().updating) {
@@ -271,14 +314,25 @@ void loop() {
     if (WiFi.status() == WL_CONNECTED) {
       if (wifiDownSince != 0) {
         wifiDownSince = 0;
+        g_wifiStableSince = now ? now : 1;
         portal.startMdns();
+      } else if (!g_wifiStableSince) {
+        g_wifiStableSince = now ? now : 1;
       }
     } else {
+      g_wifiStableSince = 0;
       if (!wifiDownSince) wifiDownSince = now ? now : 1;
       if (now - wifiDownSince > 10UL * 60 * 1000) {
         logf("WiFi offline >10m, rebooting to recover");
         ESP.restart();
       }
+    }
+    // Network task watchdog: reboot cleanly if Core 0 netTask stalls >90s (e.g. wedged TLS/DNS).
+    uint32_t hb = netWatchdogMs();
+    if (hb != 0 && (now - hb > 90000UL)) {
+      logf("netTask watchdog timeout (>90s), rebooting");
+      delay(100);
+      ESP.restart();
     }
   }
 
@@ -340,7 +394,7 @@ void loop() {
         loaded = app().lastFetchMs != 0;
       }
       if (loaded) renderer.message("NO GAMES", "", "", 0x707070);
-      else renderer.splash(now, 1.0f);
+      else renderer.splash(now, 1.0f, g_bootIp[0] ? g_bootIp : nullptr);
     }
   }
   fb.flush(brightness);
