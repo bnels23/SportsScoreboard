@@ -294,7 +294,9 @@ class SportsFetcher {
   HTTPClient fastHttp;
 
   SportsFetcher() {
-    fastClient.setCACert(ROOT_CA_CERTS);
+    // Public read-only ESPN scoreboard JSON: skip 8-cert X509 bundle parsing (~16 KB heap saved per TLS
+    // handshake & immune to Akamai CDN cert-verify -9984 stalls). GitHub OTA keeps strict ROOT_CA_CERTS + SHA-256.
+    fastClient.setInsecure();
     fastClient.setHandshakeTimeout(10);
     fastHttp.setReuse(true);
   }
@@ -414,7 +416,7 @@ class SportsFetcher {
       return false;
     }
     WiFiClientSecure client;
-    client.setCACert(ROOT_CA_CERTS);
+    client.setInsecure();
     client.setHandshakeTimeout(10);
     HTTPClient http;
     http.useHTTP10(true);
