@@ -1,0 +1,104 @@
+# Game Rotation Rules & Web Portal REST API
+
+## Game Rotation Priority Rules
+
+`RotationEngine` (`include/RotationEngine.h`) evaluates the current board state on every frame and selects what to display using a live-first, date-aware hierarchy.
+
+### Case 0: Manual Pin Override
+- If a game is pinned from the Web Portal (`POST /api/pin`), it stays locked on screen until unpinned, manually skipped (`Next game`), or the game leaves the board.
+
+### What Counts as a "Featured / Marquee" Game?
+A game is **featured** (`isFeatured`) if it is either:
+- **Favorite team** (any team added in your Web Portal Favorites list), or
+- **Marquee game** (`isPrimetime`):
+  - **NFL:** Primetime games (TNF, SNF, MNF, standalone national windows, `PRIME`/`NBC`/`ESPN`/`ABC`/etc.) and all NFL Playoffs.
+  - **CFB:** CFP/Playoff/Championship games, nationally broadcast Top-25 vs. Top-25 matchups, and nationally broadcast primetime ranked games.
+  - **MBB / WBB:** Any **Top-25 vs. Top-25** matchup, plus NCAA Tournament / March Madness games.
+  - **WNBA / MLB / NBA / NHL:** Postseason / playoff games.
+
+### Mode 1: Solo Featured Live Game
+- Stays **100% locked** on screen during active play and timeouts.
+- **Halftime / Quarter Break (`GS_BREAK`):** While the featured game is on an official break, the board briefly checks other live games (or top recent finals during halftime if nothing else is live), returning to the featured game at your configured `rotationSec` cadence.
+- **Final-2-Minute Thriller Peek:** If another live game is in the **final 2:00 of regulation or OT** and within **1 possession** (≤7 pts football, ≤3 pts basketball, ≤1 goal hockey), the board briefly peeks at it (~6s) unless the featured game itself is in crunch time.
+
+### Mode 2: Multiple Featured Live Games
+- **Favorite + Primetime/Playoff NFL (or 2+ Favorites):** **50/50 split** with immediate score-change snap and automatic handoff when one game enters a timeout/break.
+- **Favorite + Other Marquee (e.g., Top-25 vs. Top-25):** Favorite dominates (**~75–80%**) with periodic quick checks to the marquee game.
+- **Multiple Non-Favorite Marquee Games:** Alternate evenly with extra dwell for **Crunch Time** and **Upset Alert** games, preferring active play over paused/break games.
+
+### Mode 3: Regular Live Games Only (No Featured Game Live)
+- Live games lead, ordered by **excitement/priority** (Crunch Time and Upset Alerts boosted; late blowouts demoted).
+- **Light live slate (1–3 live games):** Shows live games plus Tier 1 (favorite finals/today) and Tier 2 (today's finals/upcoming) so early-morning or sparse slates still show the rest of the day.
+- **Heavy live slate (4+ live games):** Focuses tightly on live games plus Tier 1 (favorite finals/today).
+
+### Mode 4: Idle (No Live Games) — 4-Tier Date-Aware Single Pass
+Runs one clean pass in priority order without repetitive favorite heartbeats:
+1. **Tier 1:** Favorite teams — recent finals & playing today.
+2. **Tier 2:** Other enabled leagues — recent finals & playing today (ordered by your **League Order**).
+3. **Tier 3:** Favorite teams — upcoming later this week (soonest first).
+4. **Tier 4:** Other enabled leagues — upcoming tomorrow / later this week (soonest first, League Order tiebreaker; shown when today's slate isn't already busy).
+
+### Previous-Day Final Clearing & Fresh Finals
+- **Fresh Featured Final:** When a featured game finishes, it gets a brief celebratory dwell window before transitioning into the normal rotation.
+- **Previous-Day Final Clearing:** Once the next day's games start, previous-day finals clear out of live-slate rotations so yesterday's scores don't clutter today's live games.
+
+---
+
+## Web Portal REST API
+
+All endpoints are served on port `80` by `WebPortal` (`include/WebPortal.h`). Every `POST` endpoint enforces same-origin CSRF validation (`Origin` header must match `Host` when sent by a browser) and payload size limits.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/` | Main Web Portal UI (or WiFi setup page in AP mode). Pauses Core 0 ESPN fetches for `2.5s`. |
+| `GET` | `/dashboard` | Always serves the full dashboard UI (even in AP mode). |
+| `GET` | `/api/frame` | Returns the current 64×32 matrix as `4096` raw big-endian RGB565 bytes (`application/octet-stream`). Returns `204 No Content` while Core 0 has an active TLS socket or free heap < 65 KB. |
+| `GET` | `/api/state` | Live telemetry JSON: `fw`, `hostname`, `ip`, `rssi`, `apMode`, `games`, `fetch`, `remote`, `activeKey`, `pinnedKey`, `heap`, `maxAlloc`, `minHeap`, `reset`. |
+| `GET` | `/api/games` | Chunked JSON array of all games currently on the board (`key`, `league`, `away`, `home`, `awayScore`, `homeScore`, `awayRank`, `homeRank`, `awayColor`, `homeColor`, `status`, `state`, `fav`, `primetime`, `crunch`, `upset`, `priority`, `broadcast`). Returns `204` while Core 0 TLS is busy or free heap < 55 KB. |
+| `GET` | `/api/settings` | Returns the board's persisted `Settings` JSON from memory/NVS. Pauses Core 0 ESPN fetches for `2.5s`. |
+| `POST` | `/api/settings` | Updates and persists `Settings` to NVS (max 4096 bytes). Pauses Core 0 ESPN fetches for `8s`. Pass `"persist": false` for live brightness slider previews without flash writes. Returns `{"ok":true,"favs":N}` on success or `500` if NVS verification fails. |
+| `POST` | `/api/rotation/next` | Immediately advances the display to the next game in rotation (clears any active pin). |
+| `POST` | `/api/pin` | Pins a specific game (`{"key":"2:401234567"}`) or unpins (`{"key":""}`). |
+| `POST` | `/api/ota/check` | Triggers an immediate GitHub Releases firmware check on Core 0. |
+| `GET` | `/api/wifi/scan` | Non-blocking async WiFi scan. Returns `202 {"scanning":true}` while scanning or `200 {"scanning":false,"networks":[...]}`. Pass `?fresh=1` to force a new scan. |
+| `POST` | `/api/wifi/save` | Saves WiFi credentials (`{"ssid":"...","pass":"..."}`) to NVS and reboots onto the network (`pass` must be 8–63 chars or empty for open networks). |
+
+### Example `Settings` JSON (`GET` / `POST /api/settings`)
+
+```json
+{
+  "brightness": 160,
+  "rotationSec": 7,
+  "maxGames": 32,
+  "collegeScope": 1,
+  "prefConfMask": 0,
+  "quietHoursEnabled": false,
+  "quietStart": "22:30",
+  "quietEnd": "06:30",
+  "dimModeEnabled": false,
+  "dimStart": "21:00",
+  "dimEnd": "07:00",
+  "dimBrightness": 35,
+  "hostname": "scoreboard",
+  "tz": "CST6CDT,M3.2.0,M11.1.0",
+  "autoRemoteSync": true,
+  "leagues": {
+    "nfl": true,
+    "cfb": true,
+    "cbb": true,
+    "wcbb": true,
+    "wnba": true,
+    "mlb": false,
+    "nba": false,
+    "nhl": false
+  },
+  "leagueOrder": ["nfl", "cfb", "cbb", "wcbb", "wnba", "mlb", "nba", "nhl"],
+  "favorites": [
+    {"l": "cfb", "id": "66", "abbr": "ISU"},
+    {"l": "cbb", "id": "2460", "abbr": "UNI"}
+  ]
+}
+```
+
+- `collegeScope`: `1` = Power 4/5 + Top 25 + Favorites, `0` = Top 25 + Favorites only.
+- `prefConfMask`: bitmask (`1` = Big 12, `2` = Big Ten, `4` = SEC, `8` = ACC, `16` = Big East) to sort preferred conferences to the front of college slates.

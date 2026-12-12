@@ -1,24 +1,104 @@
-# Sports Scoreboard (ESP32 + 64x32 HUB75)
+# Sports Scoreboard (ESP32 + 64×32 HUB75)
 
-Simple text scoreboard: team abbreviations, scores, and status (LIVE clock / FINAL / start time).
-Leagues: NFL, CFB, MBB, WBB, WNBA (MLB/NBA/NHL optional). Favorites: ISU, UNI, IOWA, Indiana Fever.
+An ESP32-powered live sports scoreboard for a **64×32 RGB HUB75 LED matrix** (with a desktop USB/WiFi simulator for development without a panel). It pulls live scores, schedules, rankings, and broadcasts directly from ESPN's public scoreboard APIs, renders crisp team-colored cards with live game clocks and score flashes, hosts a local Web Portal for per-board configuration, and supports secure automatic OTA firmware updates from GitHub Releases.
 
-## Test tonight (no panel needed)
-1. Plug in the ESP32 with a **data** USB cable.
-2. `python -m platformio run -e esp32_sim -t upload`
-3. `python simulator/matrix_sim.py` - popup LED simulator fed over USB serial (`--port COMx` to force).
-4. First boot shows `SETUP WIFI`: join the `Scoreboard-Setup` WiFi on your phone using the 8-character password shown on the display, open http://192.168.4.1, and pick the network.
-5. Then browse to http://scoreboard.local (or the IP shown on boot) from your phone or computer on the same WiFi network to view the live LED matrix output and edit settings.
-   `python simulator/matrix_sim.py --host <ip>` also works over WiFi.
+---
 
-## Behavior
-- Live favorite games (e.g. ISU, UNI, IOWA, Fever) and live Primetime NFL games (TNF, SNF, MNF, standalone national windows) dominate the display (~75-85%+ of screen time when other games are live, 100% when alone).
-- While featured games are on a break/halftime, the board checks other live games (or top recent finals during halftime if nothing else is live).
-- When any non-featured games are live (no favorite or primetime NFL live), only live games rotate—no pregame/final clutter.
-- When no games are live: recent finals (24h), today's games, and each favorite's next game rotate in priority order.
-- College favorites automatically pull from their conference scoreboard so non-Top-25 live games (such as UNI WBB/MBB/CFB) stay live even when ESPN's default scoreboard omits them.
-- Hold BOOT 5s to reset WiFi.
+## Features
 
-## Remote updates
-See [docs/WIRING_WAVESHARE_64x32.md](docs/WIRING_WAVESHARE_64x32.md). `remote/config.json` (bump `configVersion`) and
-GitHub Releases firmware, checked on boot and every 6h.
+- **8 Supported Leagues:** NFL, College Football (CFB), Men's College Basketball (MBB), Women's College Basketball (WBB), WNBA, MLB, NBA, and NHL — each independently toggleable and reorderable.
+- **Smart Live-First Rotation:**
+  - Favorite teams and Primetime/Playoff NFL or Top-25 marquee matchups automatically take priority when live (with 50/50 favorite + Primetime NFL splits, ~75–80% favorite dominance over other marquee games, halftime/break peeks, and brief final-2-minute thriller peeks).
+  - Non-live slates run one clean date-aware pass in 4 tiers (favorites today/finals → other leagues today/finals in your league order → favorites later this week → other leagues later this week).
+  - Previous-day finals clear automatically once the next day's games begin.
+- **Conference-Aware College Coverage:** College favorites automatically pull from their conference scoreboard so mid-major / non-Top-25 teams stay live even when ESPN's default Top-25 scoreboard omits them. Optional Power 4/5 coverage and preferred conference boosts are configurable per board.
+- **Local Web Portal (`http://scoreboard.local`):**
+  - Live 64×32 LED matrix mirror, active game queue with manual **Pin** and **Next game** controls.
+  - Team search across all 8 leagues (backed by `remote/teams.json`) plus manual ESPN ID entry.
+  - Per-board brightness, rotation dwell (`3–30s`), max games (`10–40`), time zone, **Dim mode**, **Quiet hours**, custom `.local` mDNS hostname, and WiFi setup.
+  - Settings are stored locally per board in **ESP32 NVS** (persisted across reboots and firmware updates).
+- **LED-Calibrated Team Colors:** Primary-first HSV color engine tuned for 64×32 HUB75 panels so dark/navy/black/gold/teal team colors stay vivid and distinguishable from across the room.
+- **24/7 Reliability & Secure OTA:** Dual-core architecture with zero-heap frame rendering, lwIP/TLS anti-wedge guards, automatic WiFi self-healing, hardware task watchdog, and TLS + SHA-256 verified firmware-only OTA updates from GitHub Releases (never reboots during a live featured game).
+
+---
+
+## Quick Start
+
+### Option A: Test on Your PC (No LED Panel Needed)
+1. Plug an ESP32 DevKit into your PC with a **data** USB cable.
+2. Build and flash the simulator firmware:
+   ```powershell
+   python -m platformio run -e esp32_sim -t upload
+   ```
+3. Launch the live LED matrix simulator (or double-click `Launch_Simulator.bat` on Windows):
+   ```powershell
+   python simulator/matrix_sim.py
+   ```
+   Use `--port COMx` to pick a specific serial port, or `--host <ip>` to mirror a board over WiFi.
+
+### Option B: Flash to a Real 64×32 HUB75 Panel
+See [docs/WIRING_WAVESHARE_64x32.md](docs/WIRING_WAVESHARE_64x32.md) for the GPIO pinout and 5V/4A power wiring, then flash:
+```powershell
+python -m platformio run -e esp32_hub75 -t upload
+```
+
+---
+
+## First-Time WiFi Setup
+
+1. On first boot (or if saved WiFi is unreachable), the display cycles `SETUP WIFI`, `JOIN SCOREBOARD SETUP`, a unique 8-character password, and `OPEN 192.168.4.1`.
+2. Join the **`Scoreboard-Setup`** WiFi network from your phone or laptop using the password shown on the display.
+3. Open `http://192.168.4.1` (captive portal opens automatically on most phones), pick your WiFi network, enter the password, and click **Save and reboot**.
+4. Once connected, the board briefly displays its IP address on the splash screen and starts mDNS at **`http://scoreboard.local`** (or `http://<custom-hostname>.local` if renamed).
+5. **Reset WiFi anytime:** Hold the ESP32 **BOOT** button (`GPIO 0`) for **5 seconds** until `WIFI RESET / REBOOTING` appears.
+
+---
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/WIRING_WAVESHARE_64x32.md](docs/WIRING_WAVESHARE_64x32.md) | HUB75 GPIO pinout, 5V/4A power wiring, panel troubleshooting, and publishing OTA firmware releases |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Dual-core firmware architecture, memory & lwIP safety, NVS persistence, OTA security, LED color engine, and unit tests |
+| [docs/ROTATION_AND_API.md](docs/ROTATION_AND_API.md) | Complete game rotation priority rules, halftime/thriller behavior, and Web Portal REST API reference |
+| [enclosure/prototype_1/ASSEMBLY_AND_WIRING.md](enclosure/prototype_1/ASSEMBLY_AND_WIRING.md) | 3D-printed enclosure v1 assembly, Bambu P1S `.3mf` / `.stl` files, and wiring guide |
+| [enclosure/prototype_2/ASSEMBLY_AND_WIRING.md](enclosure/prototype_2/ASSEMBLY_AND_WIRING.md) | 3D-printed enclosure v2 assembly, updated splice plates/back cover, and wiring guide |
+
+---
+
+## Building & Testing Locally
+
+- **Run native C++ unit tests** (rotation logic, 4-tier idle order, halftime/thriller rules, LED color calibration, layout widths, stale-data guard, semver):
+  ```powershell
+  g++ -std=c++17 -O2 -I test -I include test\test_core.cpp -o test\test_core.exe
+  .\test\test_core.exe
+  ```
+- **Build both ESP32 environments:**
+  ```powershell
+  python -m platformio run -e esp32_sim
+  python -m platformio run -e esp32_hub75
+  ```
+- **Flash a specific serial port:**
+  ```powershell
+  python -m platformio run -e esp32_hub75 -t upload --upload-port COM3
+  ```
+
+---
+
+## Repository Layout
+
+```text
+SportsScoreboard/
+├── platformio.ini             # Environments (esp32_sim, esp32_hub75), dependencies, FW_VERSION
+├── partitions_ota.csv         # Dual-OTA 4MB flash partition table + NVS + LittleFS
+├── src/main.cpp               # Boot, dual-core task setup, Core 0 netTask, Core 1 display/portal loop
+├── include/                   # Core firmware headers (Config, SportsFetcher, RotationEngine,
+│                              # DisplayRenderer, FrameBuffer, WebPortal, StorageManager, RemoteUpdater, ...)
+├── test/                      # Native C++ unit test suite (test_core.cpp) + Arduino shim
+├── simulator/matrix_sim.py    # Desktop 64x32 LED matrix simulator (USB serial or WiFi HTTP)
+├── remote/
+│   ├── version.json           # OTA firmware manifest (version, release URLs, SHA-256 hashes)
+│   └── teams.json             # Searchable team directory fetched by the Web Portal UI
+├── docs/                      # Wiring, OTA release process, architecture, rotation & API docs
+└── enclosure/                 # 3D-printable enclosure CAD scripts, STLs, 3MF plates, assembly guides
+```
