@@ -43,6 +43,22 @@ inline String sanitizeAbbr(const char* s) {
   return out;
 }
 
+inline String sanitizeHostname(const char* s) {
+  String out;
+  if (s) {
+    for (size_t i = 0; s[i] && out.length() < 24; i++) {
+      char c = s[i];
+      if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+      if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') {
+        if (c == '-' && out.length() == 0) continue;
+        out += c;
+      }
+    }
+    while (out.length() && out[out.length() - 1] == '-') out = out.substring(0, out.length() - 1);
+  }
+  return out.length() ? out : String("scoreboard");
+}
+
 inline int parseHHMM(const char* s, int fallback) {
   int h, m;
   if (s && sscanf(s, "%d:%d", &h, &m) == 2 && h >= 0 && h < 24 && m >= 0 && m < 60) return h * 60 + m;
@@ -63,6 +79,11 @@ inline void settingsToJson(const Settings& s, JsonDocument& d) {
   d["quietHoursEnabled"] = s.quietHoursEnabled;
   d["quietStart"] = fmtHHMM(s.quietStartMin);
   d["quietEnd"] = fmtHHMM(s.quietEndMin);
+  d["dimModeEnabled"] = s.dimModeEnabled;
+  d["dimStart"] = fmtHHMM(s.dimStartMin);
+  d["dimEnd"] = fmtHHMM(s.dimEndMin);
+  d["dimBrightness"] = constrain(s.dimBrightness, MIN_BRIGHTNESS, MAX_BRIGHTNESS);
+  d["hostname"] = s.hostname;
   d["tz"] = s.tzPosix;
   d["autoRemoteSync"] = s.autoRemoteSync;
   JsonObject l = d["leagues"].to<JsonObject>();
@@ -86,9 +107,14 @@ inline void settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
   if (d["quietHoursEnabled"].is<bool>()) s.quietHoursEnabled = d["quietHoursEnabled"];
   if (d["quietStart"].is<const char*>()) s.quietStartMin = parseHHMM(d["quietStart"], s.quietStartMin);
   if (d["quietEnd"].is<const char*>()) s.quietEndMin = parseHHMM(d["quietEnd"], s.quietEndMin);
+  if (d["dimModeEnabled"].is<bool>()) s.dimModeEnabled = d["dimModeEnabled"];
+  if (d["dimStart"].is<const char*>()) s.dimStartMin = parseHHMM(d["dimStart"], s.dimStartMin);
+  if (d["dimEnd"].is<const char*>()) s.dimEndMin = parseHHMM(d["dimEnd"], s.dimEndMin);
+  if (d["dimBrightness"].is<int>()) s.dimBrightness = constrain((int)d["dimBrightness"], MIN_BRIGHTNESS, MAX_BRIGHTNESS);
   if (d["tz"].is<const char*>() && isSafeAscii(d["tz"], 3, 64)) s.tzPosix = d["tz"].as<String>();
   if (!remote) {
     if (d["autoRemoteSync"].is<bool>()) s.autoRemoteSync = d["autoRemoteSync"];
+    if (d["hostname"].is<const char*>()) s.hostname = sanitizeHostname(d["hostname"]);
   }
   if (d["leagues"].is<JsonObjectConst>()) {
     for (JsonPairConst kv : d["leagues"].as<JsonObjectConst>()) {

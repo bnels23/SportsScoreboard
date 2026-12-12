@@ -11,6 +11,13 @@
 #include <cstring>
 #include <ctime>
 #include <string>
+#ifdef _WIN32
+inline struct tm* localtime_r(const time_t* timer, struct tm* buf) {
+  struct tm* r = std::localtime(timer);
+  if (r && buf) *buf = *r;
+  return r ? buf : nullptr;
+}
+#endif
 inline int portableStrCaseCmp(const char* a, const char* b) {
   while (*a && *b) {
     int d = std::tolower((unsigned char)*a) - std::tolower((unsigned char)*b);

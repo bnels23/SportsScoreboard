@@ -81,9 +81,37 @@ class DisplayRenderer {
     }
   }
 
-  void centered(int y, const String& s, uint32_t c) {
-    int w = FrameBuffer::width5x7Prop(s);
-    fb.text5x7Prop(max(0, (MATRIX_W - w) / 2), y, s, c);
+  void centered(int y, const String& s, uint32_t c, int spaceW = 3) {
+    int w = FrameBuffer::width5x7Prop(s, spaceW);
+    fb.text5x7Prop(max(0, (MATRIX_W - w) / 2), y, s, c, spaceW);
+  }
+
+  // Graceful off-season / no-games idle clock + date display.
+  void drawIdleClock() {
+    time_t now = time(nullptr);
+    if (now < MIN_VALID_EPOCH) {
+      message("NO GAMES", "", "", 0x707070);
+      return;
+    }
+    struct tm t;
+    localtime_r(&now, &t);
+    static const char* DOW[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
+    static const char* MON[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+    int h12 = t.tm_hour % 12;
+    if (h12 == 0) h12 = 12;
+    char timeBuf[16], dateBuf[16];
+    snprintf(timeBuf, sizeof(timeBuf), "%d:%02d %s", h12, t.tm_min, t.tm_hour >= 12 ? "PM" : "AM");
+    snprintf(dateBuf, sizeof(dateBuf), "%s %s %d", DOW[t.tm_wday], MON[t.tm_mon], t.tm_mday);
+
+    fb.clear();
+    centered(6, String(timeBuf), 0xF2F6FF, 2);
+    for (int x = 6; x <= MATRIX_W - 7; x++) {
+      float u = fabsf(((float)x - 31.5f) / 26.0f);
+      fb.set(x, 16, blend(0x3B6699, 0x162438, min(1.0f, u)));
+    }
+    String dStr(dateBuf);
+    int sp = FrameBuffer::width5x7Prop(dStr, 3) <= MATRIX_W - 2 ? 3 : 2;
+    centered(19, dStr, 0x4CD4FF, sp);
   }
 
   void message(const String& l1, const String& l2 = "", const String& l3 = "", uint32_t c = 0xFFFFFF) {
@@ -197,9 +225,12 @@ class DisplayRenderer {
 
     // Bottom broadcast scorebug row (y=23..29).
     if (g.state == GS_PRE) {
-      String txt = g.statusText;
-      if (txt.length() > 11) txt = txt.substring(0, 11);
-      centered(23, txt, 0x4CD4FF);
+      String txt(g.statusText);
+      int sp = 3;
+      if (FrameBuffer::width5x7Prop(txt, 3) > MATRIX_W) sp = 2;
+      while (txt.length() > 1 && FrameBuffer::width5x7Prop(txt, sp) > MATRIX_W)
+        txt = txt.substring(0, txt.length() - 1);
+      centered(23, txt, 0x4CD4FF, sp);
     } else {
       // Right-anchored 3x5 league/broadcast tag (alternates when a broadcast exists).
       String leagueTag = String(leagueInfo(g.league).tag);

@@ -105,6 +105,7 @@ struct GameInfo {
   uint32_t lastScoreChangeMs = 0;
   uint32_t lastClockChangeMs = 0;
   uint32_t lastFastPollMs = 0;
+  uint32_t wentFinalMs = 0;
   uint8_t scoredSide = 0;
   uint8_t regressStrikes = 0;
 };
@@ -118,6 +119,11 @@ struct Settings {
   bool quietHoursEnabled = false;
   int quietStartMin = 22 * 60 + 30;
   int quietEndMin = 6 * 60 + 30;
+  bool dimModeEnabled = false;
+  int dimStartMin = 21 * 60;
+  int dimEndMin = 7 * 60;
+  int dimBrightness = 35;
+  String hostname = "scoreboard";
   String tzPosix = "CST6CDT,M3.2.0,M11.1.0";
   bool autoRemoteSync = true;
   bool leagueOn[L_COUNT];

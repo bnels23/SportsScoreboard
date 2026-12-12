@@ -627,6 +627,40 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
   gap:8px;
   align-items:center;
 }
+.fav-search{
+  display:grid;
+  grid-template-columns:minmax(0,0.95fr) minmax(0,1.45fr);
+  gap:8px;
+  align-items:center;
+}
+.team-results{
+  max-height:210px;
+  overflow-y:auto;
+  border:1px solid var(--border);
+  border-radius:8px;
+  background:var(--surface-alt);
+}
+.team-results:empty{display:none}
+.team-hit{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:8px 11px;
+  border-bottom:1px solid var(--border);
+  font-size:var(--text-sm);
+}
+.team-hit:last-child{border-bottom:0}
+.team-hit strong{font-size:var(--text-body);color:var(--ink)}
+.team-hit .hit-sub{color:var(--muted)}
+.manual-fav summary{
+  font-size:var(--text-sm);
+  color:var(--muted);
+  cursor:pointer;
+  user-select:none;
+}
+.manual-fav[open] summary{margin-bottom:10px}
+.dim-block.disabled{opacity:0.48;pointer-events:none}
 
 /* Buttons: 1 primary crimson CTA per section, restrained neutral outline for secondary tools */
 .btn{
@@ -712,6 +746,7 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
   .fav-add{grid-template-columns:repeat(2,minmax(0,1fr))}
   .fav-add select{grid-column:1 / -1}
   .fav-add button{grid-column:1 / -1}
+  .fav-search{grid-template-columns:1fr}
   .save-note{display:none}
   .seg label{padding:8px 2px}
 }
@@ -795,12 +830,40 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
         <div class="divider"></div>
 
         <div class="field">
-          <span class="field-label">Time zone</span>
-          <div class="seg" role="radiogroup" aria-label="Time zone">
-            <input type="radio" name="tz" id="tz_est" value="EST5EDT,M3.2.0,M11.1.0"><label for="tz_est">Eastern</label>
-            <input type="radio" name="tz" id="tz_cst" value="CST6CDT,M3.2.0,M11.1.0"><label for="tz_cst">Central</label>
-            <input type="radio" name="tz" id="tz_mst" value="MST7MDT,M3.2.0,M11.1.0"><label for="tz_mst">Mountain</label>
-            <input type="radio" name="tz" id="tz_pst" value="PST8PDT,M3.2.0,M11.1.0"><label for="tz_pst">Pacific</label>
+          <label for="tz">Time zone</label>
+          <select id="tz" aria-label="Time zone">
+            <option value="EST5EDT,M3.2.0,M11.1.0">Eastern (ET)</option>
+            <option value="CST6CDT,M3.2.0,M11.1.0">Central (CT)</option>
+            <option value="MST7MDT,M3.2.0,M11.1.0">Mountain (MT)</option>
+            <option value="MST7">Arizona (MST, no DST)</option>
+            <option value="PST8PDT,M3.2.0,M11.1.0">Pacific (PT)</option>
+            <option value="AKST9AKDT,M3.2.0,M11.1.0">Alaska (AKT)</option>
+            <option value="HST10">Hawaii (HST, no DST)</option>
+          </select>
+        </div>
+
+        <div class="divider"></div>
+
+        <label class="toggle-row" for="dimModeEnabled">
+          <span class="toggle-copy">
+            <span class="toggle-title">Dim mode</span>
+            <span class="toggle-desc">Lower LED brightness during scheduled hours</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="dimModeEnabled"><span class="switch-track"></span></span>
+        </label>
+
+        <div id="dimBlock" class="dim-block">
+          <div class="time-row">
+            <input type="time" id="dimStart" aria-label="Dim mode start">
+            <span>to</span>
+            <input type="time" id="dimEnd" aria-label="Dim mode end">
+          </div>
+          <div class="field" style="margin-top:8px">
+            <div class="field-head">
+              <label for="dimBrightness">Dim brightness</label>
+              <span id="dbv" class="field-val num">16%</span>
+            </div>
+            <input type="range" id="dimBrightness" min="10" max="150">
           </div>
         </div>
 
@@ -818,6 +881,14 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
           <input type="time" id="quietStart" aria-label="Quiet hours start">
           <span>to</span>
           <input type="time" id="quietEnd" aria-label="Quiet hours end">
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="field">
+          <label for="hostname">Board hostname</label>
+          <input type="text" id="hostname" maxlength="24" placeholder="scoreboard" aria-label="Board hostname">
+          <p class="hint">Web address on your WiFi: <strong id="hostPreview">http://scoreboard.local</strong></p>
         </div>
       </div>
 
@@ -858,14 +929,21 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
           <h2>Favorite teams</h2>
           <span id="fc" class="panel-meta num"></span>
         </div>
-        <p class="hint">Live favorite and primetime NFL games take priority on the display automatically. Find team IDs in ESPN team URLs, such as espn.com/college-football/team/_/id/66.</p>
+        <p class="hint">Live favorite and marquee games take priority automatically. Pick a league and search by team name or abbreviation.</p>
         <div id="favs" class="fav-list"></div>
-        <div class="fav-add">
+        <div class="fav-search">
           <select id="fl" aria-label="Favorite team league"></select>
-          <input type="text" id="fid" placeholder="ESPN ID" inputmode="numeric" aria-label="ESPN team ID">
-          <input type="text" id="fab" placeholder="Abbr" maxlength="5" aria-label="Team abbreviation">
-          <button type="button" class="btn" onclick="addFav()">Add team</button>
+          <input type="text" id="fq" placeholder="Search teams (e.g. Iowa State, Chiefs, Fever)..." autocomplete="off" aria-label="Search teams">
         </div>
+        <div id="teamResults" class="team-results"></div>
+        <details class="manual-fav">
+          <summary>Or add by ESPN ID manually</summary>
+          <div class="fav-add" style="grid-template-columns:minmax(0,1fr) minmax(0,0.8fr) auto">
+            <input type="text" id="fid" placeholder="ESPN ID" inputmode="numeric" aria-label="ESPN team ID">
+            <input type="text" id="fab" placeholder="Abbr" maxlength="6" aria-label="Team abbreviation">
+            <button type="button" class="btn" onclick="addFav()">Add</button>
+          </div>
+        </details>
       </div>
 
       <div id="updates" class="panel">
@@ -909,6 +987,39 @@ function renderFavs(){
   $('favs').innerHTML=list.map((f,i)=>
     `<div class="fav-row"><div class="fav-info"><span class="fav-abbr">${esc(f.abbr||f.id)}</span><span class="fav-meta">${esc(LN[f.l]||f.l)} &middot; ID <span class="num">${esc(f.id)}</span></span></div><button type="button" class="btn btn-link" onclick="rmFav(${i})">Remove</button></div>`).join('');
 }
+const TEAMS_URL='https://raw.githubusercontent.com/bnels23/SportsScoreboard/main/remote/teams.json';
+let TEAM_DB=null,teamDbLoading=false;
+function loadTeamDb(){
+  if(TEAM_DB||teamDbLoading)return;
+  teamDbLoading=true;
+  fetch(TEAMS_URL).then(r=>r.ok?r.json():null).then(d=>{if(d){TEAM_DB=d;renderTeamHits()}}).catch(()=>{}).finally(()=>{teamDbLoading=false});
+}
+function addFavEntry(l,id,abbr){
+  S.favorites=S.favorites||[];
+  if(S.favorites.some(f=>f.l===l&&String(f.id)===String(id))){
+    const n=$('sv');n.textContent='Already in favorites';n.className='save-note';
+    return;
+  }
+  S.favorites.push({l,id:String(id),abbr:String(abbr||'').toUpperCase().slice(0,6)});
+  renderFavs();markDirty();
+}
+function renderTeamHits(){
+  const box=$('teamResults');
+  const q=$('fq').value.trim().toLowerCase();
+  if(!q){box.innerHTML='';return}
+  if(!TEAM_DB){
+    loadTeamDb();
+    box.innerHTML='<div class="team-hit"><span class="hit-sub">Loading team list...</span></div>';
+    return;
+  }
+  const lg=$('fl').value;
+  const list=TEAM_DB[lg]||[];
+  const hits=list.filter(t=>t[2].toLowerCase().includes(q)||t[1].toLowerCase().includes(q)||t[0]===q).slice(0,8);
+  if(!hits.length){box.innerHTML='<div class="team-hit"><span class="hit-sub">No matching teams in '+esc(LN[lg]||lg)+'</span></div>';return}
+  box.innerHTML=hits.map(t=>
+    `<div class="team-hit"><div><strong>${esc(t[2])}</strong> <span class="hit-sub">${esc(t[1])}</span></div><button type="button" class="btn btn-link" onclick="pickTeam('${esc(lg)}','${esc(t[0])}','${esc(t[1])}')">Add</button></div>`).join('');
+}
+function pickTeam(l,id,abbr){addFavEntry(l,id,abbr);$('fq').value='';$('teamResults').innerHTML=''}
 function rmFav(i){S.favorites.splice(i,1);renderFavs();markDirty()}
 function addFav(){
   const id=$('fid').value.trim();
@@ -916,46 +1027,60 @@ function addFav(){
     const n=$('sv');n.textContent='ESPN ID must be digits only';n.className='save-note dirty';
     return;
   }
-  S.favorites.push({l:$('fl').value,id,abbr:$('fab').value.trim().toUpperCase().slice(0,6)});
+  addFavEntry($('fl').value,id,$('fab').value.trim());
   $('fid').value='';$('fab').value='';
-  renderFavs();markDirty();
 }
 
 function paintRange(el){
   const pct=((+el.value-+el.min)/(+el.max-+el.min))*100;
   el.style.background=`linear-gradient(to right,var(--accent) ${pct}%,var(--border) ${pct}%)`;
 }
+function cleanHost(v){return String(v||'').toLowerCase().replace(/[^a-z0-9-]/g,'').replace(/^-+|-+$/g,'').slice(0,24)||'scoreboard'}
+function syncHostPreview(){$('hostPreview').textContent='http://'+cleanHost($('hostname').value)+'.local'}
 function syncQuietUi(){$('quietRow').classList.toggle('disabled',!$('quietHoursEnabled').checked)}
+function syncDimUi(){$('dimBlock').classList.toggle('disabled',!$('dimModeEnabled').checked)}
 function updateSliderLabels(){
   $('bv').textContent=Math.round((+$('brightness').value/220)*100)+'%';
+  $('dbv').textContent=Math.round((+$('dimBrightness').value/220)*100)+'%';
   $('rv').textContent=$('rotationSec').value+' sec';
   $('mv').textContent=$('maxGames').value+' max';
-  ['brightness','rotationSec','maxGames'].forEach(k=>paintRange($(k)));
+  ['brightness','dimBrightness','rotationSec','maxGames'].forEach(k=>paintRange($(k)));
 }
 
 function fill(){
   $('brightness').value=S.brightness;
+  $('dimBrightness').value=S.dimBrightness||35;
   $('rotationSec').value=S.rotationSec;
   $('maxGames').value=S.maxGames;
+  $('dimStart').value=S.dimStart||'21:00';
+  $('dimEnd').value=S.dimEnd||'07:00';
   $('quietStart').value=S.quietStart;
   $('quietEnd').value=S.quietEnd;
-  ['quietHoursEnabled','autoRemoteSync'].forEach(k=>$(k).checked=!!S[k]);
-  document.querySelectorAll('input[name=tz]').forEach(r=>r.checked=(r.value===S.tz));
+  $('hostname').value=S.hostname||'scoreboard';
+  ['quietHoursEnabled','dimModeEnabled','autoRemoteSync'].forEach(k=>$(k).checked=!!S[k]);
+  if(S.tz)$('tz').value=S.tz;
   LG.forEach(k=>$('lg_'+k).checked=!!(S.leagues&&S.leagues[k]));
   updateSliderLabels();
+  syncDimUi();
   syncQuietUi();
+  syncHostPreview();
   renderFavs();
 }
 
 function save(){
   S.brightness=+$('brightness').value;
+  S.dimBrightness=+$('dimBrightness').value;
   S.rotationSec=+$('rotationSec').value;
   S.maxGames=+$('maxGames').value;
+  S.dimStart=$('dimStart').value;
+  S.dimEnd=$('dimEnd').value;
   S.quietStart=$('quietStart').value;
   S.quietEnd=$('quietEnd').value;
-  const tzSel=document.querySelector('input[name=tz]:checked');
-  if(tzSel)S.tz=tzSel.value;
-  ['quietHoursEnabled','autoRemoteSync'].forEach(k=>S[k]=$(k).checked);
+  S.hostname=cleanHost($('hostname').value);
+  $('hostname').value=S.hostname;
+  syncHostPreview();
+  S.tz=$('tz').value;
+  ['quietHoursEnabled','dimModeEnabled','autoRemoteSync'].forEach(k=>S[k]=$(k).checked);
   S.leagues=S.leagues||{};
   LG.forEach(k=>S.leagues[k]=$('lg_'+k).checked);
   const n=$('sv'),btn=$('saveBtn');
@@ -982,11 +1107,16 @@ $('brightness').oninput=()=>{
   bTimer=setTimeout(()=>post('/api/settings',{brightness:S.brightness,persist:false}),120);
 };
 $('brightness').onchange=()=>{clearTimeout(bTimer);S.brightness=+$('brightness').value;post('/api/settings',{brightness:S.brightness})};
+$('dimBrightness').oninput=()=>{updateSliderLabels();markDirty()};
 $('rotationSec').oninput=()=>{updateSliderLabels();markDirty()};
 $('maxGames').oninput=()=>{updateSliderLabels();markDirty()};
+$('dimModeEnabled').onchange=()=>{syncDimUi();markDirty()};
 $('quietHoursEnabled').onchange=()=>{syncQuietUi();markDirty()};
-['quietStart','quietEnd','autoRemoteSync'].forEach(k=>$(k).onchange=markDirty);
-document.querySelectorAll('input[name=tz]').forEach(r=>r.onchange=markDirty);
+$('hostname').oninput=()=>{syncHostPreview();markDirty()};
+$('fq').onfocus=loadTeamDb;
+$('fq').oninput=renderTeamHits;
+$('fl').onchange=renderTeamHits;
+['tz','dimStart','dimEnd','quietStart','quietEnd','autoRemoteSync'].forEach(k=>$(k).onchange=markDirty);
 LG.forEach(k=>$('lg_'+k).onchange=markDirty);
 
 function nextGame(){post('/api/rotation/next').then(()=>{setTimeout(frame,80);setTimeout(info,150)})}
@@ -1051,7 +1181,7 @@ function info(){
   fetch('/api/state').then(r=>r.json()).then(s=>{
     const prevKey=activeKey;
     activeKey=s.activeKey||'';
-    $('st').innerHTML=`<span><strong>Live ESPN</strong> &middot; ${esc(s.ip)} &middot; ${s.rssi} dBm</span><span>v${esc(s.fw)} &middot; ${s.games} games &middot; ${esc(s.fetch)}</span>`;
+    $('st').innerHTML=`<span><strong>${esc((s.hostname||'scoreboard')+'.local')}</strong> &middot; ${esc(s.ip)} &middot; ${s.rssi} dBm</span><span>v${esc(s.fw)} &middot; ${s.games} games &middot; ${esc(s.fetch)}</span>`;
     $('rs').textContent=s.remote||'Ready';
     if(s.apMode&&!didAutoScan){didAutoScan=true;scan();}
     if(prevKey!==activeKey&&lastGames.length)renderGames(lastGames);
@@ -1191,12 +1321,13 @@ class WebPortal {
          WiFi.softAPIP().toString().c_str(), (int)cachedNets.size());
   }
 
-  void startMdns() {
+  void startMdns(const String& host = "scoreboard") {
+    String h = sanitizeHostname(host.c_str());
     MDNS.end();
-    if (MDNS.begin("scoreboard")) {
+    if (MDNS.begin(h.c_str())) {
       MDNS.addService("http", "tcp", 80);
       MDNS.addServiceTxt("http", "tcp", "fw", FW_VERSION);
-      logf("mDNS started: http://scoreboard.local");
+      logf("mDNS started: http://%s.local", h.c_str());
     } else {
       logf("mDNS start failed");
     }
@@ -1267,6 +1398,7 @@ class WebPortal {
       {
         LockGuard g;
         d["fw"] = FW_VERSION;
+        d["hostname"] = app().settings.hostname;
         d["ip"] = apMode ? WiFi.softAPIP().toString() : WiFi.localIP().toString();
         d["rssi"] = WiFi.RSSI();
         d["apMode"] = apMode;
@@ -1349,10 +1481,13 @@ class WebPortal {
         return;
       }
       bool persist = d["persist"].is<bool>() ? d["persist"].as<bool>() : true;
+      bool hostChanged = false;
+      String newHost;
       {
         LockGuard g;
         Settings& cur = app().settings;
         String prevTz = cur.tzPosix;
+        String prevHost = cur.hostname;
         int prevMax = cur.maxGames;
         bool prevLeagues[L_COUNT];
         for (int i = 0; i < L_COUNT; i++) prevLeagues[i] = cur.leagueOn[i];
@@ -1362,11 +1497,19 @@ class WebPortal {
         for (int i = 0; i < L_COUNT && !needRefetch; i++) needRefetch = prevLeagues[i] != cur.leagueOn[i];
         for (size_t i = 0; i < prevFavs.size() && !needRefetch; i++)
           needRefetch = prevFavs[i].league != cur.favorites[i].league || prevFavs[i].teamId != cur.favorites[i].teamId;
+        if (cur.hostname != prevHost) {
+          hostChanged = true;
+          newHost = cur.hostname;
+        }
         if (persist) {
           cur.userCustomized = true;
           storage.save(cur);
         }
         if (needRefetch) app().settingsChanged = true;
+      }
+      if (hostChanged && !apMode) {
+        WiFi.setHostname(newHost.c_str());
+        startMdns(newHost);
       }
       server.sendHeader("Connection", "close");
       server.send(200, "application/json", "{\"ok\":true}");

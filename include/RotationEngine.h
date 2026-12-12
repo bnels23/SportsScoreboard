@@ -60,6 +60,24 @@ class RotationEngine {
     size_t focusActiveCount = featPlaying.size() + featPaused.size();
     size_t focusTotalCount = focusActiveCount + featBreak.size();
 
+    // Fresh featured final hold: keep a freshly finished favorite/marquee game on screen for 45s.
+    std::vector<int> freshFeatFinal;
+    for (int i = 0; i < (int)games.size(); i++) {
+      const auto& g = games[i];
+      if (isFeatured(g) && g.state == GS_FINAL && g.wentFinalMs != 0 && (now - g.wentFinalMs < 45000UL)) {
+        freshFeatFinal.push_back(i);
+      }
+    }
+
+    auto finalDwellMs = [&](const GameInfo& g) -> uint32_t {
+      if (g.state == GS_FINAL && g.wentFinalMs != 0) {
+        uint32_t age = now - g.wentFinalMs;
+        if (age < 60000UL) return baseDwellMs > 45000UL ? baseDwellMs : 45000UL;
+        if (age < 300000UL) return baseDwellMs > 30000UL ? baseDwellMs : 30000UL;
+      }
+      return baseDwellMs;
+    };
+
     std::vector<Slot> cycle;
     size_t peekAdvance = 0;
     bool allowScoreSnap = false;
@@ -126,6 +144,9 @@ class RotationEngine {
       }
       uint32_t d = smallCycleDwell(baseDwellMs, cycle.size());
       for (auto& sl : cycle) sl.dwellMs = d;
+    } else if (!freshFeatFinal.empty()) {
+      // CASE 3b: A featured game just went FINAL (< 45s ago) -> hold it so you don't miss the final score!
+      for (int i : freshFeatFinal) cycle.push_back({i, 45000UL});
     } else {
       // CASE 4: No featured game live -> cycle any non-featured live games along with finals and upcoming games.
       for (int i : otherLive) cycle.push_back({i, baseDwellMs});
@@ -135,7 +156,7 @@ class RotationEngine {
 
       // Block 1: Favorite teams — recent finals first, then upcoming games.
       for (int i = 0; i < (int)games.size(); i++) {
-        if (games[i].isFavorite && games[i].state == GS_FINAL) cycle.push_back({i, baseDwellMs});
+        if (games[i].isFavorite && games[i].state == GS_FINAL) cycle.push_back({i, finalDwellMs(games[i])});
       }
       for (int i = 0; i < (int)games.size(); i++) {
         if (games[i].isFavorite && games[i].state == GS_PRE) cycle.push_back({i, baseDwellMs});
@@ -146,7 +167,7 @@ class RotationEngine {
         int finCount = 0;
         for (int i = 0; i < (int)games.size() && finCount < 3; i++) {
           if (!games[i].isFavorite && games[i].league == (LeagueId)li && games[i].state == GS_FINAL) {
-            cycle.push_back({i, baseDwellMs});
+            cycle.push_back({i, finalDwellMs(games[i])});
             finCount++;
           }
         }
@@ -172,7 +193,8 @@ class RotationEngine {
 
       if (cycle.size() <= 4) {
         uint32_t d = smallCycleDwell(baseDwellMs, cycle.size());
-        for (auto& sl : cycle) sl.dwellMs = d;
+        for (auto& sl : cycle)
+          if (sl.dwellMs < d) sl.dwellMs = d;
       }
     }
 

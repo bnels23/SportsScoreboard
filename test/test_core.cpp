@@ -67,7 +67,15 @@ static void testCopyStrAndLayoutWidths() {
   int clkW = FrameBuffer::width5x7Prop("Q4 14:58", 3);
   int primeW = FrameBuffer::width3x5("PRIME");
   assert(1 + clkW + 2 + primeW <= MATRIX_W - 1);
-  printf("[PASS] copyStr, splash IP (%dpx), and live PRIME layout (%d+%dpx)\n", maxIpW, clkW, primeW);
+
+  // Upcoming AM/PM + TODAY / TDY strings must fit cleanly inside 64px without truncation!
+  assert(FrameBuffer::width5x7Prop("TODAY 12PM", 3) <= MATRIX_W);
+  assert(FrameBuffer::width5x7Prop("TODAY 9PM", 3) <= MATRIX_W);
+  assert(FrameBuffer::width5x7Prop("TODAY 7:30PM", 2) <= MATRIX_W);
+  assert(FrameBuffer::width5x7Prop("TDY 12:30PM", 2) <= MATRIX_W);
+  assert(FrameBuffer::width5x7Prop("SUN 12:30PM", 3) <= MATRIX_W);
+  assert(FrameBuffer::width5x7Prop("SAT DEC 12", 3) <= MATRIX_W);
+  printf("[PASS] copyStr, splash IP (%dpx), live PRIME (%d+%dpx), & AM/PM TODAY widths\n", maxIpW, clkW, primeW);
 }
 
 static void testStaleRegressionGuard() {
@@ -139,7 +147,24 @@ static void testRotationRules() {
   assert(rot.current(games, 11000, 7000, out, elapsed, &hasMult));
   assert(hasMult == false);
   assert(strEq(out.key, "3:1001"));
-  printf("[PASS] rotation marquee-only focus vs non-featured rotation\n");
+
+  // Freshly finished favorite (< 45s ago) holds on screen for 45s!
+  games[0].state = GS_FINAL;
+  games[0].wentFinalMs = 20000;
+  uint32_t slotDwell = 0;
+  assert(rot.current(games, 30000, 7000, out, elapsed, &hasMult, false, &slotDwell));
+  assert(strEq(out.key, "3:1001"));
+  assert(slotDwell == 45000UL);
+
+  // After 45s hold expires (still < 5m), 3:1001 has been shown 59s so it rotates to 0:2002,
+  // and on cycling back to 3:1001 it gets the extended 30s fresh-final dwell!
+  assert(rot.current(games, 70000, 7000, out, elapsed, &hasMult, false, &slotDwell));
+  assert(hasMult == true);
+  assert(strEq(out.key, "0:2002"));
+  assert(rot.current(games, 85000, 7000, out, elapsed, &hasMult, true, &slotDwell));
+  assert(strEq(out.key, "3:1001"));
+  assert(slotDwell == 30000UL);
+  printf("[PASS] rotation marquee focus & fresh-final dwell (45s hold -> 30s cycle)\n");
 }
 
 static void testSemverAndSplashRender() {
@@ -156,7 +181,15 @@ static void testSemverAndSplashRender() {
     for (int x = 0; x < MATRIX_W; x++)
       if (fb.px[y][x][2] > 100) litIpPixels++;
   assert(litIpPixels > 40);
-  printf("[PASS] semver comparison & splash IP rendering (%d lit pixels)\n", litIpPixels);
+
+  // Verify idle clock renders crisp time + divider + date cleanly.
+  r.drawIdleClock();
+  int litClock = 0;
+  for (int y = 0; y < MATRIX_H; y++)
+    for (int x = 0; x < MATRIX_W; x++)
+      if (fb.px[y][x][0] || fb.px[y][x][1] || fb.px[y][x][2]) litClock++;
+  assert(litClock > 120);
+  printf("[PASS] semver, splash IP (%d px), & idle clock (%d px)\n", litIpPixels, litClock);
 }
 
 int main() {

@@ -34,16 +34,16 @@ static void applyTimezone() {
   tzset();
 }
 
-static bool inQuietHours(const Settings& s) {
-  if (!s.quietHoursEnabled) return false;
+static bool inTimeWindow(bool enabled, int startMin, int endMin) {
+  if (!enabled) return false;
   time_t now = time(nullptr);
   if (now < 100000) return false;
   struct tm t;
   localtime_r(&now, &t);
   int m = t.tm_hour * 60 + t.tm_min;
-  if (s.quietStartMin == s.quietEndMin) return false;
-  if (s.quietStartMin < s.quietEndMin) return m >= s.quietStartMin && m < s.quietEndMin;
-  return m >= s.quietStartMin || m < s.quietEndMin;
+  if (startMin == endMin) return false;
+  if (startMin < endMin) return m >= startMin && m < endMin;
+  return m >= startMin || m < endMin;
 }
 
 static bool isWifiStableForOta() {
@@ -215,7 +215,7 @@ void setup() {
   bool ntpStarted = false;
   if (g_hasSavedWifi) {
     WiFi.mode(WIFI_STA);
-    WiFi.setHostname("scoreboard");
+    WiFi.setHostname(app().settings.hostname.c_str());
     WiFi.setAutoReconnect(true);
     WiFi.setSleep(false);
     WiFi.begin(ssid.c_str(), pass.c_str());
@@ -244,9 +244,14 @@ void setup() {
   }
 
   if (connected) {
-    logf("WiFi connected, IP %s (http://scoreboard.local)", g_bootIp);
+    String host;
+    {
+      LockGuard g;
+      host = app().settings.hostname;
+    }
+    logf("WiFi connected, IP %s (http://%s.local)", g_bootIp, host.c_str());
     if (!ntpStarted) configTzTime(app().settings.tzPosix.c_str(), "time.google.com", "pool.ntp.org", "time.nist.gov");
-    portal.startMdns();
+    portal.startMdns(host);
     kickNetWatchdog();
     xTaskCreatePinnedToCore(netTask, "net", 20480, nullptr, 1, nullptr, 0);
   } else {
@@ -315,7 +320,12 @@ void loop() {
       if (wifiDownSince != 0) {
         wifiDownSince = 0;
         g_wifiStableSince = now ? now : 1;
-        portal.startMdns();
+        String host;
+        {
+          LockGuard g;
+          host = app().settings.hostname;
+        }
+        portal.startMdns(host);
       } else if (!g_wifiStableSince) {
         g_wifiStableSince = now ? now : 1;
       }
@@ -350,13 +360,20 @@ void loop() {
   }
 
   int brightness;
-  Settings quietCopy;
+  Settings schedCopy;
   {
     LockGuard g;
     brightness = app().settings.brightness;
-    quietCopy.quietHoursEnabled = app().settings.quietHoursEnabled;
-    quietCopy.quietStartMin = app().settings.quietStartMin;
-    quietCopy.quietEndMin = app().settings.quietEndMin;
+    schedCopy.quietHoursEnabled = app().settings.quietHoursEnabled;
+    schedCopy.quietStartMin = app().settings.quietStartMin;
+    schedCopy.quietEndMin = app().settings.quietEndMin;
+    schedCopy.dimModeEnabled = app().settings.dimModeEnabled;
+    schedCopy.dimStartMin = app().settings.dimStartMin;
+    schedCopy.dimEndMin = app().settings.dimEndMin;
+    schedCopy.dimBrightness = app().settings.dimBrightness;
+  }
+  if (inTimeWindow(schedCopy.dimModeEnabled, schedCopy.dimStartMin, schedCopy.dimEndMin)) {
+    brightness = min(brightness, schedCopy.dimBrightness);
   }
 
   if (portal.apMode) {
@@ -383,7 +400,7 @@ void loop() {
       app().activeGameKey = have ? g.key : "";
       favLive = RotationEngine::hasLiveFavorite(app().games);
     }
-    if (inQuietHours(quietCopy) && !favLive) {
+    if (inTimeWindow(schedCopy.quietHoursEnabled, schedCopy.quietStartMin, schedCopy.quietEndMin) && !favLive) {
       renderer.blank();
     } else if (have) {
       renderer.drawGame(g, now, slotElapsed, slotDwell, hasMultiple);
@@ -393,7 +410,7 @@ void loop() {
         LockGuard lg;
         loaded = app().lastFetchMs != 0;
       }
-      if (loaded) renderer.message("NO GAMES", "", "", 0x707070);
+      if (loaded) renderer.drawIdleClock();
       else renderer.splash(now, 1.0f, g_bootIp[0] ? g_bootIp : nullptr);
     }
   }

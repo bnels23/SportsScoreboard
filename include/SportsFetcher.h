@@ -34,15 +34,22 @@ inline String formatStart(time_t epoch, time_t now) {
   static const char* MON[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
   int h12 = t.tm_hour % 12;
   if (h12 == 0) h12 = 12;
-  char tm[12];
-  if (t.tm_min == 0) snprintf(tm, sizeof(tm), "%d%c", h12, t.tm_hour >= 12 ? 'P' : 'A');
-  else snprintf(tm, sizeof(tm), "%d:%02d%c", h12, t.tm_min, t.tm_hour >= 12 ? 'P' : 'A');
+  const char* ap = t.tm_hour >= 12 ? "PM" : "AM";
+  char tmStr[12];
+  if (t.tm_min == 0) snprintf(tmStr, sizeof(tmStr), "%d%s", h12, ap);
+  else snprintf(tmStr, sizeof(tmStr), "%d:%02d%s", h12, t.tm_min, ap);
   char out[24];
   bool sameDay = t.tm_yday == n.tm_yday && t.tm_year == n.tm_year;
   double diff = difftime(epoch, now);
-  if (sameDay) snprintf(out, sizeof(out), "%s", tm);
-  else if (diff < 6 * 86400.0) snprintf(out, sizeof(out), "%s %s", DOW[t.tm_wday], tm);
-  else snprintf(out, sizeof(out), "%s %d", MON[t.tm_mon], t.tm_mday);
+  if (sameDay) {
+    // "TODAY 12PM" (53px) and "TODAY 7:30PM" (62px) fit cleanly; use "TDY 12:30PM" (54px) for 2-digit hr + min.
+    const char* prefix = (h12 >= 10 && t.tm_min != 0) ? "TDY" : "TODAY";
+    snprintf(out, sizeof(out), "%s %s", prefix, tmStr);
+  } else if (diff < 6 * 86400.0) {
+    snprintf(out, sizeof(out), "%s %s", DOW[t.tm_wday], tmStr);
+  } else {
+    snprintf(out, sizeof(out), "%s %d", MON[t.tm_mon], t.tm_mday);
+  }
   return String(out);
 }
 
@@ -523,7 +530,13 @@ class SportsFetcher {
     g.lastScoreChangeMs = old->lastScoreChangeMs;
     g.lastClockChangeMs = old->lastClockChangeMs ? old->lastClockChangeMs : nowMs;
     g.lastFastPollMs = old->lastFastPollMs;
+    g.wentFinalMs = old->wentFinalMs;
     g.scoredSide = old->scoredSide;
+
+    // Record exact moment a live game finishes so RotationEngine can dwell longer on fresh finals.
+    if ((old->state == GS_LIVE || old->state == GS_BREAK) && g.state == GS_FINAL && g.wentFinalMs == 0) {
+      g.wentFinalMs = nowMs ? nowMs : 1;
+    }
 
     // Only flash when a team's score increases (never on downward replay corrections).
     bool scoreIncreased = (old->state != GS_PRE) && (g.awayScore > old->awayScore || g.homeScore > old->homeScore);
