@@ -35,6 +35,17 @@ constexpr int MATRIX_H = 32;
 constexpr int MIN_BRIGHTNESS = 10;
 constexpr int MAX_BRIGHTNESS = 220;
 
+// Memory / game-count guardrails: keep the ESP32 rock-solid 24/7 (esp32_hub75 DMA leaves little heap).
+constexpr int MIN_GAMES = 10;
+constexpr int MAX_NONFAV_GAMES = 40;
+constexpr int MAX_FAVORITE_GAMES = 12;
+constexpr int HARD_MAX_BOARD_GAMES = MAX_NONFAV_GAMES + MAX_FAVORITE_GAMES;
+constexpr int HARD_MAX_KEPT_GAMES = 56;
+constexpr int CONF_POOL_MAX = 28;
+constexpr int FAV_POOL_MAX = 12;
+constexpr uint32_t MIN_TLS_CONTIG_HEAP = 42000;
+constexpr uint32_t MIN_EXTRA_BOARD_HEAP = 52000;
+
 inline void copyStr(char* dst, size_t n, const char* src) {
   if (!dst || n == 0) return;
   if (!src) { dst[0] = '\0'; return; }
@@ -53,6 +64,23 @@ struct LeagueInfo {
   bool defaultOn;
   bool college;
 };
+
+// Forces order[] into a valid permutation of all leagues (drops invalid/duplicate, appends missing).
+inline void normalizeLeagueOrder(uint8_t order[L_COUNT]) {
+  uint8_t out[L_COUNT];
+  bool used[L_COUNT] = {false};
+  int n = 0;
+  for (int i = 0; i < L_COUNT; i++) {
+    uint8_t v = order[i];
+    if (v < L_COUNT && !used[v]) {
+      used[v] = true;
+      out[n++] = v;
+    }
+  }
+  for (int i = 0; i < L_COUNT; i++)
+    if (!used[i]) out[n++] = (uint8_t)i;
+  for (int i = 0; i < L_COUNT; i++) order[i] = out[i];
+}
 
 inline const LeagueInfo& leagueInfo(int i) {
   static const LeagueInfo T[L_COUNT] = {
@@ -128,7 +156,7 @@ struct Settings {
   bool userCustomized = false;
   int brightness = 160;
   int rotationSec = 7;
-  int maxGames = 48;
+  int maxGames = 32;
   uint8_t collegeScope = 1;   // 0 = Top 25 + Favorites, 1 = Power 4/5 + Top 25
   uint8_t prefConfMask = 0;   // PrefConfBit mask to sort preferred conferences first
   bool quietHoursEnabled = false;
@@ -142,6 +170,7 @@ struct Settings {
   String tzPosix = "CST6CDT,M3.2.0,M11.1.0";
   bool autoRemoteSync = true;
   bool leagueOn[L_COUNT];
+  uint8_t leagueOrder[L_COUNT];
   std::vector<FavoriteTeam> favorites;
 };
 
@@ -150,7 +179,10 @@ inline void setDefaultFavorites(Settings& s) { s.favorites.clear(); }
 
 inline Settings defaultSettings() {
   Settings s;
-  for (int i = 0; i < L_COUNT; i++) s.leagueOn[i] = leagueInfo(i).defaultOn;
+  for (int i = 0; i < L_COUNT; i++) {
+    s.leagueOn[i] = leagueInfo(i).defaultOn;
+    s.leagueOrder[i] = (uint8_t)i;
+  }
   setDefaultFavorites(s);
   return s;
 }

@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_ota_ops.h>
+#include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <time.h>
 #include "Config.h"
@@ -23,6 +24,21 @@ static bool g_otaConfirmed = false;
 static uint32_t splashUntil = 0, bootPressStart = 0, apStartMs = 0, wifiDownSince = 0, bootStartMs = 0;
 static volatile uint32_t g_wifiStableSince = 0;
 static char g_bootIp[20] = "";
+
+static const char* resetReasonStr(esp_reset_reason_t r) {
+  switch (r) {
+    case ESP_RST_POWERON: return "poweron";
+    case ESP_RST_EXT: return "ext";
+    case ESP_RST_SW: return "sw";
+    case ESP_RST_PANIC: return "panic";
+    case ESP_RST_INT_WDT: return "int_wdt";
+    case ESP_RST_TASK_WDT: return "task_wdt";
+    case ESP_RST_WDT: return "wdt";
+    case ESP_RST_BROWNOUT: return "brownout";
+    case ESP_RST_SDIO: return "sdio";
+    default: return "other";
+  }
+}
 
 static void applyTimezone() {
   String tz;
@@ -84,12 +100,18 @@ static void netTask(void*) {
     }
 
     if (app().forceSync) { app().forceSync = false; fetcher.resetConnection(); remote.syncConfig(true); }
-    if (app().forceOta) { app().forceOta = false; fetcher.resetConnection(); remote.checkFirmware(true); }
+    if (app().forceOta) {
+      app().forceOta = false;
+      fetcher.resetConnection();
+      if (ESP.getMaxAllocHeap() < MIN_EXTRA_BOARD_HEAP) fetcher.freeSecondaryCaches();
+      remote.checkFirmware(true);
+    }
     if (!didBootRemote && RemoteUpdater::clockReady() && isWifiStableForOta()) {
       // Power-on GitHub check once WiFi is stable: syncs generic config only if uncustomized, and checks OTA.
       didBootRemote = true;
       if (autoSync) {
         fetcher.resetConnection();
+        if (ESP.getMaxAllocHeap() < MIN_EXTRA_BOARD_HEAP) fetcher.freeSecondaryCaches();
         bool cfgOk = remote.syncConfig(false);
         RemoteUpdater::OtaResult otaRes = remote.checkFirmware(true);
         nextRemote = millis() + ((cfgOk && otaRes != RemoteUpdater::OtaResult::Failed) ? 6UL * 3600 * 1000 : 10UL * 60 * 1000);
@@ -99,6 +121,7 @@ static void netTask(void*) {
     } else if (autoSync && didBootRemote && didFullBoot && RemoteUpdater::clockReady() && isWifiStableForOta() &&
                (int32_t)(now - nextRemote) >= 0) {
       fetcher.resetConnection();
+      if (ESP.getMaxAllocHeap() < MIN_EXTRA_BOARD_HEAP) fetcher.freeSecondaryCaches();
       bool cfgOk = remote.syncConfig(false);
       RemoteUpdater::OtaResult otaRes = remote.checkFirmware(false);
       nextRemote = millis() + ((otaRes == RemoteUpdater::OtaResult::Failed || !cfgOk) ? 10UL * 60 * 1000
@@ -201,7 +224,9 @@ static void netTask(void*) {
 void setup() {
   Serial.begin(921600);
   delay(200);
-  logf("Scoreboard fw %s starting (hub75=%d)", FW_VERSION, USE_HUB75);
+  app().resetReason = resetReasonStr(esp_reset_reason());
+  logf("Scoreboard fw %s starting (hub75=%d, reset=%s, heap=%u, maxBlk=%u)", FW_VERSION, USE_HUB75,
+       app().resetReason, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
   Serial.flush();
   pinMode(Pins::BOOT_BTN, INPUT_PULLUP);
   fb.begin();
@@ -260,7 +285,7 @@ void setup() {
     if (!ntpStarted) configTzTime(app().settings.tzPosix.c_str(), "time.google.com", "pool.ntp.org", "time.nist.gov");
     portal.startMdns(host);
     kickNetWatchdog();
-    xTaskCreatePinnedToCore(netTask, "net", 20480, nullptr, 1, nullptr, 0);
+    xTaskCreatePinnedToCore(netTask, "net", 16384, nullptr, 1, nullptr, 0);
   } else {
     portal.startAp();
     apStartMs = millis();
@@ -405,7 +430,7 @@ void loop() {
       app().forceNextGame = false;
       if (stepNext) app().pinnedGameKey[0] = '\0';
       have = rotation.current(app().games, now, dwell, g, slotElapsed, &hasMultiple, stepNext, &slotDwell,
-                              app().pinnedGameKey);
+                              app().pinnedGameKey, app().settings.leagueOrder);
       app().activeGameKey = have ? g.key : "";
       favLive = RotationEngine::hasLiveFavorite(app().games);
     }

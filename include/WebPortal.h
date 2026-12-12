@@ -3,6 +3,7 @@
 #include <WebServer.h>
 #include <WiFi.h>
 #include <algorithm>
+#include <esp_task_wdt.h>
 #include "CaptiveDns.h"
 #include "FrameBuffer.h"
 #include "RemoteUpdater.h"
@@ -599,6 +600,14 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
   padding:9px 0;
   border-bottom:1px solid var(--border);
 }
+.league-list{display:flex;flex-direction:column;border-top:1px solid var(--border)}
+.league-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}
+.league-rank{width:18px;font-size:var(--text-sm);color:var(--muted);text-align:right}
+.league-row .toggle-title{flex:1 1 auto;min-width:0}
+.league-ord{display:flex;gap:4px}
+.ord-btn{width:32px;height:32px;border:1px solid var(--border-strong);background:var(--surface);color:var(--ink);border-radius:7px;font-size:1rem;line-height:1;cursor:pointer}
+.ord-btn:hover:not(:disabled){border-color:var(--ink);background:var(--surface-alt)}
+.ord-btn:disabled{opacity:0.35;cursor:default}
 
 /* Favorite teams clean table rows */
 .fav-list{
@@ -828,10 +837,10 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
         <div class="field">
           <div class="field-head">
             <label for="maxGames">Other games in rotation</label>
-            <span id="mv" class="field-val num">48 max</span>
+            <span id="mv" class="field-val num">32 max</span>
           </div>
-          <input type="range" id="maxGames" min="10" max="64">
-          <p class="hint">Favorite teams always stay in rotation above this limit.</p>
+          <input type="range" id="maxGames" min="10" max="40">
+          <p class="hint">Capped at 40 other games (+ up to 12 favorites) so ESP32 memory stays rock-solid 24/7.</p>
         </div>
 
         <div class="divider"></div>
@@ -927,8 +936,8 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
     <div class="col">
       <div id="leagues-sec" class="panel">
         <h2>Leagues</h2>
-        <p class="hint">Choose which leagues the scoreboard fetches from ESPN. NFL shows the full weekly slate.</p>
-        <div id="leagues" class="league-grid"></div>
+        <p class="hint">Toggle leagues on or off, and use the arrows to set the order for final and upcoming games (after favorite teams). Live games always use live priority.</p>
+        <div id="leagues" class="league-list"></div>
         <div class="divider"></div>
         <div class="field">
           <label for="collegeScope">College game coverage (CFB, MBB, WBB)</label>
@@ -1003,9 +1012,13 @@ function markDirty(){const n=$('sv');n.textContent='Unsaved changes';n.className
 
 LG.forEach(k=>{
   $('fl').insertAdjacentHTML('beforeend',`<option value="${k}">${LN[k]}</option>`);
-  $('leagues').insertAdjacentHTML('beforeend',
-    `<label class="toggle-row" for="lg_${k}"><span class="toggle-title">${LN[k]}</span><span class="switch"><input type="checkbox" id="lg_${k}"><span class="switch-track"></span></span></label>`);
 });
+function normOrder(o){const seen={},r=[];(o||[]).forEach(k=>{if(LG.includes(k)&&!seen[k]){seen[k]=1;r.push(k)}});LG.forEach(k=>{if(!seen[k])r.push(k)});return r}
+function renderLeagues(){
+  S.leagueOrder=normOrder(S.leagueOrder);S.leagues=S.leagues||{};
+  $('leagues').innerHTML=S.leagueOrder.map((k,i)=>`<div class="league-row"><span class="league-rank num">${i+1}</span><span class="toggle-title">${LN[k]}</span><span class="league-ord"><button type="button" class="ord-btn" aria-label="Move ${LN[k]} up" ${i===0?'disabled':''} onclick="moveLeague(${i},-1)">&uarr;</button><button type="button" class="ord-btn" aria-label="Move ${LN[k]} down" ${i===LG.length-1?'disabled':''} onclick="moveLeague(${i},1)">&darr;</button></span><label class="switch"><input type="checkbox" id="lg_${k}" ${S.leagues[k]?'checked':''} onchange="S.leagues['${k}']=this.checked;markDirty()"><span class="switch-track"></span></label></div>`).join('');
+}
+function moveLeague(i,d){const o=S.leagueOrder,j=i+d;if(j<0||j>=o.length)return;const t=o[i];o[i]=o[j];o[j]=t;renderLeagues();markDirty()}
 
 function renderFavs(){
   const list=S.favorites||[];
@@ -1089,7 +1102,7 @@ function fill(){
   $('collegeScope').value=String(S.collegeScope===0?0:1);
   const pm=S.prefConfMask||0;
   PC_BITS.forEach(b=>$('pc_'+b).checked=!!(pm&b));
-  LG.forEach(k=>$('lg_'+k).checked=!!(S.leagues&&S.leagues[k]));
+  renderLeagues();
   updateSliderLabels();
   syncDimUi();
   syncQuietUi();
@@ -1114,7 +1127,7 @@ function save(){
   S.prefConfMask=PC_BITS.reduce((acc,b)=>acc+($('pc_'+b).checked?b:0),0);
   ['quietHoursEnabled','dimModeEnabled','autoRemoteSync'].forEach(k=>S[k]=$(k).checked);
   S.leagues=S.leagues||{};
-  LG.forEach(k=>S.leagues[k]=$('lg_'+k).checked);
+  S.leagueOrder=normOrder(S.leagueOrder);
   const n=$('sv'),btn=$('saveBtn');
   n.textContent='Saving...';n.className='save-note';
   btn.textContent='Saving...';
@@ -1150,7 +1163,6 @@ $('fq').oninput=renderTeamHits;
 $('fl').onchange=renderTeamHits;
 ['tz','collegeScope','dimStart','dimEnd','quietStart','quietEnd','autoRemoteSync'].forEach(k=>$(k).onchange=markDirty);
 PC_BITS.forEach(b=>$('pc_'+b).onchange=markDirty);
-LG.forEach(k=>$('lg_'+k).onchange=markDirty);
 
 function nextGame(){post('/api/rotation/next').then(()=>{setTimeout(frame,80);setTimeout(info,150)})}
 function togglePin(k){const next=(pinnedKey===k)?'':k;post('/api/pin',{key:next}).then(()=>{pinnedKey=next;if(lastGames.length)renderGames(lastGames);setTimeout(frame,80);setTimeout(info,150)})}
@@ -1269,6 +1281,18 @@ setInterval(loadGames,10000);
 </script>
 </body>
 </html>)rawliteral";
+
+// Copies src into dst JSON-escaped (drops control chars, escapes quote/backslash). Always NUL-terminates.
+static void jsonEscapeCopy(char* dst, size_t dstLen, const char* src) {
+  size_t o = 0;
+  for (size_t i = 0; src && src[i] && o + 2 < dstLen; i++) {
+    unsigned char c = (unsigned char)src[i];
+    if (c < 0x20 || c > 0x7E) continue;
+    if (c == '"' || c == '\\') dst[o++] = '\\';
+    dst[o++] = (char)c;
+  }
+  if (dstLen) dst[o] = '\0';
+}
 
 class WebPortal {
  public:
@@ -1447,6 +1471,8 @@ class WebPortal {
         d["pinnedKey"] = app().pinnedGameKey;
         d["heap"] = (uint32_t)ESP.getFreeHeap();
         d["maxAlloc"] = (uint32_t)ESP.getMaxAllocHeap();
+        d["minHeap"] = (uint32_t)ESP.getMinFreeHeap();
+        d["reset"] = app().resetReason;
       }
       String out;
       serializeJson(d, out);
@@ -1455,41 +1481,46 @@ class WebPortal {
       server.send(200, "application/json", out);
     });
 
+    // Streamed one game at a time: peak heap stays under 0.5 KB regardless of game count.
     server.on("/api/games", HTTP_GET, [this]() {
-      JsonDocument d;
-      JsonArray a = d.to<JsonArray>();
-      {
-        LockGuard g;
-        for (auto& gm : app().games) {
-          JsonObject o = a.add<JsonObject>();
-          o["key"] = gm.key;
-          o["league"] = leagueInfo(gm.league).tag;
-          o["away"] = gm.awayAbbr;
-          o["home"] = gm.homeAbbr;
-          o["awayScore"] = gm.awayScore;
-          o["homeScore"] = gm.homeScore;
-          o["awayRank"] = gm.awayRank;
-          o["homeRank"] = gm.homeRank;
-          char cbuf[8];
-          snprintf(cbuf, sizeof(cbuf), "#%06X", (unsigned)gm.awayColor);
-          o["awayColor"] = cbuf;
-          snprintf(cbuf, sizeof(cbuf), "#%06X", (unsigned)gm.homeColor);
-          o["homeColor"] = cbuf;
-          o["status"] = gm.statusText;
-          o["state"] = gm.state == GS_PRE ? "pre" : (gm.state == GS_FINAL ? "final" : (gm.state == GS_BREAK ? "break" : "live"));
-          o["fav"] = gm.isFavorite;
-          o["primetime"] = gm.isPrimetime;
-          o["crunch"] = gm.isCrunchTime;
-          o["upset"] = gm.isUpsetAlert;
-          o["priority"] = gm.priority;
-          o["broadcast"] = gm.broadcast;
-        }
-      }
-      String out;
-      serializeJson(d, out);
       server.sendHeader("Cache-Control", "no-store");
       server.sendHeader("Connection", "close");
-      server.send(200, "application/json", out);
+      server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+      server.send(200, "application/json", "");
+      server.sendContent("[");
+      size_t n = 0;
+      {
+        LockGuard g;
+        n = app().games.size();
+      }
+      for (size_t i = 0; i < n; i++) {
+        GameInfo gm;
+        {
+          LockGuard g;
+          if (i >= app().games.size()) break;
+          gm = app().games[i];
+        }
+        char key[40], away[20], home[20], status[40], bc[20];
+        jsonEscapeCopy(key, sizeof(key), gm.key);
+        jsonEscapeCopy(away, sizeof(away), gm.awayAbbr);
+        jsonEscapeCopy(home, sizeof(home), gm.homeAbbr);
+        jsonEscapeCopy(status, sizeof(status), gm.statusText);
+        jsonEscapeCopy(bc, sizeof(bc), gm.broadcast);
+        const char* st = gm.state == GS_PRE ? "pre" : (gm.state == GS_FINAL ? "final" : (gm.state == GS_BREAK ? "break" : "live"));
+        char chunk[420];
+        snprintf(chunk, sizeof(chunk),
+                 "%s{\"key\":\"%s\",\"league\":\"%s\",\"away\":\"%s\",\"home\":\"%s\",\"awayScore\":%d,\"homeScore\":%d,"
+                 "\"awayRank\":%d,\"homeRank\":%d,\"awayColor\":\"#%06X\",\"homeColor\":\"#%06X\",\"status\":\"%s\","
+                 "\"state\":\"%s\",\"fav\":%s,\"primetime\":%s,\"crunch\":%s,\"upset\":%s,\"priority\":%d,\"broadcast\":\"%s\"}",
+                 i ? "," : "", key, leagueInfo(gm.league).tag, away, home, gm.awayScore, gm.homeScore, gm.awayRank,
+                 gm.homeRank, (unsigned)(gm.awayColor & 0xFFFFFF), (unsigned)(gm.homeColor & 0xFFFFFF), status, st,
+                 gm.isFavorite ? "true" : "false", gm.isPrimetime ? "true" : "false", gm.isCrunchTime ? "true" : "false",
+                 gm.isUpsetAlert ? "true" : "false", gm.priority, bc);
+        server.sendContent(chunk);  // outside LockGuard: slow clients never block the network task
+        esp_task_wdt_reset();
+      }
+      server.sendContent("]");
+      server.sendContent("");
     });
 
     server.on("/api/rotation/next", HTTP_POST, [this]() {
@@ -1552,6 +1583,7 @@ class WebPortal {
         for (int i = 0; i < L_COUNT; i++) prevLeagues[i] = cur.leagueOn[i];
         std::vector<FavoriteTeam> prevFavs = cur.favorites;
         settingsFromJson(cur, d, false);
+        d.clear();  // free the incoming document BEFORE storage.save() builds its own
         bool needRefetch = prevTz != cur.tzPosix || prevMax != cur.maxGames || prevScope != cur.collegeScope ||
                            prevConf != cur.prefConfMask || prevFavs.size() != cur.favorites.size();
         for (int i = 0; i < L_COUNT && !needRefetch; i++) needRefetch = prevLeagues[i] != cur.leagueOn[i];

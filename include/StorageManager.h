@@ -75,7 +75,7 @@ inline void settingsToJson(const Settings& s, JsonDocument& d) {
   d["userCustomized"] = s.userCustomized;
   d["brightness"] = constrain(s.brightness, MIN_BRIGHTNESS, MAX_BRIGHTNESS);
   d["rotationSec"] = s.rotationSec;
-  d["maxGames"] = s.maxGames;
+  d["maxGames"] = constrain(s.maxGames, MIN_GAMES, MAX_NONFAV_GAMES);
   d["collegeScope"] = (int)s.collegeScope;
   d["prefConfMask"] = (int)s.prefConfMask;
   d["quietHoursEnabled"] = s.quietHoursEnabled;
@@ -90,6 +90,13 @@ inline void settingsToJson(const Settings& s, JsonDocument& d) {
   d["autoRemoteSync"] = s.autoRemoteSync;
   JsonObject l = d["leagues"].to<JsonObject>();
   for (int i = 0; i < L_COUNT; i++) l[leagueInfo(i).key] = s.leagueOn[i];
+  {
+    uint8_t ord[L_COUNT];
+    memcpy(ord, s.leagueOrder, L_COUNT);
+    normalizeLeagueOrder(ord);
+    JsonArray lo = d["leagueOrder"].to<JsonArray>();
+    for (int i = 0; i < L_COUNT; i++) lo.add(leagueInfo(ord[i]).key);
+  }
   JsonArray f = d["favorites"].to<JsonArray>();
   for (auto& t : s.favorites) {
     JsonObject o = f.add<JsonObject>();
@@ -105,7 +112,7 @@ inline void settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
   if (d["userCustomized"].is<bool>() && !remote) s.userCustomized = d["userCustomized"];
   if (d["brightness"].is<int>()) s.brightness = constrain((int)d["brightness"], MIN_BRIGHTNESS, MAX_BRIGHTNESS);
   if (d["rotationSec"].is<int>()) s.rotationSec = constrain((int)d["rotationSec"], 3, 30);
-  if (d["maxGames"].is<int>()) s.maxGames = constrain((int)d["maxGames"], 10, 64);
+  if (d["maxGames"].is<int>()) s.maxGames = constrain((int)d["maxGames"], MIN_GAMES, MAX_NONFAV_GAMES);
   if (d["collegeScope"].is<int>()) s.collegeScope = (uint8_t)constrain((int)d["collegeScope"], 0, 1);
   if (d["prefConfMask"].is<int>()) s.prefConfMask = (uint8_t)((int)d["prefConfMask"] & 0x1F);
   if (d["quietHoursEnabled"].is<bool>()) s.quietHoursEnabled = d["quietHoursEnabled"];
@@ -126,6 +133,19 @@ inline void settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
       if (i >= 0 && kv.value().is<bool>()) s.leagueOn[i] = kv.value();
     }
   }
+  if (d["leagueOrder"].is<JsonArrayConst>()) {
+    uint8_t ord[L_COUNT];
+    int n = 0;
+    for (JsonVariantConst v : d["leagueOrder"].as<JsonArrayConst>()) {
+      if (n >= L_COUNT) break;
+      int li = leagueFromKey(v | "");
+      ord[n++] = (li >= 0) ? (uint8_t)li : (uint8_t)255;
+    }
+    for (; n < L_COUNT; n++) ord[n] = 255;
+    normalizeLeagueOrder(ord);
+    memcpy(s.leagueOrder, ord, L_COUNT);
+  }
+  normalizeLeagueOrder(s.leagueOrder);
   if (d["favorites"].is<JsonArrayConst>()) {
     s.favorites.clear();
     for (JsonVariantConst v : d["favorites"].as<JsonArrayConst>()) {

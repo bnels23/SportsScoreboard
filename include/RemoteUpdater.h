@@ -25,6 +25,7 @@ struct AppState {
   String remoteStatus = "not checked yet";
   String fetchStatus = "starting";
   uint32_t lastFetchMs = 0;
+  const char* resetReason = "unknown";
 };
 inline AppState& app() {
   static AppState a;
@@ -78,6 +79,10 @@ class RemoteUpdater {
   static bool getJson(const String& url, JsonDocument& doc) {
     if (!clockReady()) {
       setStatus("waiting for clock sync");
+      return false;
+    }
+    if (ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) {
+      setStatus("deferred: low contiguous heap");
       return false;
     }
     WiFiClientSecure client;
@@ -145,7 +150,7 @@ class RemoteUpdater {
       setStatus("OTA failed: no inactive partition");
       return false;
     }
-    if (ESP.getMaxAllocHeap() < 45000) {
+    if (ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) {
       setStatus("OTA deferred: low contiguous heap");
       return false;
     }

@@ -40,7 +40,8 @@ class RotationEngine {
 
   bool current(const std::vector<GameInfo>& games, uint32_t now, uint32_t baseDwellMs, GameInfo& out,
                uint32_t& slotElapsed, bool* hasMultiple = nullptr, bool forceNext = false,
-               uint32_t* slotDwellOut = nullptr, const char* pinnedKey = nullptr) {
+               uint32_t* slotDwellOut = nullptr, const char* pinnedKey = nullptr,
+               const uint8_t* leagueOrder = nullptr) {
     struct Slot {
       int idx;
       uint32_t dwellMs;
@@ -209,7 +210,11 @@ class RotationEngine {
 
       // Block 2: Each sport in order — full NFL slate (up to 16), generous Power 4/5 college (up to 12), others (8).
       std::vector<Slot> body;
-      for (int li = 0; li < L_COUNT; li++) {
+      uint8_t order[L_COUNT];
+      for (int i = 0; i < L_COUNT; i++) order[i] = leagueOrder ? leagueOrder[i] : (uint8_t)i;
+      normalizeLeagueOrder(order);
+      for (int oi = 0; oi < L_COUNT; oi++) {
+        int li = (int)order[oi];
         int maxFin = (li == L_NFL) ? 16 : (leagueInfo(li).college ? 12 : 8);
         int maxPre = (li == L_NFL) ? 16 : (leagueInfo(li).college ? 12 : 8);
 

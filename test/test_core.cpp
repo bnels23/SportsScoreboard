@@ -225,7 +225,52 @@ static void testSemverAndSplashRender() {
   printf("[PASS] semver, splash IP (%d px), & idle clock (%d px)\n", litIpPixels, litClock);
 }
 
+static void testMemoryGuardsAndLeagueOrder() {
+  assert(MIN_GAMES == 10 && MAX_NONFAV_GAMES == 40 && HARD_MAX_BOARD_GAMES == 52);
+  assert(defaultSettings().maxGames == 32);
+  uint8_t o[L_COUNT] = {3, 3, 200, 0, 0, 1, 1, 2};
+  normalizeLeagueOrder(o);
+  uint8_t expect[L_COUNT] = {3, 0, 1, 2, 4, 5, 6, 7};
+  for (int i = 0; i < L_COUNT; i++) assert(o[i] == expect[i]);
+
+  auto mk = [](const char* key, LeagueId lg, GameState st, bool fav) {
+    GameInfo g;
+    copyStr(g.key, sizeof(g.key), key);
+    g.league = lg;
+    g.state = st;
+    g.isFavorite = fav;
+    return g;
+  };
+  std::vector<GameInfo> games;
+  games.push_back(mk("0:10", L_NFL, GS_FINAL, false));
+  games.push_back(mk("1:11", L_CFB, GS_FINAL, false));
+  games.push_back(mk("3:12", L_WCBB, GS_FINAL, false));
+  games.push_back(mk("2:13", L_CBB, GS_FINAL, false));
+  games.push_back(mk("2:1", L_CBB, GS_FINAL, true));
+  uint8_t order[L_COUNT] = {L_WCBB, L_CBB, L_NFL, L_CFB, L_WNBA, L_MLB, L_NBA, L_NHL};
+
+  RotationEngine rot;
+  GameInfo out;
+  uint32_t elapsed = 0, dw = 0;
+  bool multi = false;
+  const char* want[5] = {"2:1", "3:12", "2:13", "0:10", "1:11"};
+  uint32_t t = 1000;
+  for (int i = 0; i < 5; i++) {
+    assert(rot.current(games, t, 7000, out, elapsed, &multi, i > 0, &dw, nullptr, order));
+    assert(strEq(out.key, want[i]));
+    t += 8000;
+  }
+
+  // A live non-featured NFL game still outranks finals regardless of league order.
+  games.push_back(mk("0:99", L_NFL, GS_LIVE, false));
+  RotationEngine rot2;
+  assert(rot2.current(games, 1000, 7000, out, elapsed, &multi, false, &dw, nullptr, order));
+  assert(strEq(out.key, "0:99"));
+  printf("[PASS] memory ceilings, league order permutation & favorite-first user-ordered rotation\n");
+}
+
 int main() {
+  testMemoryGuardsAndLeagueOrder();
   testGenericDefaultsAndBrightness();
   testCopyStrAndLayoutWidths();
   testStaleRegressionGuard();
