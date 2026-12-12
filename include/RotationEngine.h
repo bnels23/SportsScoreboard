@@ -261,12 +261,20 @@ class RotationEngine {
       }
     } else if (!featBreak.empty()) {
       // CASE 3: Big game(s) at end-of-quarter / halftime / delay -> peek at up to 3 other live games (or finals/upcoming).
-      for (int i : featBreak) cycle.push_back({i, baseDwellMs});
+      uint32_t brkDwell = (baseDwellMs * 4UL) / 3UL;
+      if (brkDwell > 15000UL) brkDwell = 15000UL;
+      for (int i : featBreak) cycle.push_back({i, brkDwell});
       if (!otherLive.empty()) {
         size_t nPeek = otherLive.size() < 3 ? otherLive.size() : 3;
         size_t start = peekIdx % otherLive.size();
         for (size_t k = 0; k < nPeek; k++) {
-          cycle.push_back({otherLive[(start + k) % otherLive.size()], baseDwellMs});
+          int idx = otherLive[(start + k) % otherLive.size()];
+          uint32_t d = baseDwellMs;
+          if (games[idx].isCrunchTime || games[idx].isUpsetAlert) {
+            d = baseDwellMs + 2500UL;
+            if (d > 11000UL) d = 11000UL;
+          }
+          cycle.push_back({idx, d});
         }
         peekAdvance = nPeek;
       } else {
@@ -286,8 +294,11 @@ class RotationEngine {
           }
         }
       }
-      uint32_t d = smallCycleDwell(baseDwellMs, cycle.size());
-      for (auto& sl : cycle) sl.dwellMs = d;
+      if (cycle.size() <= 2) {
+        uint32_t d = smallCycleDwell(baseDwellMs, cycle.size());
+        for (auto& sl : cycle)
+          if (sl.dwellMs < d) sl.dwellMs = d;
+      }
     } else if (!freshFeatFinal.empty()) {
       // CASE 3b: A big game just went FINAL (< 45s ago) -> hold it so you don't miss the final score!
       for (int i : freshFeatFinal) cycle.push_back({i, 45000UL});
