@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 download.png
 dist/
+result.json
+test/*.exe
