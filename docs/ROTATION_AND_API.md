@@ -52,7 +52,7 @@ All endpoints are served on port `80` by `WebPortal` (`include/WebPortal.h`). Ev
 |---|---|---|
 | `GET` | `/` | Main Web Portal UI (or WiFi setup page in AP mode). |
 | `GET` | `/dashboard` | Always serves the full dashboard UI (even in AP mode). |
-| `GET` | `/api/frame` | Returns the current 64×32 matrix as `4096` raw big-endian RGB565 bytes (`application/octet-stream`). Returns `204 No Content` during setup, pairing, or below 46,000 free bytes. |
+| `GET` | `/api/frame` | Returns the current 64×32 matrix as `4096` raw big-endian RGB565 bytes (`application/octet-stream`). Returns `204 No Content` during setup or below 46,000 free bytes. |
 | `GET` | `/api/state` | Live telemetry JSON: `fw`, `hostname`, `ip`, `rssi`, `apMode`, `games`, `fetch`, `remote`, `activeKey`, `pinnedKey`, `heap`, `maxAlloc`, `minHeap`, `reset`. |
 | `GET` | `/api/games` | Chunked JSON array of all games currently on the board (`key`, `league`, `away`, `home`, `awayScore`, `homeScore`, `awayRank`, `homeRank`, `awayColor`, `homeColor`, `status`, `state`, `fav`, `primetime`, `crunch`, `upset`, `priority`, `broadcast`). Returns `204` while Core 0 TLS is busy or free heap < 55 KB. |
 | `GET` | `/api/settings` | Returns the board's persisted `Settings` JSON from memory/NVS. |
@@ -61,13 +61,17 @@ All endpoints are served on port `80` by `WebPortal` (`include/WebPortal.h`). Ev
 | `POST` | `/api/pin` | Pins a specific game (`{"key":"2:401234567"}`) or unpins (`{"key":""}`). |
 | `POST` | `/api/ota/check` | Queues a firmware check. Known featured games defer installation. |
 | `GET` | `/api/wifi/scan` | Setup network only. Non-blocking WiFi scan. Returns `202 {"scanning":true}` while scanning or `200 {"scanning":false,"networks":[...]}`. Pass `?fresh=1` to force a new scan. |
-| `POST` | `/api/wifi/save` | Setup network only. Saves WiFi credentials (`{"ssid":"...","pass":"..."}`) to NVS and reboots onto the network (`pass` must be 8–63 chars or empty for open networks). |
+| `POST` | `/api/wifi/profiles` | Station mode. Send `{}` to list saved network names and the current SSID. Passwords stay on the board. |
+| `POST` | `/api/wifi/forget` | Station mode. Send `{"ssid":"..."}` to forget an inactive network. |
+| `POST` | `/api/wifi/save` | Setup network only. Stages WiFi credentials (`{"ssid":"...","pass":"..."}`) to NVS and reboots onto the network (`pass` must be 8–63 chars or empty for open networks). |
 
-### Local sessions and diagnostics
+### Local dashboard and diagnostics
 
-The dashboard uses plain HTTP on a trusted LAN. Read-only dashboard requests need no session. For writes, POST an empty JSON object to /api/pair. Read the six digits on the physical display or USB simulator, then POST a JSON object with a string field named code to the same endpoint within 60 seconds. Send the returned token in X-Board-Session for the next 15 minutes. A new pairing replaces the previous token. Five wrong attempts cancel the code. New codes are rate limited to one per 90 seconds.
+The dashboard uses plain HTTP on a trusted LAN. All POST endpoints enforce same-origin CSRF checks (`Origin` matches `Host`) and payload size limits.
 
-POST /api/wifi/setup with a session to reboot into the password-protected setup network. WiFi scanning and password submission are available only in setup mode. The setup page needs no separate session. Never send WiFi passwords through the station dashboard.
+The board stores up to eight distinct SSIDs. A successful connection commits a staged password. A failed trial falls back to saved networks.
+
+POST /api/wifi/setup to reboot into the password-protected setup network. WiFi scanning and password submission are available only in setup mode. Never send WiFi passwords through the station dashboard.
 
 State includes target, uptimeSec, ready, mode, fetchAgeSec and sweepAgeSec. A negative age indicates no successful sample yet. The first age includes live focus polls. The second tracks successful primary board requests. Cached games do not reset these ages.
 

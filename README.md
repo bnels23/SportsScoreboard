@@ -48,11 +48,12 @@ python -m platformio run -e esp32_hub75 -t upload
 
 1. On first boot (or if saved WiFi is unreachable), the display cycles `SETUP WIFI`, `JOIN SCOREBOARD SETUP`, a unique 8-character password, and `OPEN 192.168.4.1`.
 2. Join the **`Scoreboard-Setup`** WiFi network from your phone or laptop using the password shown on the display.
-3. Open `http://192.168.4.1` (captive portal opens automatically on most phones), pick your WiFi network, enter the password, and click **Save and reboot**.
+3. Open `http://192.168.4.1` (captive portal opens automatically on most phones), pick your WiFi network, enter the password, and click **Save & connect**.
 4. Once connected, the board briefly displays its IP address on the splash screen and starts mDNS at **`http://scoreboard.local`** (or `http://<custom-hostname>.local` if renamed).
-5. **Pair to edit** — The first change asks for a six-digit code from the matrix or USB simulator. Enter it within 60 seconds. The WiFi mirror pauses during pairing. The browser tab has write access for 15 minutes. Use a trusted private network because local HTTP traffic is unencrypted.
-6. **Change WiFi** — Select **Restart in setup mode** or hold BOOT for five seconds and release it. Join the setup network using the new display password. The old WiFi credentials remain until you save a replacement. With saved credentials, the board retries the saved network after five minutes in setup.
-7. **Idle clock** — Disable every league and save to show only the clock after time sync. Brightness changes also take effect on Save.
+   The dashboard allows edits without a pairing code. Use a trusted network where everyone who can reach the board may change its settings.
+
+5. **Add a location** — Open **Settings → WiFi & board name → Add WiFi network** or hold BOOT for five seconds and release. Repeat steps 2–3. The board remembers up to eight networks, tries the most recent first, and returns to setup if none connect. It retries after five minutes. A failed password leaves working credentials intact. When full, forget an inactive network before adding another.
+6. **Idle clock** — Disable every league and save to show only the clock after time sync. Brightness changes also take effect on Save.
 
 ---
 
@@ -70,7 +71,7 @@ python -m platformio run -e esp32_hub75 -t upload
 
 ## Building & Testing Locally
 
-Run the embedded portal tests with Node.js 20+ using **node test/test_portal.js**. Install Python 3 with Tk and pyserial for the desktop simulator.
+Run the portal tests from the project root using Node.js 20+ and Python 3. Install Playwright with `npm install --no-save --package-lock=false playwright`. On Windows the tests use Microsoft Edge. On other platforms run `npx playwright install chromium`. Then run `node test/test_portal.js`. Install Python 3 with Tk and pyserial for the desktop simulator.
 
 - **Run native C++ unit tests** (rotation logic, 4-tier idle order, halftime/thriller rules, LED color calibration, layout widths, stale-data guard, semver):
   ```powershell
@@ -98,6 +99,7 @@ SportsScoreboard/
 ├── src/main.cpp               # Boot, dual-core task setup, Core 0 netTask, Core 1 display/portal loop
 ├── include/                   # Core firmware headers (Config, SportsFetcher, RotationEngine,
 │                              # DisplayRenderer, FrameBuffer, WebPortal, StorageManager, RemoteUpdater, ...)
+├── web/                       # Game Time portal source, bundled by tools/portal_assets.py
 ├── test/                      # Native C++ unit test suite (test_core.cpp) + Arduino shim
 ├── simulator/matrix_sim.py    # Desktop 64x32 LED matrix simulator (USB serial or WiFi HTTP)
 ├── remote/

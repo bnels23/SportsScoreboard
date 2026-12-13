@@ -4,6 +4,10 @@ This document describes the internal architecture, memory safety guarantees, net
 
 ---
 
+## Game Time display
+
+The phone renders each pixel of the board’s 64×32 RGB565 frame as a 3D LED lens in `web/dome.js`. The dashboard polls `/api/frame` while the preview is visible. The firmware serves one compressed page with the local Diode font embedded.
+
 ## Module Map
 
 | File | Responsibility |
@@ -15,7 +19,7 @@ This document describes the internal architecture, memory safety guarantees, net
 | `include/DisplayRenderer.h` | 64×32 layout engine for live/pregame/final cards, splash screen with boot IP, idle clock, score flashes, status & broadcast badges |
 | `include/FrameBuffer.h` | 64×32 RGB888 software framebuffer, HUB75 DMA panel output (`USE_HUB75=1`), serial frame streamer (`ENABLE_SERIAL_STREAM=1`), RGB565 web mirror export, primary-first HSV LED color calibration |
 | `include/Font5x7.h` | Compact 5×7 and 3×5 bitmap pixel fonts tuned for 64×32 legibility |
-| `include/WebPortal.h` | Single-page HTML/CSS/JS Web Portal (`INDEX_HTML`, `SETUP_HTML`), ESP32 `WebServer` REST API, CSRF origin checks, async WiFi scanning, mDNS |
+| `include/WebPortal.h` | Game Time portal from `web/` (gzip in flash, streamed decompression for legacy clients), `SETUP_HTML`, ESP32 `WebServer` REST API, CSRF origin checks, async WiFi scanning, mDNS |
 | `include/CaptiveDns.h` | Lightweight DNS server (`UDP 53`) redirecting all domains to `192.168.4.1` during `Scoreboard-Setup` AP mode |
 | `include/StorageManager.h` | Settings serialization/validation and ESP-IDF NVS (`Preferences`) persistence with one-time LittleFS migration + read-back verification |
 | `include/RemoteUpdater.h` | `AppState` shared state and secure GitHub Releases OTA updater (`RootCerts.h` TLS verification, URL allowlist, streaming SHA-256) |
@@ -85,7 +89,7 @@ Settings are stored per board in ESP-IDF Non-Volatile Storage (`Preferences`) ra
 
 - **Namespace `"cfg"`, key `"json"`:** Full JSON-serialized `Settings` object, written and immediately read back to verify persistence before `POST /api/settings` returns HTTP 200.
 - **One-time migration:** On first boot after upgrading from older LittleFS-based firmware, `StorageManager::load()` migrates `/settings.json` from LittleFS into NVS automatically.
-- **WiFi storage** — A verified single NVS network value contains both fields. Older ssid and pass keys are read until a successful replacement. Each setup session generates a new eight-character passphrase. Holding BOOT for five seconds requests setup once.
+- **WiFi storage** — A versioned 780-byte table holds up to eight networks in NVS. Legacy credentials migrate at boot. New credentials are staged separately until the station connects. Successful networks move to the front. The board reads the table on demand and only writes it when it changes. Each setup session generates a new eight-character passphrase. Holding BOOT for five seconds requests setup once.
 - **Factory defaults:** New boards start with zero hardcoded personal favorites (`setDefaultFavorites` clears the list), `hostname = "scoreboard"`, and default leagues enabled (`NFL`, `CFB`, `MBB`, `WBB`, `WNBA`).
 
 ---

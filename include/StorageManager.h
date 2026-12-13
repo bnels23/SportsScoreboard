@@ -4,6 +4,7 @@
 #include <Preferences.h>
 #include <esp_system.h>
 #include "Config.h"
+#include "WifiProfiles.h"
 
 inline int leagueFromKey(const char* k) {
   for (int i = 0; i < L_COUNT; i++)
@@ -161,13 +162,13 @@ inline void settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
 
 class StorageManager {
  public:
-  Preferences prefs;
 
   void begin() {
     if (!LittleFS.begin(true)) logf("LittleFS mount failed");
   }
 
   Settings load() {
+    Preferences prefs;
     Settings s = defaultSettings();
     // Primary storage: ESP-IDF NVS (CRC-protected, atomic, fast — same rock-solid store as WiFi creds).
     prefs.begin("cfg", true);
@@ -203,12 +204,13 @@ class StorageManager {
   }
 
   bool save(const Settings& s) {
+    Preferences prefs;
     JsonDocument d;
     settingsToJson(s, d);
     String out;
-    out.reserve(1024);
     if (d.overflowed()) return false;
     size_t expected = measureJson(d);
+    if (!out.reserve(expected)) return false;
     size_t n = serializeJson(d, out);
     if (n != expected) return false;
     d.clear();
@@ -228,37 +230,102 @@ class StorageManager {
     return true;
   }
 
-  // A single NVS value keeps the SSID and password in the same atomic commit.
-  // Existing installations keep using their original keys until the first successful save.
-  bool getWifi(String& ssid, String& pass) {
-    if (!prefs.begin("wifi", true)) return false;
-    String pair = prefs.isKey("network") ? prefs.getString("network", "") : String();
-    if (pair.length() > 1 && (uint8_t)pair[0] <= 32 && pair.length() >= 1U + (uint8_t)pair[0]) {
-      size_t boundary = 1 + (uint8_t)pair[0];
-      ssid = pair.substring(1, boundary);
-      pass = pair.substring(boundary);
-    } else {
-      ssid = prefs.getString("ssid", "");
-      pass = prefs.getString("pass", "");
+  // Credentials are kept in one bounded NVS record. The legacy single-network
+  // keys are read once and migrated without discarding the saved network.
+  bool getWifiProfiles(WifiProfiles& out) {
+    Preferences prefs;
+    out.clear();
+    // A missing namespace is normal on a new board. Treat it as an empty list
+    // so the first setup-mode save can create the namespace.
+    if (!prefs.begin("wifi", true)) return true;
+    size_t stored = prefs.isKey("profiles") ? prefs.getBytesLength("profiles") : 0;
+    bool loaded = stored == sizeof(out) &&
+                  prefs.getBytes("profiles", &out, sizeof(out)) == sizeof(out) && out.valid();
+    String legacySsid, legacyPass;
+    if (stored && !loaded) { prefs.end(); out.clear(); return false; }
+    if (!loaded) {
+      String pair = prefs.isKey("network") ? prefs.getString("network", "") : String();
+      if (pair.length() > 1 && (uint8_t)pair[0] <= 32 &&
+          pair.length() >= 1U + (uint8_t)pair[0]) {
+        size_t boundary = 1 + (uint8_t)pair[0];
+        legacySsid = pair.substring(1, boundary);
+        legacyPass = pair.substring(boundary);
+      } else {
+        legacySsid = prefs.getString("ssid", "");
+        legacyPass = prefs.getString("pass", "");
+      }
     }
     prefs.end();
-    return ssid.length() > 0;
+
+    if (loaded) return true;
+    out.clear();
+    if (!legacySsid.length()) return true;
+    if (!out.remember(legacySsid.c_str(), legacyPass.c_str())) return false;
+    // Keep working with migrated credentials even if this one-time NVS rewrite
+    // fails. The legacy keys remain available to retry migration next boot.
+    saveWifiProfiles(out, true);
+    return true;
   }
 
-  bool setWifi(const String& ssid, const String& pass) {
-    String pair;
-    if (!pair.reserve(1 + ssid.length() + pass.length())) return false;
-    pair += (char)ssid.length();
-    pair += ssid;
-    pair += pass;
-    if (pair.length() != 1 + ssid.length() + pass.length() || !prefs.begin("wifi", false)) return false;
-    bool ok = prefs.putString("network", pair) == pair.length() && prefs.getString("network", "") == pair;
-    if (ok) {
+  bool saveWifiProfiles(const WifiProfiles& profiles, bool migrating = false) {
+    Preferences prefs;
+    if (!profiles.valid() || !prefs.begin("wifi", false)) return false;
+    WifiProfiles verify;
+    size_t written = prefs.putBytes("profiles", &profiles, sizeof(profiles));
+    size_t read = prefs.getBytes("profiles", &verify, sizeof(verify));
+    bool ok = written == sizeof(profiles) && read == sizeof(verify) &&
+              memcmp(&profiles, &verify, sizeof(profiles)) == 0 && verify.valid();
+    // Keep the old single entry for firmware rollback until the network list changes.
+    if (ok && !migrating) {
+      if (prefs.isKey("network")) prefs.remove("network");
       if (prefs.isKey("ssid")) prefs.remove("ssid");
       if (prefs.isKey("pass")) prefs.remove("pass");
     }
     prefs.end();
     return ok;
+  }
+
+  // Stage a candidate separately. A typo never replaces a working password.
+  bool setWifi(const String& ssid, const String& pass) {
+    Preferences prefs;
+    WifiProfiles profiles;
+    if (!getWifiProfiles(profiles) || !profiles.remember(ssid.c_str(), pass.c_str())) return false;
+    if (!prefs.begin("wifi", false)) return false;
+    bool ok = prefs.putBytes("trial", &profiles.entries[0], sizeof(WifiProfile)) == sizeof(WifiProfile);
+    prefs.end();
+    return ok;
+  }
+
+  bool wifiTrial(WifiProfile& trial) {
+    Preferences prefs;
+    if (!prefs.begin("wifi", true)) return false;
+    bool ok = prefs.isKey("trial") && prefs.getBytes("trial", &trial, sizeof(trial)) == sizeof(trial);
+    prefs.end();
+    return ok && trial.ssid[0] && !trial.ssid[32] && !trial.pass[63];
+  }
+
+  void clearTrial() {
+    Preferences prefs;
+    if (!prefs.begin("wifi", false)) return;
+    prefs.remove("trial");
+    prefs.end();
+  }
+
+  // Preserve the active network at slot zero. This only frees a remembered
+  // network that is not currently in use.
+  bool forgetWifi(const String& ssid) {
+    WifiProfiles profiles;
+    if (!getWifiProfiles(profiles) || !profiles.count) return false;
+    uint8_t index = profiles.count;
+    for (uint8_t i = 1; i < profiles.count; ++i) {
+      if (ssid == profiles.entries[i].ssid) { index = i; break; }
+    }
+    if (index >= profiles.count) return false;
+    for (uint8_t i = index; i + 1 < profiles.count; ++i) {
+      profiles.entries[i] = profiles.entries[i + 1];
+    }
+    memset(&profiles.entries[--profiles.count], 0, sizeof(WifiProfile));
+    return saveWifiProfiles(profiles);
   }
 
   // Returns true when applied. Never overwrites a user-customized board unless forced.

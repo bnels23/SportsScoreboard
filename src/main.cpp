@@ -21,6 +21,8 @@ static WebPortal portal(fb, storage);
 static RotationEngine rotation;
 static volatile bool g_refetch = false;
 static bool g_hasSavedWifi = false;
+static uint8_t profileCount = 0;
+static uint8_t g_wifiProfileIndex = 0;
 // Arduino-ESP32 otherwise accepts a pending image before setup() runs.
 extern "C" bool verifyRollbackLater() { return true; }
 static volatile bool g_otaConfirmed = false;
@@ -30,6 +32,7 @@ static uint32_t healthySince = 0;
 RTC_NOINIT_ATTR static uint32_t setupOnce;
 static constexpr uint32_t SETUP_ONCE = 0x53534231;
 static uint32_t splashUntil = 0, bootPressStart = 0, apStartMs = 0, wifiDownSince = 0;
+static uint32_t wifiProfileAttemptMs = 0;
 static volatile uint32_t g_wifiStableSince = 0;
 static char g_bootIp[20] = "";
 
@@ -39,14 +42,50 @@ static volatile uint32_t lastGatewayReply = 0;
 static esp_ping_handle_t gatewayMonitor = nullptr;
 static IPAddress monitoredRouter;
 
-static void watchGateway() {
-  IPAddress router = WiFi.gatewayIP();
-  if (!uint32_t(router) || (gatewayMonitor && router == monitoredRouter)) return;
+static constexpr uint32_t WIFI_PROFILE_RETRY_MS = 15000UL;
+static constexpr uint32_t WIFI_PROFILE_CONNECT_MS = 5000UL;
+
+static void startStation(const WifiProfile& entry) {
+  WiFi.disconnect(false, false);
+  WiFi.begin(entry.ssid, entry.pass);
+  wifiProfileAttemptMs = millis();
+}
+
+// Load on demand. Do not retain credentials in DRAM or revive a forgotten network.
+static void tryAnotherStation() {
+  WifiProfiles profiles;
+  if (!storage.getWifiProfiles(profiles) || !profiles.count) return;
+  profileCount = profiles.count;
+  g_wifiProfileIndex = (g_wifiProfileIndex + 1) % profileCount;
+  startStation(profiles.entries[g_wifiProfileIndex]);
+}
+
+static void promoteStation() {
+  WifiProfiles profiles;
+  if (storage.getWifiProfiles(profiles)) {
+    String connected = WiFi.SSID();
+    for (uint8_t i = 1; i < profiles.count; ++i) {
+      if (connected == profiles.entries[i].ssid && profiles.promote(i)) {
+        storage.saveWifiProfiles(profiles);
+        break;
+      }
+    }
+  }
+  g_wifiProfileIndex = 0;
+}
+
+static void tryNextWifiProfile() {
   if (gatewayMonitor) {
     esp_ping_stop(gatewayMonitor);
     esp_ping_delete_session(gatewayMonitor);
     gatewayMonitor = nullptr;
   }
+  tryAnotherStation();
+}
+
+static void watchGateway() {
+  IPAddress router = WiFi.gatewayIP();
+  if (!uint32_t(router) || (gatewayMonitor && router == monitoredRouter)) return;
   lastGatewayReply = 0;
   monitoredRouter = router;
   esp_ping_config_t config = ESP_PING_DEFAULT_CONFIG();
@@ -71,7 +110,7 @@ static void checkLocalLink() {
   logf("Local gateway and transport silent; reconnecting station");
   g_wifiStableSince = 0;
   wifiDownSince = now;
-  WiFi.reconnect();
+  tryNextWifiProfile();
 }
 
 static const char* resetReasonStr(esp_reset_reason_t r) {
@@ -319,25 +358,44 @@ void setup() {
   }
   applyTimezone();
 
-  String ssid, pass;
-  g_hasSavedWifi = storage.getWifi(ssid, pass);
+  WifiProfiles profiles;
+  storage.getWifiProfiles(profiles);
+  WifiProfile trial{};
+  bool testing = storage.wifiTrial(trial);
+  profileCount = profiles.count;
+  g_hasSavedWifi = profileCount > 0;
+  WiFi.persistent(false);
   uint32_t t0 = millis();
   bool forceSetup = setupOnce == SETUP_ONCE && esp_reset_reason() == ESP_RST_SW;
   setupOnce = 0;
-  bool tryStation = g_hasSavedWifi && !forceSetup;
+  bool tryStation = (testing || g_hasSavedWifi) && !forceSetup;
   splashUntil = t0 + 1500;
   uint32_t ipShowUntil = 0;
   bool connected = false;
   bool ntpStarted = false;
+  uint8_t profileAttempt = 0;
+  uint32_t profileStarted = t0;
   if (tryStation) {
     WiFi.mode(WIFI_STA);
     WiFi.setHostname(app().settings.hostname.c_str());
-    WiFi.setAutoReconnect(true);
+    WiFi.setAutoReconnect(false);
     WiFi.setSleep(false);
-    WiFi.begin(ssid.c_str(), pass.c_str());
+    startStation(testing ? trial : profiles.entries[0]);
     logf("Connecting to saved WiFi");
   }
-  while (millis() - t0 < 20000) {
+  const uint32_t profileWindow = profileCount > 1 ? WIFI_PROFILE_CONNECT_MS : 20000U;
+  const uint32_t connectWindow = profileCount * profileWindow + (testing ? 15000U : 0U);
+  while (millis() - t0 < (tryStation ? connectWindow : 2000U)) {
+    if (tryStation && !connected && WiFi.status() != WL_CONNECTED &&
+        millis() - profileStarted >= (testing ? 15000U : profileWindow)) {
+      if (testing) {
+        storage.clearTrial();
+        testing = false;
+      } else ++profileAttempt;
+      if (profileAttempt >= profileCount) break;
+      startStation(profiles.entries[profileAttempt]);
+      profileStarted = millis();
+    }
     if (tryStation && !ntpStarted && WiFi.status() == WL_CONNECTED) {
       configTzTime(app().settings.tzPosix.c_str(), "time.google.com", "pool.ntp.org", "time.nist.gov");
       ntpStarted = true;
@@ -353,8 +411,18 @@ void setup() {
     if (!tryStation && millis() > splashUntil) break;
     delay(33);
   }
-  if (tryStation && WiFi.status() == WL_CONNECTED) {
-    connected = true;
+  connected = tryStation && WiFi.status() == WL_CONNECTED;
+  if (connected) {
+    if (testing && WiFi.SSID() == trial.ssid) {
+      if (profiles.remember(trial.ssid, trial.pass) && storage.saveWifiProfiles(profiles))
+        storage.clearTrial();
+      else logf("Could not commit WiFi profile");
+    } else if (profileAttempt && profiles.promote(profileAttempt)) {
+      storage.saveWifiProfiles(profiles);
+    }
+    profileCount = profiles.count;
+    g_hasSavedWifi = profileCount > 0;
+    wifiProfileAttemptMs = 0;
     if (!g_wifiStableSince) g_wifiStableSince = millis() ? millis() : 1;
     if (!g_bootIp[0]) copyStr(g_bootIp, sizeof(g_bootIp), WiFi.localIP().toString().c_str());
   }
@@ -372,6 +440,7 @@ void setup() {
     kickNetWatchdog();
     netStarted = xTaskCreatePinnedToCore(netTask, "net", 16384, nullptr, 1, nullptr, 0) == pdPASS;
   } else {
+    if (testing) storage.clearTrial();
     portal.startAp();
     apStartMs = millis();
   }
@@ -462,6 +531,8 @@ void loop() {
       if (wifiDownSince != 0) {
         wifiDownSince = 0;
         g_wifiStableSince = now ? now : 1;
+        if (g_wifiProfileIndex) promoteStation();
+        wifiProfileAttemptMs = 0;
         String host;
         {
           LockGuard g;
@@ -476,6 +547,8 @@ void loop() {
     } else {
       g_wifiStableSince = 0;
       if (!wifiDownSince) wifiDownSince = now ? now : 1;
+      if (profileCount && (!wifiProfileAttemptMs || now - wifiProfileAttemptMs >= WIFI_PROFILE_RETRY_MS))
+        tryNextWifiProfile();
       if (now - wifiDownSince > 10UL * 60 * 1000) {
         logf("WiFi offline >10m, rebooting to recover");
         ESP.restart();
@@ -525,9 +598,8 @@ void loop() {
     brightness = min(brightness, schedCopy.dimBrightness);
   }
 
-  if (portal.pairingActive()) {
-    renderer.message("PAIR CODE", portal.pairCode, "60 SEC", 0x4CD4FF);
-  } else if (portal.apMode) {
+  portal.quietFrame = false;
+  if (portal.apMode) {
     int page = (now / 3000) % 4;
     if (page == 0) renderer.message("SETUP", "WIFI");
     else if (page == 1) renderer.message("JOIN", "SCOREBOARD", "SETUP");
@@ -556,6 +628,7 @@ void loop() {
       favLive = RotationEngine::hasLiveFavorite(app().games);
     }
     if (inTimeWindow(schedCopy.quietHoursEnabled, schedCopy.quietStartMin, schedCopy.quietEndMin) && !favLive) {
+      portal.quietFrame = true;
       renderer.blank();
     } else if (have) {
       renderer.drawGame(g, now, slotElapsed, slotDwell, hasMultiple);

@@ -202,9 +202,9 @@ class FrameBuffer {
       }
   }
 
-  void toRgb565(uint8_t* out) const {  // big-endian RGB565, 4096 bytes
+  void toRgb565(uint8_t* out, int firstRow = 0, int rows = MATRIX_H) const {  // big-endian RGB565, 4096 bytes
     int i = 0;
-    for (int y = 0; y < MATRIX_H; y++)
+    for (int y = firstRow; y < firstRow + rows; y++)
       for (int x = 0; x < MATRIX_W; x++) {
         uint16_t v = ((px[y][x][0] & 0xF8) << 8) | ((px[y][x][1] & 0xFC) << 3) | (px[y][x][2] >> 3);
         out[i++] = v >> 8;
