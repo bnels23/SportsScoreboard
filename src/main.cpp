@@ -20,8 +20,15 @@ static WebPortal portal(fb, storage);
 static RotationEngine rotation;
 static volatile bool g_refetch = false;
 static bool g_hasSavedWifi = false;
-static bool g_otaConfirmed = false;
-static uint32_t splashUntil = 0, bootPressStart = 0, apStartMs = 0, wifiDownSince = 0, bootStartMs = 0;
+// Arduino-ESP32 otherwise accepts a pending image before setup() runs.
+extern "C" bool verifyRollbackLater() { return true; }
+static volatile bool g_otaConfirmed = false;
+static bool pendingImage = false, netStarted = false;
+static volatile bool netRunning = false;
+static uint32_t healthySince = 0;
+RTC_NOINIT_ATTR static uint32_t setupOnce;
+static constexpr uint32_t SETUP_ONCE = 0x53534231;
+static uint32_t splashUntil = 0, bootPressStart = 0, apStartMs = 0, wifiDownSince = 0;
 static volatile uint32_t g_wifiStableSince = 0;
 static char g_bootIp[20] = "";
 
@@ -74,25 +81,72 @@ static void netTask(void*) {
   RemoteUpdater remote(storage);
   uint32_t nextFullFetch = 0, nextFastFetch = 0, nextRemote = 0;
   bool didFastBoot = false, didFullBoot = false, didBootRemote = false;
-  int consecutivePollFails = 0;
-  kickNetWatchdog();
-  // Wait up to 10s for WiFi stability (>=3s connected) + NTP clock sync before power-on GitHub check.
-  for (int i = 0; i < 100; i++) {
-    kickNetWatchdog();
-    if (WiFi.status() != WL_CONNECTED) break;
-    if (RemoteUpdater::clockReady() && isWifiStableForOta()) break;
-    vTaskDelay(pdMS_TO_TICKS(100));
-  }
+  uint32_t nextTimeSync = millis() + 60000UL;
+  fetcher.serviceFocus = [&]() {
+    if (!nextFastFetch || !deadlineDue(millis(), nextFastFetch) || g_refetch || networkPaused()) return;
+    // Ultra-fast single-event live poll (3s solo / 4s multi-focus) over reused TLS socket.
+    // Copy ONLY the 1-4 focus games (not the entire 48-game board!) to save ~10 KB of peak heap.
+    std::vector<GameInfo> focusOnly;
+    char pinCopy[18] = "";
+    {
+      LockGuard g;
+      copyStr(pinCopy, sizeof(pinCopy), app().pinnedGameKey);
+      auto idxs = SportsFetcher::getFocusLiveIndices(app().games, pinCopy);
+      focusOnly.reserve(idxs.size());
+      for (int idx : idxs) focusOnly.push_back(app().games[idx]);
+    }
+    if (focusOnly.empty()) {
+      nextFastFetch = 0;
+      return;
+    }
+    bool stateChanged = false;
+    bool ok = fetcher.pollFastFocus(focusOnly, stateChanged, pinCopy);
+    if (ESP.getFreeHeap() < 60000) fetcher.resetConnection();
+    {
+      uint32_t fastMs = 0;
+      {
+        LockGuard g;
+        if (!g_refetch) {
+          for (const auto& fg : focusOnly) {
+            for (auto& ag : app().games) {
+              if (strEq(ag.key, fg.key)) { ag = fg; break; }
+            }
+          }
+          if (ok) {
+            app().lastFetchMs = millis();
+            app().fetchStatus = String(app().partial ? "partial, " : "live, ") + (int)app().games.size() + " games";
+          }
+        }
+        fastMs = SportsFetcher::fastFocusPollMs(app().games, pinCopy);
+      }
+      uint32_t tNow = millis();
+      nextFastFetch = fastMs ? (tNow + fastMs) : 0;
+      if (stateChanged) {
+        // Focus game hit end-of-quarter, halftime, or final: refresh full board right away.
+        nextFullFetch = tNow + 200;
+      }
+    }
+    if (!ok) {
+      // Retry shortly; full background sweep will also recover automatically.
+      nextFastFetch = millis() + 5000UL;
+    }
+  };
+  netRunning = true;
   for (;;) {
     kickNetWatchdog();
     vTaskDelay(pdMS_TO_TICKS(150));
     if (WiFi.status() != WL_CONNECTED) continue;
     uint32_t now = millis();
     // Pause background ESPN polling briefly while the user is saving settings in the Web Portal.
-    uint32_t pauseUntil = app().netPauseUntilMs;
-    if (pauseUntil != 0 && (int32_t)(now - pauseUntil) < 0) {
+    if (networkPaused()) {
       fetcher.resetConnection();
       continue;
+    }
+    if (!RemoteUpdater::clockReady() && deadlineDue(now, nextTimeSync)) {
+      String tz;
+      { LockGuard lock; tz = app().settings.tzPosix; }
+      configTzTime(tz.c_str(), "time.google.com", "pool.ntp.org", "time.nist.gov");
+      nextTimeSync = now + 60000UL;
     }
     bool autoSync;
     {
@@ -101,38 +155,25 @@ static void netTask(void*) {
     }
     if (g_refetch) {
       g_refetch = false;
-      nextFullFetch = 0;
+      fetcher.invalidateSchedule();
+      nextFullFetch = now;
       nextFastFetch = 0;
       fetcher.resetConnection();
     }
 
-    if (app().forceOta) {
+    bool manual = app().forceOta;
+    bool due = autoSync && (didFullBoot || now >= 120000UL) && (!didBootRemote || deadlineDue(now, nextRemote));
+    if (g_otaConfirmed && (manual || due) && RemoteUpdater::clockReady() && isWifiStableForOta()) {
       app().forceOta = false;
-      fetcher.resetConnection();
-      if (ESP.getMaxAllocHeap() < MIN_EXTRA_BOARD_HEAP) fetcher.freeSecondaryCaches();
-      remote.checkFirmware(true);
-    }
-    if (!didBootRemote && RemoteUpdater::clockReady() && isWifiStableForOta()) {
-      // Power-on GitHub firmware OTA check once WiFi is stable (board settings are strictly per-device).
       didBootRemote = true;
-      if (autoSync) {
-        fetcher.resetConnection();
-        if (ESP.getMaxAllocHeap() < MIN_EXTRA_BOARD_HEAP) fetcher.freeSecondaryCaches();
-        RemoteUpdater::OtaResult otaRes = remote.checkFirmware(true);
-        nextRemote = millis() + (otaRes != RemoteUpdater::OtaResult::Failed ? 6UL * 3600 * 1000 : 10UL * 60 * 1000);
-      } else {
-        nextRemote = millis() + 6UL * 3600 * 1000;
-      }
-    } else if (autoSync && didBootRemote && didFullBoot && RemoteUpdater::clockReady() && isWifiStableForOta() &&
-               (int32_t)(now - nextRemote) >= 0) {
       fetcher.resetConnection();
       if (ESP.getMaxAllocHeap() < MIN_EXTRA_BOARD_HEAP) fetcher.freeSecondaryCaches();
-      RemoteUpdater::OtaResult otaRes = remote.checkFirmware(false);
+      RemoteUpdater::OtaResult otaRes = remote.checkFirmware();
       nextRemote = millis() + (otaRes == RemoteUpdater::OtaResult::Failed ? 10UL * 60 * 1000
                                : (otaRes == RemoteUpdater::OtaResult::Deferred ? 15UL * 60 * 1000 : 6UL * 3600 * 1000));
     }
 
-    if ((int32_t)(millis() - nextFullFetch) >= 0) {
+    if (deadlineDue(millis(), nextFullFetch)) {
       Settings s;
       bool hasLiveNow = false;
       {
@@ -146,16 +187,26 @@ static void netTask(void*) {
       bool fast = !didFastBoot && !didFullBoot;
       bool liveOnly = didFullBoot && hasLiveNow;
       bool ok = fetcher.poll(s, out, fast, liveOnly);
+      if (g_refetch) continue;
       bool pausedAbort = (!ok && fetcher.lastError == "paused");
       {
         LockGuard g;
         if (ok) {
           if (!fast || !out.empty()) {
             app().games = out;
-            app().lastFetchMs = millis();
-            app().fetchStatus = String("ok, ") + (int)out.size() + " games";
+            app().loaded = true;
+            app().partial = fetcher.partial;
+            if (fetcher.hadFreshData) app().lastSweepMs = app().lastFetchMs = millis();
+            if (!hasEnabledLeague(s)) {
+              app().lastFetchMs = app().lastSweepMs = 0;
+              app().fetchStatus = "idle, leagues off";
+            } else {
+              app().fetchStatus = String(fetcher.partial ? "partial, " : (fetcher.hadFreshData ? "ok, " : "cached, ")) +
+                                  (int)out.size() + " games";
+            }
           }
         } else if (!pausedAbort) {
+          app().partial = true;
           app().fetchStatus = fetcher.lastError.length() ? fetcher.lastError : String("error");
         }
       }
@@ -165,7 +216,6 @@ static void netTask(void*) {
         copyStr(pinCopy, sizeof(pinCopy), app().pinnedGameKey);
       }
       if (ok && fast) {
-        consecutivePollFails = 0;
         // If a focus live game is on, immediately pull its single-event endpoint (~150ms) so cold boots
         // show the up-to-the-second score/clock before the slower multi-league background sweep runs.
         bool fastChanged = false;
@@ -174,19 +224,19 @@ static void netTask(void*) {
           if (!g_refetch) {
             app().games = out;
             app().lastFetchMs = millis();
-            app().fetchStatus = String("live, ") + (int)out.size() + " games";
+            app().fetchStatus = String(app().partial ? "partial, " : "live, ") + (int)out.size() + " games";
           }
         }
         didFastBoot = true;
         nextFullFetch = millis() + 200;  // run the full poll right away in the background
-        nextFastFetch = 0;
+        uint32_t interval = SportsFetcher::fastFocusPollMs(out, pinCopy);
+        nextFastFetch = interval ? millis() + interval : 0;
       } else {
         if (ok && !didFullBoot) {
           didFullBoot = true;
           app().resetRotation = true;
         }
         if (ok) {
-          consecutivePollFails = 0;
           uint32_t tNow = millis();
           nextFullFetch = tNow + SportsFetcher::nextFullPollMs(out, pinCopy);
           uint32_t fastMs = SportsFetcher::fastFocusPollMs(out, pinCopy);
@@ -194,76 +244,13 @@ static void netTask(void*) {
         } else if (pausedAbort) {
           // Aborted intentionally because the user opened/saved settings; resume immediately after pause expires.
           nextFullFetch = millis() + 200;
-          nextFastFetch = 0;
         } else {
-          if (!fetcher.lastError.startsWith("waiting") && WiFi.status() == WL_CONNECTED) {
-            consecutivePollFails++;
-            bool hardFail = (fetcher.lastError == "net fail");
-            if ((hardFail && consecutivePollFails == 1) || (!hardFail && consecutivePollFails == 2)) {
-              logf("WiFi/lwIP stall detected (%s, strike=%d), bouncing WiFi",
-                   fetcher.lastError.c_str(), consecutivePollFails);
-              fetcher.resetConnection();
-              WiFi.disconnect(false);
-              vTaskDelay(pdMS_TO_TICKS(400));
-              WiFi.reconnect();
-              nextFullFetch = millis() + 6000;
-              nextFastFetch = 0;
-              continue;
-            } else if ((hardFail && consecutivePollFails >= 2) || consecutivePollFails >= 4) {
-              logf("WiFi/lwIP unrecoverable (%s, strike=%d), rebooting to recover",
-                   fetcher.lastError.c_str(), consecutivePollFails);
-              vTaskDelay(pdMS_TO_TICKS(150));
-              ESP.restart();
-            }
-          }
+          // An upstream outage is not a local radio failure. Keep the last good board.
           nextFullFetch = millis() + (fetcher.lastError.startsWith("waiting") ? 500 : 15000);
-          nextFastFetch = 0;
         }
       }
-    } else if (didFullBoot && nextFastFetch != 0 && (int32_t)(millis() - nextFastFetch) >= 0) {
-      // Ultra-fast single-event live poll (3s solo / 4s multi-focus) over reused TLS socket.
-      // Copy ONLY the 1-4 focus games (not the entire 48-game board!) to save ~10 KB of peak heap.
-      std::vector<GameInfo> focusOnly;
-      char pinCopy[18] = "";
-      {
-        LockGuard g;
-        copyStr(pinCopy, sizeof(pinCopy), app().pinnedGameKey);
-        auto idxs = SportsFetcher::getFocusLiveIndices(app().games, pinCopy);
-        focusOnly.reserve(idxs.size());
-        for (int idx : idxs) focusOnly.push_back(app().games[idx]);
-      }
-      if (focusOnly.empty()) {
-        nextFastFetch = 0;
-        continue;
-      }
-      bool stateChanged = false;
-      bool ok = fetcher.pollFastFocus(focusOnly, stateChanged, pinCopy);
-      if (ESP.getFreeHeap() < 60000) fetcher.resetConnection();
-      if (ok) {
-        uint32_t fastMs = 0;
-        {
-          LockGuard g;
-          if (!g_refetch) {
-            for (const auto& fg : focusOnly) {
-              for (auto& ag : app().games) {
-                if (strEq(ag.key, fg.key)) { ag = fg; break; }
-              }
-            }
-            app().lastFetchMs = millis();
-            app().fetchStatus = String("live, ") + (int)app().games.size() + " games";
-          }
-          fastMs = SportsFetcher::fastFocusPollMs(app().games, pinCopy);
-        }
-        uint32_t tNow = millis();
-        nextFastFetch = fastMs ? (tNow + fastMs) : 0;
-        if (stateChanged) {
-          // Focus game hit end-of-quarter, halftime, or final: refresh full board right away.
-          nextFullFetch = tNow + 200;
-        }
-      } else {
-        // Retry shortly; full background sweep will also recover automatically.
-        nextFastFetch = millis() + 5000UL;
-      }
+    } else {
+      fetcher.serviceFocus();
     }
   }
 }
@@ -276,7 +263,10 @@ void setup() {
        app().resetReason, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
   Serial.flush();
   pinMode(Pins::BOOT_BTN, INPUT_PULLUP);
-  fb.begin();
+  esp_ota_img_states_t state;
+  pendingImage = esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
+                 state == ESP_OTA_IMG_PENDING_VERIFY;
+  bool displayReady = fb.begin();
   storage.begin();
   {
     LockGuard g;
@@ -287,21 +277,23 @@ void setup() {
   String ssid, pass;
   g_hasSavedWifi = storage.getWifi(ssid, pass);
   uint32_t t0 = millis();
-  bootStartMs = t0;
+  bool forceSetup = setupOnce == SETUP_ONCE && esp_reset_reason() == ESP_RST_SW;
+  setupOnce = 0;
+  bool tryStation = g_hasSavedWifi && !forceSetup;
   splashUntil = t0 + 1500;
   uint32_t ipShowUntil = 0;
   bool connected = false;
   bool ntpStarted = false;
-  if (g_hasSavedWifi) {
+  if (tryStation) {
     WiFi.mode(WIFI_STA);
     WiFi.setHostname(app().settings.hostname.c_str());
     WiFi.setAutoReconnect(true);
     WiFi.setSleep(false);
     WiFi.begin(ssid.c_str(), pass.c_str());
-    logf("Connecting to '%s'", ssid.c_str());
+    logf("Connecting to saved WiFi");
   }
   while (millis() - t0 < 20000) {
-    if (g_hasSavedWifi && !ntpStarted && WiFi.status() == WL_CONNECTED) {
+    if (tryStation && !ntpStarted && WiFi.status() == WL_CONNECTED) {
       configTzTime(app().settings.tzPosix.c_str(), "time.google.com", "pool.ntp.org", "time.nist.gov");
       ntpStarted = true;
       connected = true;
@@ -313,10 +305,10 @@ void setup() {
     renderer.splash(millis() - t0, 1.0f, g_bootIp[0] ? g_bootIp : nullptr);
     fb.flush(app().settings.brightness);
     if (connected && (int32_t)(millis() - ipShowUntil) >= 0 && millis() > splashUntil) break;
-    if (!g_hasSavedWifi && millis() > splashUntil) break;
+    if (!tryStation && millis() > splashUntil) break;
     delay(33);
   }
-  if (g_hasSavedWifi && WiFi.status() == WL_CONNECTED) {
+  if (tryStation && WiFi.status() == WL_CONNECTED) {
     connected = true;
     if (!g_wifiStableSince) g_wifiStableSince = millis() ? millis() : 1;
     if (!g_bootIp[0]) copyStr(g_bootIp, sizeof(g_bootIp), WiFi.localIP().toString().c_str());
@@ -332,7 +324,7 @@ void setup() {
     if (!ntpStarted) configTzTime(app().settings.tzPosix.c_str(), "time.google.com", "pool.ntp.org", "time.nist.gov");
     portal.startMdns(host);
     kickNetWatchdog();
-    xTaskCreatePinnedToCore(netTask, "net", 16384, nullptr, 1, nullptr, 0);
+    netStarted = xTaskCreatePinnedToCore(netTask, "net", 16384, nullptr, 1, nullptr, 0) == pdPASS;
   } else {
     portal.startAp();
     apStartMs = millis();
@@ -341,17 +333,32 @@ void setup() {
   // Enable 30s hardware task watchdog on loopTask (auto-reboots if Core 1 ever locks up).
   esp_task_wdt_init(30, true);
   esp_task_wdt_add(nullptr);
+  app().hardwareReady = displayReady && (connected ? netStarted : portal.apReady);
+  healthySince = millis();
+  if (!app().hardwareReady) {
+    logf("Local startup failed, display=%d net=%d AP=%d", displayReady, netStarted, portal.apReady);
+    if (pendingImage) esp_ota_mark_app_invalid_rollback_and_reboot();
+  }
 }
 
 void loop() {
   esp_task_wdt_reset();
-  // Confirm running OTA slot only after stable runtime so hardware bootloader rollback reverts a bad OTA.
-  if (!g_otaConfirmed) {
-    uint32_t minStableMs = portal.apMode ? 10000UL : 20000UL;
-    if (millis() - bootStartMs >= minStableMs) {
-      g_otaConfirmed = true;
-      esp_ota_mark_app_valid_cancel_rollback();
-      logf("OTA firmware %s confirmed valid", FW_VERSION);
+  if (!g_otaConfirmed && app().hardwareReady) {
+    uint32_t heartbeat = netWatchdogMs();
+    uint32_t now = millis();
+    if (!portal.apMode && (!netRunning || !heartbeat || (int32_t)(now - heartbeat) > 10000)) {
+      healthySince = now;
+    }
+    if (now - healthySince >= (portal.apMode ? 10000UL : 20000UL)) {
+      esp_err_t result = pendingImage ? esp_ota_mark_app_valid_cancel_rollback() : ESP_OK;
+      if (result == ESP_OK) {
+        g_otaConfirmed = true;
+        logf("Firmware %s local health checks passed", FW_VERSION);
+      } else {
+        logf("OTA confirmation failed (%d)", (int)result);
+        esp_ota_mark_app_invalid_rollback_and_reboot();
+        healthySince = now;
+      }
     }
   }
 
@@ -374,15 +381,25 @@ void loop() {
   showedUpdating = false;
 
   portal.loop();
+  if (app().setupRequested) {
+    setupOnce = SETUP_ONCE;
+    delay(300);
+    ESP.restart();
+  }
 
-  // Hold BOOT 5s: forget WiFi and reboot into setup mode.
+  // Hold BOOT 5s to enter setup without destroying working credentials.
   if (digitalRead(Pins::BOOT_BTN) == LOW) {
     if (!bootPressStart) bootPressStart = millis();
     if (millis() - bootPressStart > 5000) {
-      renderer.message("WIFI RESET", "REBOOTING");
+      renderer.message("WIFI SETUP", "REBOOTING");
       fb.flush(160);
-      storage.clearWifi();
-      delay(800);
+      // GPIO 0 must be released before reset or the ROM enters download mode.
+      while (digitalRead(Pins::BOOT_BTN) == LOW) {
+        esp_task_wdt_reset();
+        delay(25);
+      }
+      setupOnce = SETUP_ONCE;
+      delay(100);
       ESP.restart();
     }
   } else {
@@ -418,7 +435,7 @@ void loop() {
     }
     // Network task watchdog: reboot cleanly if Core 0 netTask stalls >90s (e.g. wedged TLS/DNS).
     uint32_t hb = netWatchdogMs();
-    if (hb != 0 && (now - hb > 90000UL)) {
+    if (watchdogExpired(millis(), hb)) {
       logf("netTask watchdog timeout (>90s), rebooting");
       delay(100);
       ESP.restart();
@@ -460,7 +477,9 @@ void loop() {
     brightness = min(brightness, schedCopy.dimBrightness);
   }
 
-  if (portal.apMode) {
+  if (portal.pairingActive()) {
+    renderer.message("PAIR CODE", portal.pairCode, "60 SEC", 0x4CD4FF);
+  } else if (portal.apMode) {
     int page = (now / 3000) % 4;
     if (page == 0) renderer.message("SETUP", "WIFI");
     else if (page == 1) renderer.message("JOIN", "SCOREBOARD", "SETUP");
@@ -496,9 +515,11 @@ void loop() {
       bool loaded;
       {
         LockGuard lg;
-        loaded = app().lastFetchMs != 0;
+        loaded = app().loaded;
       }
-      if (loaded) renderer.drawIdleClock();
+      if (loaded && RemoteUpdater::clockReady()) renderer.drawIdleClock();
+      else if (!RemoteUpdater::clockReady() && now > 10000) renderer.message("WAITING", "FOR TIME", "SYNC");
+      else if (now > 30000 && !loaded) renderer.message("NO DATA", "RETRYING");
       else renderer.splash(now, 1.0f, g_bootIp[0] ? g_bootIp : nullptr);
     }
   }

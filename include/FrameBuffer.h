@@ -12,7 +12,7 @@ class FrameBuffer {
   MatrixPanel_I2S_DMA* panel = nullptr;
 #endif
 
-  void begin() {
+  bool begin() {
     clear();
 #if USE_HUB75
     HUB75_I2S_CFG cfg(MATRIX_W, MATRIX_H, 1);
@@ -30,10 +30,12 @@ class FrameBuffer {
       logf("HUB75 panel begin() failed (out of DMA RAM?)");
       delete panel;
       panel = nullptr;
+      return false;
     } else {
       panel->clearScreen();
     }
 #endif
+    return true;
   }
 
   void clear() { memset(px, 0, sizeof(px)); }

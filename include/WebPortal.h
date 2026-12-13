@@ -800,6 +800,8 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
         <canvas id="cv" width="768" height="384" aria-label="Live 64 by 32 LED scoreboard mirror"></canvas>
       </div>
       <div id="st" class="telemetry num">Connecting to scoreboard...</div>
+      <div id="age" class="telemetry num">Waiting for preview and queue</div>
+      <p id="auth" class="status-line" aria-live="polite">Changes require a code from the display.</p>
     </div>
 
     <div class="panel queue-panel">
@@ -910,26 +912,9 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
 
       <div id="wifi" class="panel">
         <h2>WiFi network</h2>
-        <p class="hint">Pick a nearby network or type a network name directly. Saving reboots the scoreboard onto the new WiFi.</p>
-        <div class="field">
-          <label for="ssid">Network name</label>
-          <div class="inline-row">
-            <select id="ssid" class="grow" aria-label="Scanned WiFi networks"><option value="">Click Scan to search networks</option></select>
-            <button type="button" class="btn" onclick="scan(0,true)">Scan</button>
-          </div>
-          <input type="text" id="ssidCustom" placeholder="Or enter hidden network name" aria-label="Manual WiFi network name">
-        </div>
-        <div class="field">
-          <label for="pass">Password</label>
-          <div class="pass-wrap">
-            <input id="pass" type="password" autocomplete="current-password">
-            <button type="button" class="pass-toggle" onclick="togglePass(this)">Show</button>
-          </div>
-        </div>
-        <div class="action-row">
-          <button type="button" class="btn btn-primary" onclick="wifi()">Save and reboot</button>
-          <p id="wf" class="status-line" aria-live="polite"></p>
-        </div>
+        <p class="hint">To change WiFi, restart in setup mode. Join Scoreboard-Setup with the password on the display, then open 192.168.4.1. Your current network stays saved until you save a replacement.</p>
+        <button type="button" class="btn" onclick="wifi()">Restart in setup mode</button>
+        <p id="wf" class="status-line" aria-live="polite"></p>
       </div>
     </div>
 
@@ -1003,18 +988,39 @@ input[type=text]:focus,input[type=password]:focus,input[type=time]:focus,select:
 const LG=['nfl','cfb','cbb','wcbb','wnba','mlb','nba','nhl'];
 const LN={nfl:'NFL',cfb:'College Football',cbb:"Men's College BB",wcbb:"Women's College BB",wnba:'WNBA',mlb:'MLB',nba:'NBA',nhl:'NHL'};
 const PC_BITS=[1,2,4,8,16];
-let S={leagues:{},favorites:[]},activeKey='',pinnedKey='',bTimer=null,httpBusy=false,saving=false,quietUntil=0;
+let S={leagues:{},favorites:[]},activeKey='',pinnedKey='',httpBusy=false,saving=false,quietUntil=0;
 const $=id=>document.getElementById(id);
 function esc(t){return String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function post(u,b,timeoutMs=8000){
+let session='', sessionEnd=0, pendingPair=null;
+async function pair(){
+  const start=await send('/api/pair',{});
+  if(!start.ok){$('auth').textContent=start.err||'Cannot request a code.';return false}
+  const code=prompt('Enter the six-digit code on the physical scoreboard or USB simulator. It expires in 60 seconds.');
+  if(!code)return false;
+  const r=await send('/api/pair',{code:code.trim()});
+  if(!r.token){$('auth').textContent=r.err||'Pairing failed. Try again.';return false}
+  session=r.token;sessionEnd=Date.now()+895000;
+  $('auth').textContent='Paired for 15 minutes. Close this page to discard access.';
+  return true;
+}
+async function post(u,b,timeoutMs=8000){
+  if(!session||Date.now()>=sessionEnd){
+    if(!pendingPair)pendingPair=pair().finally(()=>{pendingPair=null});
+    if(!await pendingPair)return {ok:false,err:'Pairing required'};
+  }
+  const r=await send(u,b,timeoutMs);
+  if(r.unauthorized){session='';$('auth').textContent='Session ended. Try again to pair.'}
+  return r;
+}
+function send(u,b,timeoutMs=8000){
   const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
   const tid=ctrl?setTimeout(()=>ctrl.abort(),timeoutMs):null;
-  return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):'',signal:ctrl?ctrl.signal:undefined})
-    .then(r=>r.json().catch(()=>({ok:r.ok})))
+  return fetch(u,{method:'POST',headers:{'Content-Type':'application/json','X-Board-Session':session},body:b?JSON.stringify(b):'',signal:ctrl?ctrl.signal:undefined})
+    .then(r=>r.status===401?{ok:false,err:'Pair again',unauthorized:true}:r.json().catch(()=>({ok:false,err:'Invalid response'})))
     .catch(()=>({ok:false,err:'timeout'}))
     .finally(()=>{if(tid)clearTimeout(tid)});
 }
-function markDirty(){quietUntil=Math.max(quietUntil,Date.now()+6000);const n=$('sv');n.textContent='Unsaved changes';n.className='save-note dirty'}
+function markDirty(){const n=$('sv');n.textContent='Unsaved changes';n.className='save-note dirty'}
 
 LG.forEach(k=>{
   $('fl').insertAdjacentHTML('beforeend',`<option value="${k}">${LN[k]}</option>`);
@@ -1046,6 +1052,7 @@ function addFavEntry(l,id,abbr){
     const n=$('sv');n.textContent='Already in favorites';n.className='save-note';
     return;
   }
+  if(S.favorites.length>=40){$('sv').textContent='Remove a favorite before adding another. Limit 40.';return}
   S.favorites.push({l,id:String(id),abbr:String(abbr||'').toUpperCase().slice(0,6)});
   renderFavs();markDirty();
 }
@@ -1119,7 +1126,6 @@ function fill(){
 async function save(){
   if(saving)return;
   saving=true;
-  clearTimeout(bTimer);
   const prevHost=S.hostname||'scoreboard';
   S.brightness=+$('brightness').value;
   S.dimBrightness=+$('dimBrightness').value;
@@ -1143,7 +1149,7 @@ async function save(){
   n.textContent='Saving...';n.className='save-note';
   btn.textContent='Saving...';
   let r=await post('/api/settings',S,8000);
-  if(!(r&&r.ok)){
+  if(r&&r.err==='timeout'){
     // Retry once in case a background poll or WiFi hiccup dropped the first socket.
     await new Promise(res=>setTimeout(res,350));
     r=await post('/api/settings',S,8000);
@@ -1151,7 +1157,7 @@ async function save(){
   saving=false;
   btn.disabled=false;
   if(r&&r.ok&&(r.favs===undefined||r.favs===(S.favorites||[]).length)){
-    quietUntil=Date.now()+12000;
+    quietUntil=Date.now()+1500;
     const hostMsg=(S.hostname!==prevHost)?(' · http://'+S.hostname+'.local'):'';
     const favMsg=(r.favs!==undefined)?(' ('+r.favs+(r.favs===1?' team':' teams')+')'):'';
     n.textContent='Saved'+favMsg+' '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+hostMsg;
@@ -1166,13 +1172,7 @@ async function save(){
   }
 }
 
-$('brightness').oninput=()=>{
-  updateSliderLabels();
-  S.brightness=+$('brightness').value;
-  clearTimeout(bTimer);
-  bTimer=setTimeout(()=>post('/api/settings',{brightness:S.brightness,persist:false}),120);
-};
-$('brightness').onchange=()=>{clearTimeout(bTimer);S.brightness=+$('brightness').value;post('/api/settings',{brightness:S.brightness})};
+$('brightness').oninput=()=>{updateSliderLabels();markDirty()};
 $('dimBrightness').oninput=()=>{updateSliderLabels();markDirty()};
 $('rotationSec').oninput=()=>{updateSliderLabels();markDirty()};
 $('maxGames').oninput=()=>{updateSliderLabels();markDirty()};
@@ -1185,38 +1185,24 @@ $('fl').onchange=renderTeamHits;
 ['tz','collegeScope','dimStart','dimEnd','quietStart','quietEnd','autoRemoteSync'].forEach(k=>$(k).onchange=markDirty);
 PC_BITS.forEach(b=>$('pc_'+b).onchange=markDirty);
 
-function nextGame(){post('/api/rotation/next').then(()=>{setTimeout(frame,80);setTimeout(info,150)})}
-function togglePin(k){const next=(pinnedKey===k)?'':k;post('/api/pin',{key:next}).then(()=>{pinnedKey=next;if(lastGames.length)renderGames(lastGames);setTimeout(frame,80);setTimeout(info,150)})}
-function otaNow(){$('rs').textContent='Checking GitHub for firmware...';post('/api/ota/check').then(()=>setTimeout(info,1500))}
-function togglePass(btn){const p=$('pass');const show=p.type==='password';p.type=show?'text':'password';btn.textContent=show?'Hide':'Show'}
-
-let scanTimer=null,didAutoScan=false;
-function scan(tries=0,fresh=false){
-  clearTimeout(scanTimer);
-  if(tries===0)$('wf').textContent='Scanning nearby networks...';
-  fetch(fresh&&tries===0?'/api/wifi/scan?fresh=1':'/api/wifi/scan').then(r=>r.json()).then(res=>{
-    if(res&&res.scanning){
-      if(tries<15){scanTimer=setTimeout(()=>scan(tries+1,false),700);}
-      else{$('wf').textContent='Scan timed out. Try again.';}
-      return;
-    }
-    const l=(res&&res.networks)?res.networks:[];
-    $('ssid').innerHTML=l.length?l.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join(''):'<option value="">No networks found</option>';
-    $('wf').textContent=l.length+' networks found';
-  }).catch(()=>{$('wf').textContent='Scan unavailable'});
+async function nextGame(){
+  const r=await post('/api/rotation/next');
+  if(r.ok){setTimeout(frame,80);setTimeout(info,150)}else $('auth').textContent=r.err||'Could not advance.';
 }
-function wifi(){
-  const net=$('ssidCustom').value.trim()||$('ssid').value;
-  const pw=$('pass').value;
-  if(!net){$('wf').textContent='Choose or enter a network name first.';return}
-  if(pw.length>0&&pw.length<8){$('wf').textContent='WiFi password must be at least 8 characters (or blank for open WiFi).';return}
-  post('/api/wifi/save',{ssid:net,pass:pw}).then(r=>{
-    if(r&&r.ok){
-      $('wf').textContent='Saved. Rebooting onto '+net+'. Reconnect your device to that network.';
-    }else{
-      $('wf').textContent=(r&&r.err)?('Failed: '+r.err):'Failed to save WiFi settings.';
-    }
-  });
+async function togglePin(k){
+  const next=pinnedKey===k?'':k,r=await post('/api/pin',{key:next});
+  if(!r.ok){$('auth').textContent=r.err||'Could not pin.';return}
+  pinnedKey=next;renderGames(lastGames);setTimeout(frame,80);setTimeout(info,150);
+}
+async function otaNow(){
+  const r=await post('/api/ota/check');
+  $('rs').textContent=r.ok?'Firmware check queued':r.err||'Check failed.';
+  setTimeout(info,1500);
+}
+async function wifi(){
+  if(!confirm('Restart the board and open its password-protected setup network?'))return;
+  const r=await post('/api/wifi/setup');
+  $('wf').textContent=r.ok?'Join Scoreboard-Setup with the password on the display.':r.err||'Restart failed.';
 }
 
 function renderGames(list){
@@ -1241,22 +1227,36 @@ function renderGames(list){
   }).join('');
 }
 
-let lastGames=[];
-function loadGames(){
+let lastGames=[],frameAt=0,gamesAt=0,infoAt=0;
+function readBoard(path){
+  const c=new AbortController(), timer=setTimeout(()=>c.abort(),4500);
+  return fetch(path,{signal:c.signal,cache:'no-store'}).then(r=>{
+    if(r.status!==200)return null;
+    return path==='/api/frame'?r.arrayBuffer():r.json();
+  }).finally(()=>clearTimeout(timer));
+}
+function age(t){return t?Math.floor((Date.now()-t)/1000)+'s ago':'waiting'}
+setInterval(()=>{
+  $('age').textContent='Preview '+age(frameAt)+' · Queue '+age(gamesAt)+' · Status '+age(infoAt);
+  if(session&&Date.now()>=sessionEnd){session='';$('auth').textContent='Session expired. Pair again to make changes.'}
+},1000);
+function loadGames(retry=0){
   if(saving||httpBusy||document.hidden)return;
   httpBusy=true;
-  fetch('/api/games').then(r=>r.status===200?r.json():null).then(l=>{if(!l)return;lastGames=l;renderGames(lastGames)}).catch(()=>{}).finally(()=>{httpBusy=false});
+  readBoard('/api/games').then(l=>{if(!l){if(retry<3)setTimeout(()=>loadGames(retry+1),300);return}gamesAt=Date.now();lastGames=l;renderGames(lastGames)}).catch(()=>{}).finally(()=>{httpBusy=false});
 }
 function info(){
   if(saving||httpBusy||document.hidden)return;
   httpBusy=true;
-  fetch('/api/state').then(r=>r.json()).then(s=>{
+  readBoard('/api/state').then(s=>{
+    if(!s)return;infoAt=Date.now();
     const prevKey=activeKey,prevPin=pinnedKey;
     activeKey=s.activeKey||'';
     pinnedKey=s.pinnedKey||'';
     $('st').innerHTML=`<span><strong>${esc((s.hostname||'scoreboard')+'.local')}</strong> &middot; ${esc(s.ip)} &middot; ${s.rssi} dBm</span><span>v${esc(s.fw)} &middot; ${s.games} games &middot; ${esc(s.fetch)}</span>`;
     $('rs').textContent=s.remote||'Ready';
-    if(s.apMode&&!didAutoScan){didAutoScan=true;scan();}
+    const freshness=s.fetchAgeSec>=0?' · Data '+s.fetchAgeSec+'s ago':'';
+    $('st').append(document.createTextNode(' · '+s.mode+freshness));
     if((prevKey!==activeKey||prevPin!==pinnedKey)&&lastGames.length)renderGames(lastGames);
   }).catch(()=>{}).finally(()=>{httpBusy=false});
 }
@@ -1265,10 +1265,11 @@ const cv=$('cv'),cx=cv.getContext('2d');
 function frame(){
   if(saving||httpBusy||document.hidden||Date.now()<quietUntil)return;
   httpBusy=true;
-  fetch('/api/frame').then(r=>r.status===200?r.arrayBuffer():null).then(b=>{
+  readBoard('/api/frame').then(b=>{
     if(!b)return;
     const d=new Uint8Array(b);
-    if(d.length<4096)return;
+    if(d.length!==4096)return;
+    frameAt=Date.now();
     cx.fillStyle='#040507';
     cx.fillRect(0,0,768,384);
     for(let y=0;y<32;y++){
@@ -1290,10 +1291,8 @@ function frame(){
   }).catch(()=>{}).finally(()=>{httpBusy=false});
 }
 
-fetch('/api/settings').then(r=>{
-  if(!r.ok)throw new Error('HTTP '+r.status);
-  return r.json();
-}).then(s=>{
+readBoard('/api/settings').then(s=>{
+  if(!s)throw new Error('Missing settings');
   S=s;fill();$('saveBtn').disabled=false;
   setTimeout(info,300);
   setTimeout(loadGames,1200);
@@ -1304,7 +1303,7 @@ fetch('/api/settings').then(r=>{
 });
 setInterval(frame,1500);
 setInterval(info,4000);
-setInterval(loadGames,12000);
+setInterval(()=>{if(Date.now()-gamesAt>=10000)loadGames()},2300);
 </script>
 </body>
 </html>)rawliteral";
@@ -1327,7 +1326,26 @@ class WebPortal {
   CaptiveDnsServer dns;
   FrameBuffer& fb;
   StorageManager& storage;
-  bool apMode = false;
+  bool apMode = false, apReady = false;
+  String pairCode, session;
+  uint32_t pairStarted = 0, sessionStarted = 0;
+  unsigned attempts = 0;
+
+  bool pairingActive() {
+    if (pairCode.length() && millis() - pairStarted >= 60000UL) endPairing();
+    return pairCode.length() > 0;
+  }
+
+  void endPairing() {
+    pairCode = "";
+    fb.clear();  // Never serve the last frame of a code through the WiFi mirror.
+  }
+
+  bool authorized() {
+    if (millis() - sessionStarted >= 15UL * 60000) session = "";
+    return session.length() == 32 && session == server.header("X-Board-Session");
+  }
+
   String apPass;
   bool pendingReboot = false;
   uint32_t rebootAtMs = 0;
@@ -1387,7 +1405,9 @@ class WebPortal {
   void startAp() {
     apMode = true;
     app().apMode = true;
-    apPass = storage.getOrCreateApPassword();
+    apPass = "";
+    static const char alphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    for (int i = 0; i < 8; ++i) apPass += alphabet[esp_random() & 31];
     // Stop any failed STA auto-reconnect so it never channel-hops away from the SoftAP.
     WiFi.setAutoReconnect(false);
     WiFi.disconnect(false);
@@ -1402,11 +1422,9 @@ class WebPortal {
     IPAddress apIp(192, 168, 4, 1);
     WiFi.mode(WIFI_AP_STA);
     WiFi.setSleep(false);
-    WiFi.softAPConfig(apIp, apIp, IPAddress(255, 255, 255, 0));
-    WiFi.softAP("Scoreboard-Setup", apPass.c_str(), 1, false, 4);
-    dns.start(53, WiFi.softAPIP());
-    logf("AP mode: Scoreboard-Setup (pass: %s) at %s (%d nets cached)", apPass.c_str(),
-         WiFi.softAPIP().toString().c_str(), (int)cachedNets.size());
+    apReady = apPass.length() == 8 && WiFi.softAPConfig(apIp, apIp, IPAddress(255, 255, 255, 0)) &&
+              WiFi.softAP("Scoreboard-Setup", apPass.c_str(), 1, false, 4) && dns.start(53, WiFi.softAPIP());
+    logf("Setup network %s", apReady ? "started" : "failed");
   }
 
   void startMdns(const String& host = "scoreboard") {
@@ -1430,7 +1448,11 @@ class WebPortal {
   }
 
   // Blocks cross-site browser POSTs (CSRF) and oversized payloads.
-  bool requireValidPost(size_t maxBody = 4096) {
+  bool requireValidPost(size_t maxBody = 4096, bool requireSession = true) {
+    if (requireSession && (apMode || !authorized())) {
+      server.send(401, "application/json", R"({"ok":false,"err":"Pair with the board first"})");
+      return false;
+    }
     if (server.hasHeader("Origin")) {
       String orig = originHost(server.header("Origin"));
       String host = server.header("Host");
@@ -1447,18 +1469,55 @@ class WebPortal {
   }
 
   void begin() {
-    const char* hdrKeys[] = {"Origin", "Host"};
-    server.collectHeaders(hdrKeys, 2);
+    const char* hdrKeys[] = {"Origin", "Host", "X-Board-Session"};
+    server.collectHeaders(hdrKeys, 3);
+    server.on("/api/pair", HTTP_POST, [this]() {
+      if (!requireValidPost(128, false)) return;
+      if (apMode) { server.send(403); return; }
+      JsonDocument d;
+      if (deserializeJson(d, server.arg("plain"))) { server.send(400); return; }
+      const char* value = d["code"] | "";
+      server.sendHeader("Cache-Control", "no-store");
+      if (!*value) {
+        if (!pairingActive()) {
+          if (pairStarted && millis() - pairStarted < 90000UL) {
+            server.send(429, "application/json", R"({"err":"Wait 90 seconds between code requests"})");
+            return;
+          }
+          char code[7];
+          snprintf(code, sizeof(code), "%06u", (unsigned)(esp_random() % 1000000));
+          pairCode = code;
+          pairStarted = millis();
+          attempts = 0;
+        }
+        server.send(200, "application/json", R"({"ok":true})");
+        return;
+      }
+      if (!pairingActive() || pairCode != value) {
+        if (pairCode.length() && ++attempts >= 5) endPairing();
+        server.send(403, "application/json", R"({"err":"Code invalid or expired"})");
+        return;
+      }
+      endPairing();
+      char token[33];
+      for (int i = 0; i < 4; ++i) snprintf(token + i * 8, 9, "%08x", (unsigned)esp_random());
+      session = token;
+      sessionStarted = millis();
+      server.send(200, "application/json", String("{\"token\":\"") + session + "\"}");
+    });
+    server.on("/api/wifi/setup", HTTP_POST, [this]() {
+      if (!requireValidPost(128)) return;
+      server.send(200, "application/json", R"({"ok":true})");
+      app().setupRequested = true;
+    });
 
     server.on("/", HTTP_GET, [this]() {
-      app().netPauseUntilMs = millis() + 2500UL;
       server.client().setTimeout(2);
       server.sendHeader("Cache-Control", "no-store");
       server.sendHeader("Connection", "close");
       server.send_P(200, "text/html", apMode ? SETUP_HTML : INDEX_HTML);
     });
     server.on("/dashboard", HTTP_GET, [this]() {
-      app().netPauseUntilMs = millis() + 2500UL;
       server.client().setTimeout(2);
       server.sendHeader("Cache-Control", "no-store");
       server.sendHeader("Connection", "close");
@@ -1483,7 +1542,7 @@ class WebPortal {
       server.client().setTimeout(2);
       server.sendHeader("Cache-Control", "no-store");
       server.sendHeader("Connection", "close");
-      if (app().netTlsBusy || ESP.getFreeHeap() < 65000) {
+      if (apMode || pairingActive() || ESP.getFreeHeap() < 46000) {
         server.send(204, "text/plain", "");
         return;
       }
@@ -1502,7 +1561,15 @@ class WebPortal {
         d["ip"] = apMode ? WiFi.softAPIP().toString() : WiFi.localIP().toString();
         d["rssi"] = WiFi.RSSI();
         d["apMode"] = apMode;
-        d["mode"] = "LIVE ESPN";
+        uint32_t now = millis();
+        d["mode"] = apMode ? "SETUP" : !RemoteUpdater::clockReady() ? "WAITING FOR TIME" :
+                    !hasEnabledLeague(app().settings) ? "IDLE" : app().partial ? "PARTIAL" :
+                    !app().lastFetchMs ? "LOADING" : now - app().lastFetchMs > 240000UL ? "STALE" : "LIVE ESPN";
+        d["target"] = USE_HUB75 ? "hub75" : "sim";
+        d["uptimeSec"] = (uint64_t)esp_timer_get_time() / 1000000ULL;
+        d["ready"] = app().hardwareReady;
+        d["fetchAgeSec"] = app().lastFetchMs ? (int)((now - app().lastFetchMs) / 1000) : -1;
+        d["sweepAgeSec"] = app().lastSweepMs ? (int)((now - app().lastSweepMs) / 1000) : -1;
         d["games"] = (int)app().games.size();
         d["fetch"] = app().fetchStatus;
         d["remote"] = app().remoteStatus;
@@ -1526,6 +1593,7 @@ class WebPortal {
       server.sendHeader("Cache-Control", "no-store");
       server.sendHeader("Connection", "close");
       if (app().netTlsBusy || ESP.getFreeHeap() < 55000) {
+        app().queueWaiting = true;
         server.send(204, "text/plain", "");
         return;
       }
@@ -1612,7 +1680,6 @@ class WebPortal {
     });
 
     server.on("/api/settings", HTTP_GET, [this]() {
-      app().netPauseUntilMs = millis() + 2500UL;
       server.client().setTimeout(2);
       JsonDocument d;
       {
@@ -1629,12 +1696,23 @@ class WebPortal {
     server.on("/api/settings", HTTP_POST, [this]() {
       server.client().setTimeout(3);
       if (!requireValidPost(4096)) return;
-      app().netPauseUntilMs = millis() + 8000UL;
+      pauseNetwork(1200UL);
       JsonDocument d;
       if (deserializeJson(d, server.arg("plain"), DeserializationOption::NestingLimit(12))) {
         server.sendHeader("Connection", "close");
         server.send(400, "application/json", "{\"ok\":false,\"err\":\"invalid json\"}");
         return;
+      }
+      if (d.overflowed() || !d.is<JsonObject>() || (!d["favorites"].isNull() && !d["favorites"].is<JsonArray>()) ||
+          d["favorites"].size() > 40) {
+        server.send(400, "application/json", R"({"ok":false,"err":"Expected settings with up to 40 favorites"})");
+        return;
+      }
+      for (JsonVariantConst fav : d["favorites"].as<JsonArrayConst>()) {
+        if (leagueFromKey(fav["l"] | "") < 0 || !isValidTeamId(fav["id"] | "")) {
+          server.send(400, "application/json", R"({"ok":false,"err":"Invalid league or team ID"})");
+          return;
+        }
       }
       bool persist = d["persist"].is<bool>() ? d["persist"].as<bool>() : true;
       bool hostChanged = false;
@@ -1642,7 +1720,7 @@ class WebPortal {
       String newHost;
       {
         LockGuard g;
-        Settings& cur = app().settings;
+        Settings cur = app().settings;
         String prevTz = cur.tzPosix;
         String prevHost = cur.hostname;
         int prevMax = cur.maxGames;
@@ -1684,8 +1762,11 @@ class WebPortal {
           logf("settings %s: %d favs, host=%s, heap=%u", savedOk ? "saved" : "SAVE FAILED",
                (int)cur.favorites.size(), cur.hostname.c_str(), (unsigned)ESP.getFreeHeap());
         }
-        if (orderChanged || favsChanged) app().resetRotation = true;
-        if (needRefetch) app().settingsChanged = true;
+        if (savedOk) {
+          app().settings = std::move(cur);
+          if (orderChanged || favsChanged) app().resetRotation = true;
+          if (needRefetch) app().settingsChanged = true;
+        }
       }
       int savedFavs = 0;
       {
@@ -1709,6 +1790,7 @@ class WebPortal {
     // Non-blocking async WiFi scan so Core 1 display and HTTP responses never freeze.
     // In AP mode, returns the pre-scanned cached list immediately unless ?fresh=1 is requested.
     server.on("/api/wifi/scan", HTTP_GET, [this]() {
+      if (!apMode) { server.send(403); return; }
       bool fresh = server.hasArg("fresh");
       int n = WiFi.scanComplete();
       if (!fresh && apMode && hasCachedNets && n != WIFI_SCAN_RUNNING && n < 0) {
@@ -1736,7 +1818,8 @@ class WebPortal {
     });
 
     server.on("/api/wifi/save", HTTP_POST, [this]() {
-      if (!requireValidPost(512)) return;
+      if (!apMode || !apReady || server.client().localIP() != WiFi.softAPIP()) { server.send(403); return; }
+      if (!requireValidPost(512, false)) return;
       JsonDocument d;
       if (deserializeJson(d, server.arg("plain"), DeserializationOption::NestingLimit(6)) || !d["ssid"].is<const char*>()) {
         server.send(400, "application/json", "{\"ok\":false,\"err\":\"invalid json\"}");
@@ -1752,7 +1835,10 @@ class WebPortal {
         server.send(400, "application/json", "{\"ok\":false,\"err\":\"password must be 8-63 chars\"}");
         return;
       }
-      storage.setWifi(ssid, pass);
+      if (!storage.setWifi(ssid, pass)) {
+        server.send(500, "application/json", R"({"ok":false,"err":"WiFi save failed. Try again."})");
+        return;
+      }
       server.send(200, "application/json", "{\"ok\":true}");
       pendingReboot = true;
       rebootAtMs = millis() + 600;
@@ -1777,6 +1863,7 @@ class WebPortal {
 
   void loop() {
     if (apMode) dns.processNextRequest();
+    if (session.length() && millis() - sessionStarted >= 900000UL) session = "";
     server.handleClient();
     if (pendingReboot && (int32_t)(millis() - rebootAtMs) >= 0) {
       pendingReboot = false;

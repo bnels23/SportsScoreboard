@@ -22,7 +22,7 @@ Works on 30-pin and 38-pin ESP32 DevKits. All pins are safe outputs (no strappin
 | OE | 32 | Output enable |
 | GND | GND (any) | Common ground with 5V power supply |
 
-- **GPIO 0 (BOOT button)** is left free: hold it for **5 seconds** to clear saved WiFi credentials and reboot into `Scoreboard-Setup` AP mode.
+- **GPIO 0 (BOOT button)** is left free: hold it for **5 seconds** to request setup, then release it to reboot into `Scoreboard-Setup` AP mode.
 - For full 3D-printed enclosure assembly and physical cable routing, see [enclosure/prototype_2/ASSEMBLY_AND_WIRING.md](../enclosure/prototype_2/ASSEMBLY_AND_WIRING.md).
 
 ---
@@ -33,7 +33,7 @@ Works on 30-pin and 38-pin ESP32 DevKits. All pins are safe outputs (no strappin
 - Tie the 5V supply **GND** to the ESP32 **GND**.
 - Power the ESP32 either via USB **or** from the 5V supply into `VIN`/`5V` — not both simultaneously unless your board has diode isolation.
 - HUB75 logic works directly at 3.3V on most panels. If you see flicker or ghosting, add a **74HCT245** 3.3V-to-5V level shifter.
-- If the panel displays garbled or dim rows (common on FM6126A shift-register panels), uncomment the `FM6126A` driver line in `include/FrameBuffer.h`.
+- If the panel displays garbled or dim rows (common on FM6126A shift-register panels), verify the panel driver and adjust the active cfg.driver assignment in `include/FrameBuffer.h`.
 
 ---
 
@@ -70,22 +70,12 @@ Scoreboards check `remote/version.json` on GitHub on power-on (once WiFi and NTP
    (Get-FileHash .pio\build\esp32_sim\firmware.bin -Algorithm SHA256).Hash.ToLower()
    (Get-FileHash .pio\build\esp32_hub75\firmware.bin -Algorithm SHA256).Hash.ToLower()
    ```
-5. Update `remote/version.json` with the new `version`, `url_sim`, `sha256_sim`, `url_hub75`, and `sha256_hub75`.
-6. Commit and push to `main`:
-   ```powershell
-   git add -A
-   git commit -m "v1.5.8: <summary>"
-   git push origin main
-   ```
-7. Copy the binaries to `firmware_sim.bin` and `firmware_hub75.bin` and publish a GitHub Release matching the version tag:
-   ```powershell
-   Copy-Item .pio\build\esp32_sim\firmware.bin firmware_sim.bin -Force
-   Copy-Item .pio\build\esp32_hub75\firmware.bin firmware_hub75.bin -Force
-   gh release create v1.5.8 firmware_sim.bin firmware_hub75.bin --title "v1.5.8" --notes "<release notes>"
-   ```
+5. Commit the tested source and push it to main. Keep the previous manifest active.
+6. Tag the source revision. Publish the matching GitHub release with firmware_sim.bin and firmware_hub75.bin. Download both and verify their lengths and SHA-256 hashes independently.
+7. Only after verification, update remote/version.json with the new version, release URLs and digests. Push that manifest change to main and check the public raw file. This step enables automatic delivery.
 
 ### OTA Safety Guarantees
 - **Firmware-only:** OTA updates never modify per-board settings (favorites, leagues, hostname, brightness, or WiFi credentials), which live in NVS.
 - **Verified before flashing:** `RemoteUpdater` enforces strict TLS root CA verification (`include/RootCerts.h`), allowlists only `https://github.com/bnels23/SportsScoreboard/releases/download/...` URLs, and verifies the streaming SHA-256 digest before finalizing the OTA partition.
-- **No mid-game interruptions:** Automatic background OTA checks defer flashing while a live favorite or marquee game is in progress (manual **Check firmware** or power-on boot checks can install immediately).
-- **Automatic hardware rollback:** `src/main.cpp` confirms the new OTA slot (`esp_ota_mark_app_valid_cancel_rollback()`) only after 20 seconds of stable runtime (10 seconds in AP mode); if a bad image crashes early, the ESP32 bootloader automatically rolls back to the previous working slot.
+- **Game-aware checks** — Both manual and automatic checks defer installation when the current board reports an important live game. Rechecks occur after 15 minutes. Older installed versions retain their original update behavior until upgraded.
+- **Rollback** — On a rollback-enabled bootloader, the application defers confirmation until local startup checks pass. Recovery requires a bootable prior slot. Validate both slots on the actual production hardware before relying on recovery.

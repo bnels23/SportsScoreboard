@@ -50,18 +50,26 @@ All endpoints are served on port `80` by `WebPortal` (`include/WebPortal.h`). Ev
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/` | Main Web Portal UI (or WiFi setup page in AP mode). Pauses Core 0 ESPN fetches for `2.5s`. |
+| `GET` | `/` | Main Web Portal UI (or WiFi setup page in AP mode). |
 | `GET` | `/dashboard` | Always serves the full dashboard UI (even in AP mode). |
-| `GET` | `/api/frame` | Returns the current 64×32 matrix as `4096` raw big-endian RGB565 bytes (`application/octet-stream`). Returns `204 No Content` while Core 0 has an active TLS socket or free heap < 65 KB. |
+| `GET` | `/api/frame` | Returns the current 64×32 matrix as `4096` raw big-endian RGB565 bytes (`application/octet-stream`). Returns `204 No Content` during setup, pairing, or below 46,000 free bytes. |
 | `GET` | `/api/state` | Live telemetry JSON: `fw`, `hostname`, `ip`, `rssi`, `apMode`, `games`, `fetch`, `remote`, `activeKey`, `pinnedKey`, `heap`, `maxAlloc`, `minHeap`, `reset`. |
 | `GET` | `/api/games` | Chunked JSON array of all games currently on the board (`key`, `league`, `away`, `home`, `awayScore`, `homeScore`, `awayRank`, `homeRank`, `awayColor`, `homeColor`, `status`, `state`, `fav`, `primetime`, `crunch`, `upset`, `priority`, `broadcast`). Returns `204` while Core 0 TLS is busy or free heap < 55 KB. |
-| `GET` | `/api/settings` | Returns the board's persisted `Settings` JSON from memory/NVS. Pauses Core 0 ESPN fetches for `2.5s`. |
-| `POST` | `/api/settings` | Updates and persists `Settings` to NVS (max 4096 bytes). Pauses Core 0 ESPN fetches for `8s`. Pass `"persist": false` for live brightness slider previews without flash writes. Returns `{"ok":true,"favs":N}` on success or `500` if NVS verification fails. |
+| `GET` | `/api/settings` | Returns the board's persisted `Settings` JSON from memory/NVS. |
+| `POST` | `/api/settings` | Updates and persists `Settings` to NVS (max 4096 bytes). Requests a 1.2-second polling pause. Limit 40 favorites and 12 digits per ID. Pass `"persist": false` for live brightness slider previews without flash writes. Returns `{"ok":true,"favs":N}` on success or `500` if NVS verification fails. |
 | `POST` | `/api/rotation/next` | Immediately advances the display to the next game in rotation (clears any active pin). |
 | `POST` | `/api/pin` | Pins a specific game (`{"key":"2:401234567"}`) or unpins (`{"key":""}`). |
-| `POST` | `/api/ota/check` | Triggers an immediate GitHub Releases firmware check on Core 0. |
-| `GET` | `/api/wifi/scan` | Non-blocking async WiFi scan. Returns `202 {"scanning":true}` while scanning or `200 {"scanning":false,"networks":[...]}`. Pass `?fresh=1` to force a new scan. |
-| `POST` | `/api/wifi/save` | Saves WiFi credentials (`{"ssid":"...","pass":"..."}`) to NVS and reboots onto the network (`pass` must be 8–63 chars or empty for open networks). |
+| `POST` | `/api/ota/check` | Queues a firmware check. Known featured games defer installation. |
+| `GET` | `/api/wifi/scan` | Setup network only. Non-blocking WiFi scan. Returns `202 {"scanning":true}` while scanning or `200 {"scanning":false,"networks":[...]}`. Pass `?fresh=1` to force a new scan. |
+| `POST` | `/api/wifi/save` | Setup network only. Saves WiFi credentials (`{"ssid":"...","pass":"..."}`) to NVS and reboots onto the network (`pass` must be 8–63 chars or empty for open networks). |
+
+### Local sessions and diagnostics
+
+The dashboard uses plain HTTP on a trusted LAN. Read-only dashboard requests need no session. For writes, POST an empty JSON object to /api/pair. Read the six digits on the physical display or USB simulator, then POST a JSON object with a string field named code to the same endpoint within 60 seconds. Send the returned token in X-Board-Session for the next 15 minutes. A new pairing replaces the previous token. Five wrong attempts cancel the code. New codes are rate limited to one per 90 seconds.
+
+POST /api/wifi/setup with a session to reboot into the password-protected setup network. WiFi scanning and password submission are available only in setup mode. The setup page needs no separate session. Never send WiFi passwords through the station dashboard.
+
+State includes target, uptimeSec, ready, mode, fetchAgeSec and sweepAgeSec. A negative age indicates no successful sample yet. The first age includes live focus polls. The second tracks successful primary board requests. Cached games do not reset these ages.
 
 ### Example `Settings` JSON (`GET` / `POST /api/settings`)
 

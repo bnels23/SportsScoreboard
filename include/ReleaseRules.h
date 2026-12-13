@@ -1,0 +1,77 @@
+#pragma once
+#include "Config.h"
+
+inline bool deadlineDue(uint32_t now, uint32_t deadline) {
+  return (int32_t)(now - deadline) >= 0;
+}
+
+inline bool watchdogExpired(uint32_t now, uint32_t heartbeat) {
+  return heartbeat && (int32_t)(now - heartbeat) > 90000;
+}
+
+inline bool hasEnabledLeague(const Settings& s) {
+  for (bool enabled : s.leagueOn) if (enabled) return true;
+  return false;
+}
+
+inline tm adjacentDay(tm local, int offset) {
+  local.tm_mday += offset;
+  local.tm_hour = 12;
+  local.tm_min = local.tm_sec = 0;
+  local.tm_isdst = -1;
+  mktime(&local);
+  return local;
+}
+
+inline bool shootout(int period, int seasonType, const char* detail) {
+  return (detail && (strstr(detail, "/SO") || strstr(detail, "Shootout") ||
+                     strEq(detail, "SO") || strstr(detail, "SHOOTOUT"))) ||
+         (period >= 5 && seasonType != 3);
+}
+
+inline void prioritizePin(std::vector<int>& focus, const std::vector<GameInfo>& games, const char* pin) {
+  if (pin && *pin) {
+    for (size_t i = 0; i < focus.size(); ++i) {
+      if (!strEq(games[focus[i]].key, pin)) continue;
+      int id = focus[i];
+      while (i) { focus[i] = focus[i-1]; --i; }
+      focus[0] = id;
+      break;
+    }
+  }
+  if (focus.size() > 4) focus.resize(4);
+}
+
+inline bool isStaleRegression(const GameInfo& cur, const GameInfo& cand) {
+  if (cur.state == GS_FINAL && cand.state != GS_FINAL) return true;
+  if ((cur.state == GS_LIVE || cur.state == GS_BREAK) && cand.state == GS_PRE) return true;
+  if ((cur.state == GS_LIVE || cur.state == GS_BREAK) && (cand.state == GS_LIVE || cand.state == GS_BREAK)) {
+    if (cand.awayScore < cur.awayScore || cand.homeScore < cur.homeScore) return true;
+    if (cur.league != L_MLB && cur.period > 0 && cand.period > 0) {
+      if (cand.period < cur.period) return true;
+      if (cand.period == cur.period) {
+        if (cur.state == GS_BREAK && cand.state == GS_LIVE && !strEq(cur.statusText, "DELAY")) return true;
+        if (cur.clockSec >= 0 && cand.clockSec >= 0 && cand.clockSec > cur.clockSec &&
+            cand.awayScore == cur.awayScore && cand.homeScore == cur.homeScore)
+          return true;
+      }
+    }
+  }
+  return false;
+}
+
+inline bool semverNewer(const char* a, const char* b) {
+  int a1 = 0, a2 = 0, a3 = 0, b1 = 0, b2 = 0, b3 = 0;
+  if (sscanf(a, "%d.%d.%d", &a1, &a2, &a3) != 3) return false;
+  if (sscanf(b, "%d.%d.%d", &b1, &b2, &b3) != 3) return false;
+  if (a1 != b1) return a1 > b1;
+  if (a2 != b2) return a2 > b2;
+  return a3 > b3;
+}
+
+// Do not count the same cached snapshot twice toward a score correction.
+inline bool holdRegression(const GameInfo& old, const GameInfo& candidate) {
+  if (!isStaleRegression(old, candidate)) return false;
+  if (old.state == GS_FINAL || candidate.state == GS_PRE || candidate.period < old.period) return true;
+  return !old.regressStrikes || (int32_t)(candidate.observedMs - old.observedMs) <= 0;
+}

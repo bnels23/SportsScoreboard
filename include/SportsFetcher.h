@@ -7,6 +7,8 @@
 #include "Config.h"
 #include "FrameBuffer.h"
 #include "RootCerts.h"
+#include "RemoteUpdater.h"
+#include <functional>
 
 namespace SportsUtil {
 
@@ -52,13 +54,17 @@ inline String formatStart(time_t epoch, time_t now) {
   return String(out);
 }
 
-inline String periodLabel(LeagueId lg, int period) {
+inline String periodLabel(LeagueId lg, int period, bool so = false) {
   if (lg == L_CBB) {
     if (period == 1) return "1H";
     if (period == 2) return "2H";
     return period == 3 ? "OT" : String(period - 2) + "OT";
   }
-  if (lg == L_NHL) return period <= 3 ? "P" + String(period) : (period == 4 ? "OT" : "SO");
+  if (lg == L_NHL) {
+    if (so) return "SO";
+    if (period <= 3) return "P" + String(period);
+    return period == 4 ? "OT" : String(period - 3) + "OT";
+  }
   if (period <= 4) return "Q" + String(period);
   return period == 5 ? "OT" : String(period - 4) + "OT";
 }
@@ -288,10 +294,20 @@ class SportsFetcher {
   String lastError;
   uint32_t lastFetchMs = 0;
   int consecHttpFails = 0;
+  std::function<void()> serviceFocus;
+  bool hadFreshData = false;
+  bool partial = false;
 
   struct TlsBusyGuard {
     TlsBusyGuard() { app().netTlsBusy = true; }
-    ~TlsBusyGuard() { app().netTlsBusy = false; }
+    ~TlsBusyGuard() {
+      app().netTlsBusy = false;
+      // Give a deferred dashboard queue request a bounded window between handshakes.
+      if (app().queueWaiting) {
+        app().queueWaiting = false;
+        vTaskDelay(pdMS_TO_TICKS(400));
+      }
+    }
   };
 
   // Dedicated persistent TLS client used ONLY for tiny (8-14 KB) single-event fast polls.
@@ -300,9 +316,7 @@ class SportsFetcher {
   HTTPClient fastHttp;
 
   SportsFetcher() {
-    // Public read-only ESPN scoreboard JSON: skip 8-cert X509 bundle parsing (~16 KB heap saved per TLS
-    // handshake & immune to Akamai CDN cert-verify -9984 stalls). GitHub OTA keeps strict ROOT_CA_CERTS + SHA-256.
-    fastClient.setInsecure();
+    fastClient.setCACert(FEED_CA);
     fastClient.setHandshakeTimeout(10);
     fastHttp.setReuse(true);
   }
@@ -326,6 +340,14 @@ class SportsFetcher {
     confPool.clear();
     confPool.shrink_to_fit();
     for (auto& c : confCache) { c.todayAt = 0; c.yestAt = 0; }
+  }
+
+  void invalidateSchedule() {
+    freeSecondaryCaches();
+    for (auto& cache : todayCache) cache.at = 0;
+    favCache.clear();
+    favPool.clear();
+    confCache.clear();
   }
 
   // Merge incoming games into a bounded pool (replace by key, prune stale, keep best maxTotal).
@@ -417,9 +439,8 @@ class SportsFetcher {
   bool httpGetJsonHttp10(const String& url, JsonDocument& doc, JsonDocument& filter) {
     kickNetWatchdog();
     if (WiFi.status() != WL_CONNECTED) return false;
-    // Immediately yield if the user opened or saved settings in the Web Portal so Core 1 never fights TLS/lwIP.
-    uint32_t pauseUntil = app().netPauseUntilMs;
-    if (pauseUntil != 0 && (int32_t)(millis() - pauseUntil) < 0) return false;
+    // Let Core 1 finish a settings save before the next request.
+    if (networkPaused()) return false;
     if (consecHttpFails >= 3) return false;
     if (ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) {
       logf("low heap (%u/%u), skip %s", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(), url.c_str());
@@ -427,7 +448,7 @@ class SportsFetcher {
     }
     TlsBusyGuard tlsGuard;
     WiFiClientSecure client;
-    client.setInsecure();
+    client.setCACert(FEED_CA);
     client.setHandshakeTimeout(10);
     HTTPClient http;
     http.useHTTP10(true);
@@ -471,8 +492,7 @@ class SportsFetcher {
   bool httpGetFastEventJson(const String& url, JsonDocument& doc, JsonDocument& filter) {
     kickNetWatchdog();
     if (WiFi.status() != WL_CONNECTED) return false;
-    uint32_t pauseUntil = app().netPauseUntilMs;
-    if (pauseUntil != 0 && (int32_t)(millis() - pauseUntil) < 0) return false;
+    if (networkPaused()) return false;
     TlsBusyGuard tlsGuard;
     for (int attempt = 0; attempt < 2; attempt++) {
       if (!fastClient.connected() && ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) {
@@ -525,9 +545,13 @@ class SportsFetcher {
   }
 
   bool httpGetJson(const String& url, JsonDocument& doc, JsonDocument& filter) {
+    // Yield between full-sweep requests without overlapping any TLS contexts.
+    if (serviceFocus) serviceFocus();
     // Always close the fast single-event TLS socket before opening a full-board HTTP/1.0 TLS socket.
     resetConnection();
-    return httpGetJsonHttp10(url, doc, filter);
+    bool ok = httpGetJsonHttp10(url, doc, filter);
+    if (!ok) partial = true;
+    return ok;
   }
 
   static void buildEventFilter(JsonObject ev) {
@@ -565,6 +589,7 @@ class SportsFetcher {
     if (comp.isNull()) return false;
     g = GameInfo();
     g.league = lg;
+    g.observedMs = millis();
     copyStr(g.eventId, sizeof(g.eventId), ev["id"] | "");
     snprintf(g.key, sizeof(g.key), "%d:%s", (int)lg, g.eventId);
     g.startEpoch = parseIso(ev["date"] | "");
@@ -614,6 +639,7 @@ class SportsFetcher {
     if (!bn) bn = comp["geoBroadcasts"][0]["media"]["shortName"] | "";
     copyStr(g.broadcast, sizeof(g.broadcast), normalizeBroadcast(bn).c_str());
     int seasonType = ev["season"]["type"] | 2;
+    bool so = lg == L_NHL && shootout(period, seasonType, shortDetail.c_str());
     const char* noteHeadline = comp["notes"][0]["headline"] | "";
     g.isPowerConf = isPowerConfGame(g);
     g.isPrimetime = isMarqueeGame(g, seasonType, noteHeadline);
@@ -624,7 +650,8 @@ class SportsFetcher {
     } else if (strcmp(tstate, "post") == 0) {
       g.state = GS_FINAL;
       int reg = regulationPeriods(lg);
-      if (lg != L_MLB && period > reg) {
+      if (so) copyStr(g.statusText, sizeof(g.statusText), "FINAL/SO");
+      else if (lg != L_MLB && period > reg) {
         int ot = period - reg;
         if (ot == 1) copyStr(g.statusText, sizeof(g.statusText), "FINAL/OT");
         else snprintf(g.statusText, sizeof(g.statusText), "FINAL/%dOT", ot);
@@ -640,7 +667,7 @@ class SportsFetcher {
         copyStr(g.statusText, sizeof(g.statusText), "HALF");
       } else if (name.indexOf("END_PERIOD") >= 0) {
         g.state = GS_BREAK;
-        snprintf(g.statusText, sizeof(g.statusText), "END %s", periodLabel(lg, period).c_str());
+        snprintf(g.statusText, sizeof(g.statusText), "END %s", periodLabel(lg, period, so).c_str());
       } else if (name.indexOf("DELAY") >= 0) {
         g.state = GS_BREAK;
         copyStr(g.statusText, sizeof(g.statusText), "DELAY");
@@ -648,32 +675,13 @@ class SportsFetcher {
         shortDetail.toUpperCase();
         copyStr(g.statusText, sizeof(g.statusText), shortDetail.substring(0, 10).c_str());
       } else {
-        snprintf(g.statusText, sizeof(g.statusText), "%s %s", periodLabel(lg, period).c_str(), g.clockText);
+        snprintf(g.statusText, sizeof(g.statusText), "%s %s", periodLabel(lg, period, so).c_str(), g.clockText);
         // Explicit TV/official/team timeout detection from ESPN's lastPlay.
         if (isTimeoutPlayType(lpType)) g.inTimeout = true;
       }
     }
     computeDramaFlags(g);
     return true;
-  }
-
-  // Detects stale CDN or lagging full-board snapshots that would roll a live game backward.
-  static bool isStaleRegression(const GameInfo& cur, const GameInfo& cand) {
-    if (cur.state == GS_FINAL && cand.state != GS_FINAL) return true;
-    if ((cur.state == GS_LIVE || cur.state == GS_BREAK) && cand.state == GS_PRE) return true;
-    if ((cur.state == GS_LIVE || cur.state == GS_BREAK) && (cand.state == GS_LIVE || cand.state == GS_BREAK)) {
-      if (cand.awayScore < cur.awayScore || cand.homeScore < cur.homeScore) return true;
-      if (cur.league != L_MLB && cur.period > 0 && cand.period > 0) {
-        if (cand.period < cur.period) return true;
-        if (cand.period == cur.period) {
-          if (cur.state == GS_BREAK && cand.state == GS_LIVE) return true;
-          if (cur.clockSec >= 0 && cand.clockSec >= 0 && cand.clockSec > cur.clockSec &&
-              cand.awayScore == cur.awayScore && cand.homeScore == cur.homeScore)
-            return true;
-        }
-      }
-    }
-    return false;
   }
 
   static void applyLiveTracking(GameInfo& g, const GameInfo* old, uint32_t nowMs) {
@@ -799,7 +807,7 @@ class SportsFetcher {
       bool pinned = pinnedKey && pinnedKey[0] && strEq(g.key, pinnedKey);
       if (pinned || g.isFavorite || g.isPrimetime) feat.push_back(i);
     }
-    if (feat.size() > 4) feat.resize(4);
+    prioritizePin(feat, games, pinnedKey);
     return feat;
   }
 
@@ -824,19 +832,20 @@ class SportsFetcher {
       if (!httpGetFastEventJson(url, doc, filter)) continue;
       GameInfo fresh;
       if (!parseEvent(doc.as<JsonVariantConst>(), old.league, fresh, now)) continue;
-      okCount++;
       uint32_t nowMs = millis();
       // Filter 1-poll ESPN CDN edge-node glitches; accept genuine replay/clock adjustments on 2nd consecutive poll.
-      if (isStaleRegression(old, fresh) && old.regressStrikes < 1) {
-        games[idx].regressStrikes = old.regressStrikes + 1;
+      if (holdRegression(old, fresh)) {
+        games[idx].regressStrikes = 1;
+        games[idx].observedMs = fresh.observedMs;
         for (auto& p : prev) {
-          if (strEq(p.key, old.key)) { p.regressStrikes = games[idx].regressStrikes; break; }
+          if (strEq(p.key, old.key)) { p.regressStrikes = 1; p.observedMs = fresh.observedMs; break; }
         }
         logf("fast ignore stale %s@%s %d-%d %s (cur %d-%d %s)", fresh.awayAbbr, fresh.homeAbbr,
              fresh.awayScore, fresh.homeScore, fresh.statusText,
              old.awayScore, old.homeScore, old.statusText);
         continue;
       }
+      okCount++;
       logf("fast %s@%s %d-%d %s (%lums) heap=%u max=%u", fresh.awayAbbr, fresh.homeAbbr,
            fresh.awayScore, fresh.homeScore, fresh.statusText, (unsigned long)(nowMs - t0),
            (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
@@ -889,18 +898,24 @@ class SportsFetcher {
     using namespace SportsUtil;
     resetConnection();  // Always free fastClient mbedTLS buffers before full-board processing!
     consecHttpFails = 0;
+    hadFreshData = partial = false;
+    if (!hasEnabledLeague(s)) {
+      out.clear();
+      prev.clear();
+      invalidateSchedule();
+      for (auto& cache : todayCache) cache = DayCache();
+      lastError = "";
+      return true;
+    }
     if (ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) freeSecondaryCaches();
     time_t now = time(nullptr);
     if (now < MIN_VALID_EPOCH) {
       lastError = "waiting for time sync";
       return false;
     }
-    time_t y = now - 86400;
-    time_t tmw = now + 86400;
-    struct tm ty, tt, ttm;
-    localtime_r(&y, &ty);
+    struct tm tt;
     localtime_r(&now, &tt);
-    localtime_r(&tmw, &ttm);
+    tm ty = adjacentDay(tt, -1), ttm = adjacentDay(tt, 1);
     char dToday[12], dYest[12], dTom[12];
     snprintf(dToday, sizeof(dToday), "%04d%02d%02d", tt.tm_year + 1900, tt.tm_mon + 1, tt.tm_mday);
     snprintf(dYest, sizeof(dYest), "%04d%02d%02d", ty.tm_year + 1900, ty.tm_mon + 1, ty.tm_mday);
@@ -956,6 +971,7 @@ class SportsFetcher {
       }
       JsonDocument doc;
       if (!httpGetJson(url, doc, filter)) return false;
+      if (!doc["events"].is<JsonArray>()) { partial = true; return false; }
       okCount++;
       dst.reserve(hardMaxTotal + 8);
       size_t nonFavAdded = 0;
@@ -1010,9 +1026,9 @@ class SportsFetcher {
     for (int oi = 0; oi < L_COUNT; oi++) {
       int li = (int)order[oi];
       if (!s.leagueOn[li]) {
-        todayCache[li].games.clear(); todayCache[li].games.shrink_to_fit();
-        yestCache[li].games.clear();  yestCache[li].games.shrink_to_fit();
-        tomCache[li].games.clear();   tomCache[li].games.shrink_to_fit();
+        todayCache[li] = DayCache();
+        yestCache[li] = DayCache();
+        tomCache[li] = DayCache();
         continue;
       }
       DayCache& tc = todayCache[li];
@@ -1028,7 +1044,7 @@ class SportsFetcher {
       // Reuse fastBoot todayCache only briefly for live leagues (< 15s), or up to 90s for idle leagues.
       uint32_t freshWindow = leagueHasLiveOrSoon ? 15000UL : 90000UL;
       bool freshCache = tc.at != 0 && tc.date == dToday && (nowMs - tc.at < freshWindow);
-      bool needToday = fastBoot || (!freshCache && (!liveLeaguesOnly || leagueHasLiveOrSoon || (nowMs - tc.at > 180000UL)));
+      bool needToday = fastBoot || !tc.at || tc.date != dToday || (!freshCache && (!liveLeaguesOnly || leagueHasLiveOrSoon || (nowMs - tc.at > 180000UL)));
 
       String base = String("https://site.api.espn.com/apis/site/v2/sports/") + leagueInfo(li).path + "/scoreboard";
       const char* lim = leagueInfo(li).college ? "50" : "80";
@@ -1040,6 +1056,7 @@ class SportsFetcher {
         size_t cap = (li == L_NFL) ? 16 : 8;
         size_t hardCap = (li == L_NFL) ? 20 : 12;
         if (fetchBoard(url, (LeagueId)li, fresh, false, cap, hardCap)) {
+          hadFreshData = true;
           tc.games = std::move(fresh);
           tc.date = dToday;
           tc.at = millis();
@@ -1047,8 +1064,6 @@ class SportsFetcher {
           for (const auto& g : tc.games)
             if (g.state == GS_LIVE || g.state == GS_BREAK) tc.hadLive = true;
         }
-      } else {
-        okCount++;
       }
       if (tc.hadLive) anyTodayLive = true;
       for (const auto& g : tc.games) pushUniq(g);
@@ -1254,16 +1269,15 @@ class SportsFetcher {
       for (const auto& g : confPool) pushUniq(g);
     }  // !fastBoot
 
-    uint32_t pauseUntil = app().netPauseUntilMs;
-    if (pauseUntil != 0 && (int32_t)(millis() - pauseUntil) < 0) {
+    if (networkPaused()) {
       lastError = "paused";
       return false;
     }
-    if (consecHttpFails >= 3) {
+    if (consecHttpFails >= 3 && !okCount) {
       lastError = "net fail";
       return false;
     }
-    if (okCount == 0) {
+    if (!okCount && (partial || fastBoot)) {
       lastError = "no data (offline?)";
       return false;
     }
@@ -1280,7 +1294,9 @@ class SportsFetcher {
       }
       if (oldPtr) {
         bool recentlyFast = oldPtr->lastFastPollMs != 0 && (trackNow - oldPtr->lastFastPollMs < 15000UL);
-        bool keepFresherPrev = isStaleRegression(*oldPtr, g) ||
+        bool hold = holdRegression(*oldPtr, g);
+        bool keepFresherPrev = hold ||
+                               (oldPtr->lastFastPollMs && (int32_t)(g.observedMs - oldPtr->observedMs) < 0) ||
                                (recentlyFast && (oldPtr->state == GS_LIVE || oldPtr->state == GS_BREAK) &&
                                 g.state != GS_FINAL && g.period == oldPtr->period &&
                                 g.awayScore == oldPtr->awayScore && g.homeScore == oldPtr->homeScore &&
@@ -1288,7 +1304,12 @@ class SportsFetcher {
         if (keepFresherPrev) {
           bool fav = g.isFavorite;
           bool pref = g.isPreferredConf;
+          uint32_t observed = g.observedMs;
           g = *oldPtr;
+          if (hold && (int32_t)(observed - g.observedMs) > 0) {
+            g.regressStrikes = 1;
+            g.observedMs = observed;
+          }
           g.isFavorite = fav;
           g.isPreferredConf = pref;
           computeDramaFlags(g);
@@ -1296,6 +1317,7 @@ class SportsFetcher {
           continue;
         }
       }
+      g.regressStrikes = 0;
       applyLiveTracking(g, oldPtr, trackNow);
       g.priority = computePriority(g);
     }
@@ -1368,7 +1390,7 @@ class SportsFetcher {
     out.shrink_to_fit();
     prev = out;
     prev.shrink_to_fit();
-    lastFetchMs = millis();
+    if (hadFreshData) lastFetchMs = millis();
     logf("fetched %d kept | heap=%u maxBlk=%u stk=%u", (int)out.size(),
          (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(), (unsigned)uxTaskGetStackHighWaterMark(nullptr));
     return true;

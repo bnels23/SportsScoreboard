@@ -207,9 +207,12 @@ class StorageManager {
     settingsToJson(s, d);
     String out;
     out.reserve(1024);
+    if (d.overflowed()) return false;
+    size_t expected = measureJson(d);
     size_t n = serializeJson(d, out);
+    if (n != expected) return false;
     d.clear();
-    if (n == 0 || out.length() > 3800) {
+    if (n == 0 || n != out.length() || out.length() > 3800) {
       logf("settings serialize failed (len=%u)", (unsigned)out.length());
       return false;
     }
@@ -225,40 +228,37 @@ class StorageManager {
     return true;
   }
 
-  // Per-device hardware-random 8-char WPA2 passphrase for setup AP (persisted in NVS).
-  String getOrCreateApPassword() {
-    prefs.begin("ap", false);
-    String pass = prefs.getString("pass", "");
-    if (pass.length() < 8) {
-      static const char kAlpha[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";  // 32 unambiguous chars
-      pass = "";
-      for (int i = 0; i < 8; i++) {
-        pass += kAlpha[esp_random() & 31];
-      }
-      prefs.putString("pass", pass);
-    }
-    prefs.end();
-    return pass;
-  }
-
-  // WiFi credentials live ONLY in NVS and are never touched by remote config.
+  // A single NVS value keeps the SSID and password in the same atomic commit.
+  // Existing installations keep using their original keys until the first successful save.
   bool getWifi(String& ssid, String& pass) {
-    prefs.begin("wifi", true);
-    ssid = prefs.getString("ssid", "");
-    pass = prefs.getString("pass", "");
+    if (!prefs.begin("wifi", true)) return false;
+    String pair = prefs.getString("network", "");
+    if (pair.length() > 1 && (uint8_t)pair[0] <= 32 && pair.length() >= 1U + (uint8_t)pair[0]) {
+      size_t boundary = 1 + (uint8_t)pair[0];
+      ssid = pair.substring(1, boundary);
+      pass = pair.substring(boundary);
+    } else {
+      ssid = prefs.getString("ssid", "");
+      pass = prefs.getString("pass", "");
+    }
     prefs.end();
     return ssid.length() > 0;
   }
-  void setWifi(const String& ssid, const String& pass) {
-    prefs.begin("wifi", false);
-    prefs.putString("ssid", ssid);
-    prefs.putString("pass", pass);
+
+  bool setWifi(const String& ssid, const String& pass) {
+    String pair;
+    if (!pair.reserve(1 + ssid.length() + pass.length())) return false;
+    pair += (char)ssid.length();
+    pair += ssid;
+    pair += pass;
+    if (pair.length() != 1 + ssid.length() + pass.length() || !prefs.begin("wifi", false)) return false;
+    bool ok = prefs.putString("network", pair) == pair.length() && prefs.getString("network", "") == pair;
+    if (ok) {
+      if (prefs.isKey("ssid")) prefs.remove("ssid");
+      if (prefs.isKey("pass")) prefs.remove("pass");
+    }
     prefs.end();
-  }
-  void clearWifi() {
-    prefs.begin("wifi", false);
-    prefs.clear();
-    prefs.end();
+    return ok;
   }
 
   // Returns true when applied. Never overwrites a user-customized board unless forced.
@@ -267,10 +267,12 @@ class StorageManager {
     if (!force && s.userCustomized) return false;
     int rv = doc["configVersion"] | 0;
     if (!force && rv <= s.configVersion) return false;
-    settingsFromJson(s, doc, true);
-    s.configVersion = rv;
-    if (force) s.userCustomized = false;
-    save(s);
+    Settings staged = s;
+    settingsFromJson(staged, doc, true);
+    staged.configVersion = rv;
+    if (force) staged.userCustomized = false;
+    if (!save(staged)) return false;
+    s = std::move(staged);
     return true;
   }
 };

@@ -14,33 +14,7 @@
 static_assert(std::is_trivially_copyable<GameInfo>::value,
               "GameInfo must be trivially copyable (no heap String members) to prevent ESP32 heap fragmentation");
 
-// Mirrors SportsFetcher::isStaleRegression for unit verification.
-static bool isStaleRegression(const GameInfo& cur, const GameInfo& cand) {
-  if (cur.state == GS_FINAL && cand.state != GS_FINAL) return true;
-  if ((cur.state == GS_LIVE || cur.state == GS_BREAK) && cand.state == GS_PRE) return true;
-  if ((cur.state == GS_LIVE || cur.state == GS_BREAK) && (cand.state == GS_LIVE || cand.state == GS_BREAK)) {
-    if (cand.awayScore < cur.awayScore || cand.homeScore < cur.homeScore) return true;
-    if (cur.league != L_MLB && cur.period > 0 && cand.period > 0) {
-      if (cand.period < cur.period) return true;
-      if (cand.period == cur.period) {
-        if (cur.state == GS_BREAK && cand.state == GS_LIVE) return true;
-        if (cur.clockSec >= 0 && cand.clockSec >= 0 && cand.clockSec > cur.clockSec &&
-            cand.awayScore == cur.awayScore && cand.homeScore == cur.homeScore)
-          return true;
-      }
-    }
-  }
-  return false;
-}
-
-static bool semverNewer(const char* a, const char* b) {
-  int a1 = 0, a2 = 0, a3 = 0, b1 = 0, b2 = 0, b3 = 0;
-  if (sscanf(a, "%d.%d.%d", &a1, &a2, &a3) != 3) return false;
-  if (sscanf(b, "%d.%d.%d", &b1, &b2, &b3) != 3) return false;
-  if (a1 != b1) return a1 > b1;
-  if (a2 != b2) return a2 > b2;
-  return a3 > b3;
-}
+#include "../include/ReleaseRules.h"
 
 static void testGenericDefaultsAndBrightness() {
   Settings s = defaultSettings();
@@ -465,7 +439,66 @@ static void testPrimaryLedColors() {
   printf("[PASS] primary-first HSV LED color calibration (FLA, JAX, PHI, GB, MSU, FSU, BAL, HOU, PIT, LV)\n");
 }
 
+static void testReleaseRules() {
+  assert(!watchdogExpired(100000, 100001));
+  assert(!watchdogExpired(10, UINT32_MAX - 5));
+  assert(watchdogExpired(100000, 9999));
+  assert(!watchdogExpired(100000, 10000));
+  assert(!watchdogExpired(100000, 0));
+  for (uint32_t now : {0U, 0x80000010U, 0xfffffffeU}) {
+    assert(deadlineDue(now, now));
+    assert(!deadlineDue(now, now + 5));
+    assert(deadlineDue(now + 6, now + 5));
+  }
+  Settings s = defaultSettings();
+  assert(hasEnabledLeague(s));
+  for (auto& enabled : s.leagueOn) enabled = false;
+  assert(!hasEnabledLeague(s));
+  GameInfo a;
+  a.state = GS_BREAK;
+  a.period = 2;
+  strcpy(a.statusText, "DELAY");
+  GameInfo b = a;
+  b.state = GS_LIVE;
+  b.homeScore = 2;
+  assert(!holdRegression(a, b));
+  a = b;
+  a.homeScore = 4;
+  a.observedMs = b.observedMs = 100;
+  assert(holdRegression(a, b));
+  a.regressStrikes = 1;
+  assert(holdRegression(a, b));
+  ++b.observedMs;
+  assert(!holdRegression(a, b));
+  a.state = GS_FINAL;
+  assert(holdRegression(a, b));
+  static_assert(sizeof(a.homeId) >= 13 && sizeof(a.awayId) >= 13, "12 digit IDs");
+  assert(shootout(5, 2, "Final"));
+  assert(shootout(4, 2, "Final/SO"));
+  assert(!shootout(5, 3, "Final/2OT"));
+  std::vector<GameInfo> games(6);
+  strcpy(games[5].key, "1:99");
+  std::vector<int> indices = {0, 1, 2, 3, 4, 5};
+  prioritizePin(indices, games, "1:99");
+  assert((indices == std::vector<int>{5, 0, 1, 2}));
+  tm local = {};
+  local.tm_year = 126;
+  local.tm_mon = 2;
+  local.tm_mday = 8;
+  local.tm_hour = 23;
+  assert(adjacentDay(local, -1).tm_mday == 7);
+  local.tm_mon = 10;
+  local.tm_mday = 1;
+  local.tm_hour = 0;
+  assert(adjacentDay(local, 1).tm_mday == 2);
+  local.tm_mon = 11;
+  local.tm_mday = 31;
+  assert(adjacentDay(local, 1).tm_year == 127);
+  printf("[PASS] release timing, empty leagues, corrections, pin order, hockey and dates\n");
+}
+
 int main() {
+  testReleaseRules();
   testMemoryGuardsAndLeagueOrder();
   testTieredPrioritiesAndLiveRegimes();
   testPrimaryLedColors();

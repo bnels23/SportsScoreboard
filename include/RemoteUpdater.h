@@ -8,6 +8,7 @@
 #include <time.h>
 #include "Config.h"
 #include "RootCerts.h"
+#include "ReleaseRules.h"
 #include "RotationEngine.h"
 #include "StorageManager.h"
 
@@ -22,17 +23,36 @@ struct AppState {
   volatile bool apMode = false;
   volatile bool settingsChanged = false;
   volatile uint32_t netPauseUntilMs = 0;  // pause background ESPN fetches while settings are being saved
+  volatile bool queueWaiting = false;
   volatile bool netTlsBusy = false;       // true while Core 0 holds an active outbound TLS socket
   char activeGameKey[18] = "";
   char pinnedGameKey[18] = "";
   String remoteStatus = "not checked yet";
   String fetchStatus = "starting";
   uint32_t lastFetchMs = 0;
+  uint32_t lastSweepMs = 0;
+  bool partial = false;
+  bool loaded = false;
+  bool hardwareReady = false;
+  bool setupRequested = false;
   const char* resetReason = "unknown";
 };
 inline AppState& app() {
   static AppState a;
   return a;
+}
+
+inline void pauseNetwork(uint32_t duration) {
+  LockGuard lock;
+  app().netPauseUntilMs = millis() + duration;
+}
+
+inline bool networkPaused() {
+  LockGuard lock;
+  uint32_t deadline = app().netPauseUntilMs;
+  if (deadline && !deadlineDue(millis(), deadline)) return true;
+  app().netPauseUntilMs = 0;
+  return false;
 }
 
 class RemoteUpdater {
@@ -132,15 +152,6 @@ class RemoteUpdater {
     }
     logf("remote: %s", app().remoteStatus.c_str());
     return true;
-  }
-
-  static bool newer(const char* a, const char* b) {  // a > b ?
-    int a1 = 0, a2 = 0, a3 = 0, b1 = 0, b2 = 0, b3 = 0;
-    if (sscanf(a, "%d.%d.%d", &a1, &a2, &a3) != 3) return false;
-    if (sscanf(b, "%d.%d.%d", &b1, &b2, &b3) != 3) return false;
-    if (a1 != b1) return a1 > b1;
-    if (a2 != b2) return a2 > b2;
-    return a3 > b3;
   }
 
   // Streams firmware over TLS-verified HTTPS into the inactive OTA slot with allowlisted redirects
@@ -305,7 +316,7 @@ class RemoteUpdater {
     return false;
   }
 
-  OtaResult checkFirmware(bool force) {
+  OtaResult checkFirmware() {
     kickNetWatchdog();
     if (WiFi.status() != WL_CONNECTED) {
       setStatus("OTA skipped: WiFi offline");
@@ -321,7 +332,7 @@ class RemoteUpdater {
     const char* url = doc["url_sim"] | "";
     const char* sha = doc["sha256_sim"] | "";
 #endif
-    if (!newer(ver, FW_VERSION) || !strlen(url)) {
+    if (!semverNewer(ver, FW_VERSION) || !strlen(url)) {
       setStatus(String("firmware up to date (") + FW_VERSION + ")");
       return OtaResult::UpToDate;
     }
@@ -330,7 +341,7 @@ class RemoteUpdater {
       LockGuard g;
       live = RotationEngine::hasLiveImportant(app().games);
     }
-    if (live && !force) {
+    if (live) {
       setStatus(String("firmware ") + ver + " deferred: live game in progress");
       return OtaResult::Deferred;
     }

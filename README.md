@@ -18,7 +18,7 @@ An ESP32-powered live sports scoreboard for a **64×32 RGB HUB75 LED matrix** (w
   - Per-board brightness, rotation dwell (`3–30s`), max games (`10–40`), time zone, **Dim mode**, **Quiet hours**, custom `.local` mDNS hostname, and WiFi setup.
   - Settings are stored locally per board in **ESP32 NVS** (persisted across reboots and firmware updates).
 - **LED-Calibrated Team Colors:** Primary-first HSV color engine tuned for 64×32 HUB75 panels so dark/navy/black/gold/teal team colors stay vivid and distinguishable from across the room.
-- **24/7 Reliability & Secure OTA:** Dual-core architecture with zero-heap frame rendering, lwIP/TLS anti-wedge guards, automatic WiFi self-healing, hardware task watchdog, and TLS + SHA-256 verified firmware-only OTA updates from GitHub Releases (never reboots during a live featured game).
+- **Recovery and OTA** — Watchdogs monitor both tasks. ESPN requests verify TLS certificates. GitHub firmware downloads use TLS and SHA-256, with confirmation deferred until local startup checks pass. Updates defer during known featured games.
 
 ---
 
@@ -50,7 +50,9 @@ python -m platformio run -e esp32_hub75 -t upload
 2. Join the **`Scoreboard-Setup`** WiFi network from your phone or laptop using the password shown on the display.
 3. Open `http://192.168.4.1` (captive portal opens automatically on most phones), pick your WiFi network, enter the password, and click **Save and reboot**.
 4. Once connected, the board briefly displays its IP address on the splash screen and starts mDNS at **`http://scoreboard.local`** (or `http://<custom-hostname>.local` if renamed).
-5. **Reset WiFi anytime:** Hold the ESP32 **BOOT** button (`GPIO 0`) for **5 seconds** until `WIFI RESET / REBOOTING` appears.
+5. **Pair to edit** — The first change asks for a six-digit code from the matrix or USB simulator. Enter it within 60 seconds. The WiFi mirror pauses during pairing. The browser tab has write access for 15 minutes. Use a trusted private network because local HTTP traffic is unencrypted.
+6. **Change WiFi** — Select **Restart in setup mode** or hold BOOT for five seconds and release it. Join the setup network using the new display password. The old WiFi credentials remain until you save a replacement. With saved credentials, the board retries the saved network after five minutes in setup.
+7. **Idle clock** — Disable every league and save to show only the clock after time sync. Brightness changes also take effect on Save.
 
 ---
 
@@ -67,6 +69,8 @@ python -m platformio run -e esp32_hub75 -t upload
 ---
 
 ## Building & Testing Locally
+
+Run the embedded portal tests with Node.js 20+ using **node test/test_portal.js**. Install Python 3 with Tk and pyserial for the desktop simulator.
 
 - **Run native C++ unit tests** (rotation logic, 4-tier idle order, halftime/thriller rules, LED color calibration, layout widths, stale-data guard, semver):
   ```powershell

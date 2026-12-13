@@ -117,8 +117,8 @@ struct GameInfo {
   char key[18] = "";       // league:eventId
   char eventId[14] = "";   // raw ESPN event id for fast single-event polling
   LeagueId league = L_NFL;
-  char awayId[10] = "";
-  char homeId[10] = "";
+  char awayId[13] = "";
+  char homeId[13] = "";
   char awayAbbr[8] = "";
   char homeAbbr[8] = "";
   uint16_t awayConfId = 0, homeConfId = 0;
@@ -149,6 +149,7 @@ struct GameInfo {
   uint32_t wentFinalMs = 0;
   uint8_t scoredSide = 0;
   uint8_t regressStrikes = 0;
+  uint32_t observedMs = 0;
 };
 
 struct Settings {
