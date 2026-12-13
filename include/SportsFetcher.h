@@ -9,6 +9,7 @@
 #include "RootCerts.h"
 #include "RemoteUpdater.h"
 #include <functional>
+#include "EventStream.h"
 
 namespace SportsUtil {
 
@@ -283,7 +284,6 @@ class SportsFetcher {
     std::vector<GameInfo> games;
   };
 
-  std::vector<GameInfo> prev;
   std::vector<GameInfo> confPool;  // hard-capped at CONF_POOL_MAX
   std::vector<GameInfo> favPool;   // hard-capped at FAV_POOL_MAX
   std::vector<FavCache> favCache;
@@ -299,7 +299,13 @@ class SportsFetcher {
   bool partial = false;
 
   struct TlsBusyGuard {
-    TlsBusyGuard() { app().netTlsBusy = true; }
+    TlsBusyGuard() {
+      // Do not cancel an entire sweep for an incoming dashboard request.
+      uint32_t until = app().portalUntilMs;
+      while (until && !deadlineDue(millis(), until)) vTaskDelay(pdMS_TO_TICKS(20));
+      if (app().portalUntilMs == until) app().portalUntilMs = 0;
+      app().netTlsBusy = true;
+    }
     ~TlsBusyGuard() {
       app().netTlsBusy = false;
       // Give a deferred dashboard queue request a bounded window between handshakes.
@@ -436,7 +442,8 @@ class SportsFetcher {
   };
 
   // Proven HTTP/1.0 stream-parser for full scoreboards & team endpoints (avoids chunked encoding completely).
-  bool httpGetJsonHttp10(const String& url, JsonDocument& doc, JsonDocument& filter) {
+  bool httpGetJsonHttp10(const String& url, JsonDocument& doc, JsonDocument& filter,
+                       const std::function<void(JsonVariantConst)>& visit = {}) {
     kickNetWatchdog();
     if (WiFi.status() != WL_CONNECTED) return false;
     // Let Core 1 finish a settings save before the next request.
@@ -462,9 +469,10 @@ class SportsFetcher {
     http.addHeader("Accept-Encoding", "identity");
     vTaskDelay(pdMS_TO_TICKS(5));
     int code = http.GET();
+    if (code > 0) app().lastTransportOk = millis();
     vTaskDelay(pdMS_TO_TICKS(5));
     if (code != 200) {
-      logf("HTTP %d for %s", code, url.c_str());
+      logf("HTTP %d heap=%u max=%u for %s", code, (unsigned)ESP.getFreeHeap(), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), url.c_str());
       client.stop();
       http.end();
       consecHttpFails++;
@@ -472,7 +480,7 @@ class SportsFetcher {
       return false;
     }
     BufferedClientReader reader(http.getStream(), http.getSize());
-    DeserializationError e = deserializeJson(doc, reader, DeserializationOption::Filter(filter),
+    DeserializationError e = visit ? readBoardEvents(reader, doc, filter, visit) : deserializeJson(doc, reader, DeserializationOption::Filter(filter),
                                                   DeserializationOption::NestingLimit(24));
     client.stop();
     http.end();
@@ -512,6 +520,7 @@ class SportsFetcher {
       // NOTE: Do NOT add a duplicate "Connection: keep-alive" header — HTTPClient::sendHeader adds it automatically!
       vTaskDelay(pdMS_TO_TICKS(2));
       int code = fastHttp.GET();
+      if (code > 0) app().lastTransportOk = millis();
       if (code <= 0) {
         resetConnection();
         continue;
@@ -544,12 +553,13 @@ class SportsFetcher {
     return httpGetJsonHttp10(url, doc, filter);
   }
 
-  bool httpGetJson(const String& url, JsonDocument& doc, JsonDocument& filter) {
+  bool httpGetJson(const String& url, JsonDocument& doc, JsonDocument& filter,
+                       const std::function<void(JsonVariantConst)>& visit = {}) {
     // Yield between full-sweep requests without overlapping any TLS contexts.
-    if (serviceFocus) serviceFocus();
+    if (serviceFocus && !consecHttpFails) serviceFocus();
     // Always close the fast single-event TLS socket before opening a full-board HTTP/1.0 TLS socket.
     resetConnection();
-    bool ok = httpGetJsonHttp10(url, doc, filter);
+    bool ok = httpGetJsonHttp10(url, doc, filter, visit);
     if (!ok) partial = true;
     return ok;
   }
@@ -837,9 +847,6 @@ class SportsFetcher {
       if (holdRegression(old, fresh)) {
         games[idx].regressStrikes = 1;
         games[idx].observedMs = fresh.observedMs;
-        for (auto& p : prev) {
-          if (strEq(p.key, old.key)) { p.regressStrikes = 1; p.observedMs = fresh.observedMs; break; }
-        }
         logf("fast ignore stale %s@%s %d-%d %s (cur %d-%d %s)", fresh.awayAbbr, fresh.homeAbbr,
              fresh.awayScore, fresh.homeScore, fresh.statusText,
              old.awayScore, old.homeScore, old.statusText);
@@ -866,13 +873,7 @@ class SportsFetcher {
 
       if (fresh.state != old.state) anyStateChanged = true;
       games[idx] = fresh;
-      // Keep prev and todayCache in sync so background sweeps never re-inject stale scores/clocks.
-      for (auto& p : prev) {
-        if (strEq(p.key, fresh.key)) {
-          p = fresh;
-          break;
-        }
-      }
+      // The caller publishes focus changes to app().games. Update the pooled copies here.
       for (auto& tcGame : todayCache[fresh.league].games) {
         if (strEq(tcGame.key, fresh.key)) {
           tcGame = fresh;
@@ -901,13 +902,12 @@ class SportsFetcher {
     hadFreshData = partial = false;
     if (!hasEnabledLeague(s)) {
       out.clear();
-      prev.clear();
       invalidateSchedule();
       for (auto& cache : todayCache) cache = DayCache();
       lastError = "";
       return true;
     }
-    if (ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) freeSecondaryCaches();
+    if (ESP.getFreeHeap() < 82000 || ESP.getMaxAllocHeap() < 55000) freeSecondaryCaches();
     time_t now = time(nullptr);
     if (now < MIN_VALID_EPOCH) {
       lastError = "waiting for time sync";
@@ -965,55 +965,54 @@ class SportsFetcher {
     auto fetchBoard = [&](const String& url, LeagueId lg, std::vector<GameInfo>& dst, bool favsOnly,
                           size_t maxNonFav, size_t hardMaxTotal) -> bool {
       JsonDocument filter;
-      {
-        JsonObject o = filter["events"][0].to<JsonObject>();
-        buildEventFilter(o);
-      }
+      buildEventFilter(filter.to<JsonObject>());
       JsonDocument doc;
-      if (!httpGetJson(url, doc, filter)) return false;
-      if (!doc["events"].is<JsonArray>()) { partial = true; return false; }
-      okCount++;
-      dst.reserve(hardMaxTotal + 8);
       size_t nonFavAdded = 0;
-      for (JsonVariantConst ev : doc["events"].as<JsonArrayConst>()) {
+      auto collect = [&](JsonVariantConst ev) {
         GameInfo g;
-        if (!parseEvent(ev, lg, g, now)) continue;
-        if (favsOnly && !matchesAnyFavorite(s, g)) continue;
-        if (!keepGameCandidate(g)) continue;
+        if (!parseEvent(ev, lg, g, now)) return;
+        if (favsOnly && !matchesAnyFavorite(s, g)) return;
+        if (!keepGameCandidate(g)) return;
         bool must = matchesAnyFavorite(s, g) || g.state == GS_LIVE || g.state == GS_BREAK || g.isPrimetime;
         if (!must) {
-          if (nonFavAdded >= maxNonFav + 8 || dst.size() >= hardMaxTotal + 8) continue;
+          if (nonFavAdded >= maxNonFav + 8 || dst.size() >= hardMaxTotal + 8) return;
           nonFavAdded++;
         }
         dst.push_back(std::move(g));
+      };
+      if (!httpGetJson(url, doc, filter, collect)) {
+        dst.clear();
+        return false;
       }
+      okCount++;
       if (!favsOnly) trimCache(dst, maxNonFav, hardMaxTotal);
       return true;
     };
 
     // Deduplicating accumulator (avoids holding all + uniq + kept simultaneously in RAM).
-    std::vector<GameInfo> kept;
-    kept.reserve(HARD_MAX_KEPT_GAMES);
-    auto pushUniq = [&](GameInfo g) {
+    // Day caches are populated once per league. Keep pointers until all TLS
+    // calls finish. Do not clear or resize a contributing cache before copying.
+    std::vector<const GameInfo*> candidates;
+    candidates.reserve(HARD_MAX_KEPT_GAMES);
+    auto pushUniq = [&](const GameInfo& g) {
       if (!keepGameCandidate(g)) return;
-      for (const auto& u : kept)
-        if (strEq(u.key, g.key)) return;
-      if (g.state == GS_PRE) copyStr(g.statusText, sizeof(g.statusText), formatStart(g.startEpoch, now).c_str());
-      if ((int)kept.size() >= HARD_MAX_KEPT_GAMES) {
+      for (const auto* u : candidates)
+        if (strEq(u->key, g.key)) return;
+      if ((int)candidates.size() >= HARD_MAX_KEPT_GAMES) {
         // Never reallocate past the ceiling: only favorites/live may evict the farthest non-essential game.
         bool must = matchesAnyFavorite(s, g) || g.state == GS_LIVE || g.state == GS_BREAK;
         if (!must) return;
         int victim = -1;
-        for (int i = 0; i < (int)kept.size(); i++) {
-          const auto& u = kept[i];
+        for (int i = 0; i < (int)candidates.size(); i++) {
+          const auto& u = *candidates[i];
           if (u.state == GS_LIVE || u.state == GS_BREAK || u.isPrimetime || matchesAnyFavorite(s, u)) continue;
-          if (victim < 0 || kept[i].startEpoch > kept[victim].startEpoch) victim = i;
+          if (victim < 0 || u.startEpoch > candidates[victim]->startEpoch) victim = i;
         }
         if (victim < 0) return;
-        kept[victim] = std::move(g);
+        candidates[victim] = &g;
         return;
       }
-      kept.push_back(std::move(g));
+      candidates.push_back(&g);
     };
     const bool heapRoomy = ESP.getMaxAllocHeap() >= MIN_EXTRA_BOARD_HEAP;
     uint8_t order[L_COUNT];
@@ -1108,8 +1107,6 @@ class SportsFetcher {
     }
 
     if (!fastBoot) {
-      // Ensure generous heap headroom before fetching favorite team / conference TLS endpoints (prevents mbedTLS -32512).
-      if (ESP.getFreeHeap() < 82000 || ESP.getMaxAllocHeap() < 55000) freeSecondaryCaches();
       favCache.erase(std::remove_if(favCache.begin(), favCache.end(), [&](const FavCache& c) {
         for (const auto& f : s.favorites) {
           char k[16];
@@ -1163,8 +1160,8 @@ class SportsFetcher {
       for (const auto& f : s.favorites) {
         if (!s.leagueOn[f.league] || !isDigitsOnly(f.teamId)) continue;
         bool onBoard = false;
-        for (const auto& g : kept)
-          if (teamMatches(f, g) && g.state != GS_FINAL) onBoard = true;
+        for (const auto* g : candidates)
+          if (teamMatches(f, *g) && g->state != GS_FINAL) onBoard = true;
         FavCache* fc = getFavCache(f);
         bool needGroup = leagueInfo(f.league).college && !fc->groupId[0];
         bool need = (!onBoard || needGroup) &&
@@ -1283,14 +1280,28 @@ class SportsFetcher {
     }
     lastError = "";
 
+    std::vector<GameInfo> kept;
+    kept.reserve(candidates.size());
+    for (const auto* candidate : candidates) {
+      kept.push_back(*candidate);
+      auto& game = kept.back();
+      if (game.state == GS_PRE)
+        copyStr(game.statusText, sizeof(game.statusText), formatStart(game.startEpoch, now).c_str());
+    }
     uint32_t trackNow = millis();
     for (auto& g : kept) {
       g.isFavorite = matchesAnyFavorite(s, g);
       g.isPreferredConf = matchesPrefConf(g, s.prefConfMask);
       computeDramaFlags(g);
+      // Use the already-published board for history. A second 52-game vector
+      // consumed the large contiguous blocks required during TLS handshakes.
+      GameInfo old;
       const GameInfo* oldPtr = nullptr;
-      for (const auto& o : prev) {
-        if (strEq(o.key, g.key)) { oldPtr = &o; break; }
+      {
+        LockGuard lock;
+        for (const auto& o : app().games) {
+          if (strEq(o.key, g.key)) { old = o; oldPtr = &old; break; }
+        }
       }
       if (oldPtr) {
         bool recentlyFast = oldPtr->lastFastPollMs != 0 && (trackNow - oldPtr->lastFastPollMs < 15000UL);
@@ -1386,10 +1397,8 @@ class SportsFetcher {
       if ((int)out.size() >= HARD_MAX_BOARD_GAMES) break;
     }
     kept.clear();
-    kept.shrink_to_fit();  // free before prev = out so kept + out + prev never coexist
+    kept.shrink_to_fit();
     out.shrink_to_fit();
-    prev = out;
-    prev.shrink_to_fit();
     if (hadFreshData) lastFetchMs = millis();
     logf("fetched %d kept | heap=%u maxBlk=%u stk=%u", (int)out.size(),
          (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(), (unsigned)uxTaskGetStackHighWaterMark(nullptr));

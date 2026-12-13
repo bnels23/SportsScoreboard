@@ -7,6 +7,7 @@
 #include "CaptiveDns.h"
 #include "FrameBuffer.h"
 #include "RemoteUpdater.h"
+#include "PortalGzip.h"
 
 static const char SETUP_HTML[] PROGMEM = R"rawliteral(<!doctype html>
 <html lang="en">
@@ -1468,9 +1469,29 @@ class WebPortal {
     return true;
   }
 
+  void serveDashboard() {
+    app().lastTransportOk = millis();
+    // Let the current handshake finish. Stop subsequent ones briefly while the
+    // dashboard loads its HTML and initial settings on the other core.
+    app().portalUntilMs = millis() + 2400UL;
+    uint32_t start = millis();
+    while (app().netTlsBusy && millis() - start < 1400UL) delay(10);
+    server.client().setTimeout(2);
+    server.sendHeader("Cache-Control", "no-store");
+    server.sendHeader("Connection", "close");
+    server.sendHeader("Vary", "Accept-Encoding");
+    String enc = server.header("Accept-Encoding");
+    if (enc.indexOf("gzip") >= 0 && enc.indexOf("gzip;q=0") < 0) {
+      server.sendHeader("Content-Encoding", "gzip");
+      server.send_P(200, "text/html", (const char*)PORTAL_GZIP, sizeof(PORTAL_GZIP));
+    } else {
+      server.send_P(200, "text/html", INDEX_HTML);
+    }
+  }
+
   void begin() {
-    const char* hdrKeys[] = {"Origin", "Host", "X-Board-Session"};
-    server.collectHeaders(hdrKeys, 3);
+    const char* hdrKeys[] = {"Origin", "Host", "X-Board-Session", "Accept-Encoding"};
+    server.collectHeaders(hdrKeys, 4);
     server.on("/api/pair", HTTP_POST, [this]() {
       if (!requireValidPost(128, false)) return;
       if (apMode) { server.send(403); return; }
@@ -1512,17 +1533,12 @@ class WebPortal {
     });
 
     server.on("/", HTTP_GET, [this]() {
-      server.client().setTimeout(2);
+      if (!apMode) { serveDashboard(); return; }
       server.sendHeader("Cache-Control", "no-store");
       server.sendHeader("Connection", "close");
-      server.send_P(200, "text/html", apMode ? SETUP_HTML : INDEX_HTML);
+      server.send_P(200, "text/html", SETUP_HTML);
     });
-    server.on("/dashboard", HTTP_GET, [this]() {
-      server.client().setTimeout(2);
-      server.sendHeader("Cache-Control", "no-store");
-      server.sendHeader("Connection", "close");
-      server.send_P(200, "text/html", INDEX_HTML);
-    });
+    server.on("/dashboard", HTTP_GET, [this]() { serveDashboard(); });
     server.on("/favicon.ico", HTTP_GET, [this]() { server.send(204, "image/x-icon", ""); });
 
     // Explicit OS captive portal probe endpoints (Apple CNA, Android, Windows NCSI, Firefox).
@@ -1542,7 +1558,7 @@ class WebPortal {
       server.client().setTimeout(2);
       server.sendHeader("Cache-Control", "no-store");
       server.sendHeader("Connection", "close");
-      if (apMode || pairingActive() || ESP.getFreeHeap() < 46000) {
+      if (apMode || pairingActive() || (app().netTlsBusy && ESP.getFreeHeap() < 65000) || ESP.getFreeHeap() < 46000) {
         server.send(204, "text/plain", "");
         return;
       }
@@ -1552,6 +1568,7 @@ class WebPortal {
     });
 
     server.on("/api/state", HTTP_GET, [this]() {
+      app().lastTransportOk = millis();
       server.client().setTimeout(2);
       JsonDocument d;
       {
@@ -1568,6 +1585,7 @@ class WebPortal {
         d["target"] = USE_HUB75 ? "hub75" : "sim";
         d["uptimeSec"] = (uint64_t)esp_timer_get_time() / 1000000ULL;
         d["ready"] = app().hardwareReady;
+        d["linkRecoveries"] = app().linkRecoveries;
         d["fetchAgeSec"] = app().lastFetchMs ? (int)((now - app().lastFetchMs) / 1000) : -1;
         d["sweepAgeSec"] = app().lastSweepMs ? (int)((now - app().lastSweepMs) / 1000) : -1;
         d["games"] = (int)app().games.size();
@@ -1576,7 +1594,7 @@ class WebPortal {
         d["activeKey"] = app().activeGameKey;
         d["pinnedKey"] = app().pinnedGameKey;
         d["heap"] = (uint32_t)ESP.getFreeHeap();
-        d["maxAlloc"] = (uint32_t)ESP.getMaxAllocHeap();
+        d["maxAlloc"] = (uint32_t)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
         d["minHeap"] = (uint32_t)ESP.getMinFreeHeap();
         d["reset"] = app().resetReason;
       }

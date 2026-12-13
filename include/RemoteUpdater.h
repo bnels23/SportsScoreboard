@@ -23,6 +23,9 @@ struct AppState {
   volatile bool apMode = false;
   volatile bool settingsChanged = false;
   volatile uint32_t netPauseUntilMs = 0;  // pause background ESPN fetches while settings are being saved
+  volatile uint32_t portalUntilMs = 0;
+  volatile uint32_t linkRecoveries = 0;
+  volatile uint32_t lastTransportOk = 0;
   volatile bool queueWaiting = false;
   volatile bool netTlsBusy = false;       // true while Core 0 holds an active outbound TLS socket
   char activeGameKey[18] = "";
@@ -99,7 +102,7 @@ class RemoteUpdater {
     return u;
   }
 
-  static bool getJson(const String& url, JsonDocument& doc) {
+  static bool getJson(const String& url, JsonDocument& doc, bool fullBundle = false) {
     if (!clockReady()) {
       setStatus("waiting for clock sync");
       return false;
@@ -109,7 +112,8 @@ class RemoteUpdater {
       return false;
     }
     WiFiClientSecure client;
-    client.setCACert(ROOT_CA_CERTS);
+    bool smallBundle = !fullBundle && url.startsWith("https://raw.githubusercontent.com/");
+    client.setCACert(smallBundle ? FEED_CA : ROOT_CA_CERTS);
     client.setHandshakeTimeout(10);
     HTTPClient http;
     http.useHTTP10(true);
@@ -123,6 +127,7 @@ class RemoteUpdater {
     if (code != 200) {
       client.stop();
       http.end();
+      if (code < 0 && smallBundle) return getJson(url, doc, true);
       setStatus(String("HTTP ") + code);
       return false;
     }

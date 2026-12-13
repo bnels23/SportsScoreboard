@@ -232,7 +232,7 @@ class StorageManager {
   // Existing installations keep using their original keys until the first successful save.
   bool getWifi(String& ssid, String& pass) {
     if (!prefs.begin("wifi", true)) return false;
-    String pair = prefs.getString("network", "");
+    String pair = prefs.isKey("network") ? prefs.getString("network", "") : String();
     if (pair.length() > 1 && (uint8_t)pair[0] <= 32 && pair.length() >= 1U + (uint8_t)pair[0]) {
       size_t boundary = 1 + (uint8_t)pair[0];
       ssid = pair.substring(1, boundary);

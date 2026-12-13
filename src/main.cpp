@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <ping/ping_sock.h>
 #include <esp_ota_ops.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
@@ -31,6 +32,47 @@ static constexpr uint32_t SETUP_ONCE = 0x53534231;
 static uint32_t splashUntil = 0, bootPressStart = 0, apStartMs = 0, wifiDownSince = 0;
 static volatile uint32_t g_wifiStableSince = 0;
 static char g_bootIp[20] = "";
+
+// A wedged station can report WL_CONNECTED even while it no longer answers ARP.
+// Arm recovery only on networks whose router has actually answered our probe.
+static volatile uint32_t lastGatewayReply = 0;
+static esp_ping_handle_t gatewayMonitor = nullptr;
+static IPAddress monitoredRouter;
+
+static void watchGateway() {
+  IPAddress router = WiFi.gatewayIP();
+  if (!uint32_t(router) || (gatewayMonitor && router == monitoredRouter)) return;
+  if (gatewayMonitor) {
+    esp_ping_stop(gatewayMonitor);
+    esp_ping_delete_session(gatewayMonitor);
+    gatewayMonitor = nullptr;
+  }
+  lastGatewayReply = 0;
+  monitoredRouter = router;
+  esp_ping_config_t config = ESP_PING_DEFAULT_CONFIG();
+  config.count = ESP_PING_COUNT_INFINITE;
+  config.interval_ms = 10000;
+  config.timeout_ms = 1200;
+  ip_addr_set_ip4_u32(&config.target_addr, uint32_t(router));
+  esp_ping_callbacks_t cb = {};
+  cb.on_ping_success = [](esp_ping_handle_t, void*) { lastGatewayReply = millis(); };
+  if (esp_ping_new_session(&config, &cb, &gatewayMonitor) == ESP_OK) {
+    esp_ping_start(gatewayMonitor);
+  }
+}
+
+static void checkLocalLink() {
+  static uint32_t lastAttempt = 0;
+  uint32_t reply = lastGatewayReply, transport = app().lastTransportOk;
+  uint32_t now = millis();
+  if (!linkRecoveryDue(now, reply, transport, lastAttempt)) return;
+  lastAttempt = now;
+  ++app().linkRecoveries;
+  logf("Local gateway and transport silent; reconnecting station");
+  g_wifiStableSince = 0;
+  wifiDownSince = now;
+  WiFi.reconnect();
+}
 
 static const char* resetReasonStr(esp_reset_reason_t r) {
   switch (r) {
@@ -162,7 +204,7 @@ static void netTask(void*) {
     }
 
     bool manual = app().forceOta;
-    bool due = autoSync && (didFullBoot || now >= 120000UL) && (!didBootRemote || deadlineDue(now, nextRemote));
+    bool due = autoSync && (didFullBoot || now >= 120000UL) && deadlineDue(now, nextRemote);
     if (g_otaConfirmed && (manual || due) && RemoteUpdater::clockReady() && isWifiStableForOta()) {
       app().forceOta = false;
       didBootRemote = true;
@@ -234,6 +276,7 @@ static void netTask(void*) {
       } else {
         if (ok && !didFullBoot) {
           didFullBoot = true;
+          if (!didBootRemote) nextRemote = millis() + 12000UL;
           app().resetRotation = true;
         }
         if (ok) {
@@ -267,6 +310,8 @@ void setup() {
   pendingImage = esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
                  state == ESP_OTA_IMG_PENDING_VERIFY;
   bool displayReady = fb.begin();
+  // Keep the published board stable when discovery expands the initial queue.
+  app().games.reserve(HARD_MAX_BOARD_GAMES);
   storage.begin();
   {
     LockGuard g;
@@ -323,6 +368,7 @@ void setup() {
     logf("WiFi connected, IP %s (http://%s.local)", g_bootIp, host.c_str());
     if (!ntpStarted) configTzTime(app().settings.tzPosix.c_str(), "time.google.com", "pool.ntp.org", "time.nist.gov");
     portal.startMdns(host);
+    watchGateway();
     kickNetWatchdog();
     netStarted = xTaskCreatePinnedToCore(netTask, "net", 16384, nullptr, 1, nullptr, 0) == pdPASS;
   } else {
@@ -422,9 +468,11 @@ void loop() {
           host = app().settings.hostname;
         }
         portal.startMdns(host);
+        watchGateway();
       } else if (!g_wifiStableSince) {
         g_wifiStableSince = now ? now : 1;
       }
+      checkLocalLink();
     } else {
       g_wifiStableSince = 0;
       if (!wifiDownSince) wifiDownSince = now ? now : 1;

@@ -440,6 +440,12 @@ static void testPrimaryLedColors() {
 }
 
 static void testReleaseRules() {
+  assert(!linkRecoveryDue(80000, 0, 10000, 0));
+  assert(!linkRecoveryDue(80000, 70000, 10000, 0));
+  assert(!linkRecoveryDue(80000, 10000, 70000, 0));
+  assert(!linkRecoveryDue(80000, 10000, 10000, 60000));
+  assert(linkRecoveryDue(80000, 10000, 10000, 0));
+  assert(linkRecoveryDue(50000, UINT32_MAX - 100, UINT32_MAX - 200, 0));
   assert(!watchdogExpired(100000, 100001));
   assert(!watchdogExpired(10, UINT32_MAX - 5));
   assert(watchdogExpired(100000, 9999));

@@ -9,6 +9,13 @@ inline bool watchdogExpired(uint32_t now, uint32_t heartbeat) {
   return heartbeat && (int32_t)(now - heartbeat) > 90000;
 }
 
+inline bool linkRecoveryDue(uint32_t now, uint32_t gateway, uint32_t transport, uint32_t attempt) {
+  // Silent routers and remote-only failures must not kick a healthy LAN offline.
+  return gateway && (int32_t)(now - gateway) > 42000 &&
+         (!transport || (int32_t)(now - transport) > 42000) &&
+         (!attempt || (int32_t)(now - attempt) > 120000);
+}
+
 inline bool hasEnabledLeague(const Settings& s) {
   for (bool enabled : s.leagueOn) if (enabled) return true;
   return false;
