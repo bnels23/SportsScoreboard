@@ -1,0 +1,53 @@
+name: Publish OTA after checks
+on:
+  workflow_run:
+    workflows: [Scoreboard checks]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: write
+concurrency:
+  group: ota-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Confirm tested commit is current
+        id: current
+        env:
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: echo "matches=$([ "$(git rev-parse HEAD)" = "$TESTED_SHA" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        if: steps.current.outputs.matches == 'true'
+        with:
+          python-version: '3.12'
+      - name: Build versioned firmware
+        if: steps.current.outputs.matches == 'true'
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          python -m pip install platformio==6.2.0
+          echo "OTA_VERSION=1.6.$BUILD_NUMBER" >> "$GITHUB_ENV"
+          python -c 'from pathlib import Path; import os; p=Path("platformio.ini"); lines=p.read_text().splitlines(); p.write_text("\n".join(("    -D FW_VERSION=\\\"1.6."+os.environ["BUILD_NUMBER"]+"\\\"") if "-D FW_VERSION=" in x else x for x in lines)+"\n")'
+          python -m platformio run -e esp32_sim -e esp32_hub75
+      - name: Publish release and manifest
+        if: steps.current.outputs.matches == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          cp .pio/build/esp32_sim/firmware.bin firmware_sim.bin
+          cp .pio/build/esp32_hub75/firmware.bin firmware_hub75.bin
+          gh release create "v$OTA_VERSION" firmware_sim.bin firmware_hub75.bin --target "$(git rev-parse HEAD)" --title "v$OTA_VERSION" --generate-notes
+          python -c 'import hashlib,json,os; from pathlib import Path; v=os.environ["OTA_VERSION"]; repo=os.environ["REPO"]; d={"version":v}; [(d.update({"url_"+k:f"https://github.com/{repo}/releases/download/v{v}/firmware_{k}.bin", "sha256_"+k:hashlib.sha256(Path(f"firmware_{k}.bin").read_bytes()).hexdigest()})) for k in ("sim","hub75")]; Path("remote/version.json").write_text(json.dumps(d,indent=2)+"\n")'
+          git config user.name github-actions\[bot\]
+          git config user.email 41898282+github-actions\[bot\]@users.noreply.github.com
+          git add remote/version.json
+          git commit -m "Publish OTA v$OTA_VERSION"
+          git push origin HEAD:main
