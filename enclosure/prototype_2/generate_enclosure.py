@@ -37,10 +37,11 @@ Prototype 2 Changes Applied (Issues 1–5 Approved):
        bakes native Bambu Studio support-blocker volumes over every nut pocket.
 
 Issue 6 (USB Access):
-  - Intentionally omitted per user decision: firmware supports signed GitHub Releases OTA auto-updates,
+  - Intentionally omitted per user decision: firmware supports TLS and SHA-256 verified GitHub Releases OTA updates,
     so BackCover_Right remains a solid bolted plate for maximum rigidity and wall-mount strength.
 """
 
+import io
 import os
 import json
 import math
@@ -808,6 +809,36 @@ def render_views(parts, hw, out_dir):
     return asm_path, exp_path
 
 
+def checked_stl(mesh, name):
+    """Check the float32 triangles a slicer will read, including collapsed thin faces."""
+    def reload_stl(data):
+        return trimesh.load_mesh(io.BytesIO(data), file_type="stl", process=True)
+
+    data = mesh.export(file_type="stl")
+    printed = reload_stl(data)
+    keep = printed.nondegenerate_faces()
+    if not keep.all():
+        printed.update_faces(keep)
+        printed.remove_unreferenced_vertices()
+        data = printed.export(file_type="stl")
+        printed = reload_stl(data)
+    # Check connectivity without requiring an optional SciPy installation.
+    neighbors = [set() for _ in printed.vertices]
+    for a, b in printed.edges_unique:
+        neighbors[a].add(b)
+        neighbors[b].add(a)
+    seen, pending = {0}, [0]
+    while pending:
+        for vertex in neighbors[pending.pop()] - seen:
+            seen.add(vertex)
+            pending.append(vertex)
+    if (not printed.nondegenerate_faces().all() or not printed.is_volume
+            or len(seen) != len(neighbors)
+            or not np.allclose(printed.bounds, mesh.bounds, rtol=0, atol=0.0001)):
+        raise ValueError(f"{name} failed the single-volume STL round-trip check")
+    return printed, data
+
+
 def main():
     base_dir = os.path.dirname(os.path.abspath(__file__))
     out_dir = os.path.join(base_dir, "output")
@@ -864,13 +895,14 @@ def main():
     print("\n=== STL PRINTABILITY AUDIT ===")
     oriented = prepare_print_plates(parts, blockers=blockers)
     for name, tm in oriented.items():
+        tm, data = checked_stl(tm, name)
         ext = tm.extents
-        bodies = len(tm.split(only_watertight=False))
         fn, fc, fa = tm.face_normals, tm.triangles_center, tm.area_faces
         bed_area = fa[(fn[:, 2] < -0.95) & (fc[:, 2] < 0.05)].sum()
         down_area = fa[(fn[:, 2] < -0.7) & (fc[:, 2] > 0.5)].sum()
-        print(f"  {name:20s} | {ext[0]:5.1f}x{ext[1]:5.1f}x{ext[2]:4.1f} mm | bodies={bodies} | watertight={tm.is_watertight} | bed={bed_area:7.1f} mm2 | overhang={down_area:6.1f} mm2")
-        tm.export(os.path.join(stl_dir, f"{name}.stl"))
+        print(f"  {name:20s} | {ext[0]:5.1f}x{ext[1]:5.1f}x{ext[2]:4.1f} mm | bodies=1 | watertight={tm.is_watertight} | bed={bed_area:7.1f} mm2 | overhang={down_area:6.1f} mm2")
+        with open(os.path.join(stl_dir, f"{name}.stl"), "wb") as output:
+            output.write(data)
 
     blocker_path = os.path.join(out_dir, "nut_support_blockers.json")
     with open(blocker_path, "w", encoding="utf-8") as f:
