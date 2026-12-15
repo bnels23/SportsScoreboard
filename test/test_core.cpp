@@ -15,6 +15,44 @@ static_assert(std::is_trivially_copyable<GameInfo>::value,
               "GameInfo must be trivially copyable (no heap String members) to prevent ESP32 heap fragmentation");
 
 #include "../include/ReleaseRules.h"
+#include "../include/GameSelection.h"
+
+static void testBoundedFeed() {
+  std::vector<GameInfo> games;
+  games.reserve(12);
+  const auto* storage = games.data();
+  for (int i = 0; i < 128; ++i) {
+    GameInfo g;
+    snprintf(g.key, sizeof(g.key), "1:%d", i);
+    g.state = GS_LIVE;
+    g.priority = i;
+    g.observedMs = 1000;
+    g.isFavorite = i == 127;
+    retainGame(games, g, 12, 8);
+    assert(games.data() == storage && games.size() <= 12);
+  }
+  std::sort(games.begin(), games.end(), higherPriority);
+  assert(games.size() == 12 && games.front().isFavorite && games.back().priority == 116);
+  GameInfo update = games.front();
+  update.homeScore = 87;
+  retainGame(games, update, 12, 8);
+  assert(games.front().homeScore == 87 && games.size() == 12);
+  assert(!staleBoard(150999, 150998, games));
+  assert(staleBoard(151001, 151000, games));  // Other successful polls cannot mask a stale game.
+  assert(!scoresExpired(3, 0xfffffffcU, true));
+  assert(!scoresExpired(5000, 5001, true));  // Cross-core sample straddled refresh.
+  games.clear();
+  for (int i = 0; i < 40; ++i) {
+    GameInfo g;
+    snprintf(g.key, sizeof(g.key), "0:%d", i);
+    g.state = GS_PRE;
+    g.priority = i;
+    retainGame(games, g, 12, 8);
+  }
+  assert(games.size() == 8);
+  assert(!staleBoard(300001, 1, games) && staleBoard(400001, 1, games));
+  printf("[PASS] bounded live feed, late favorites, idle and stale scores\n");
+}
 
 static void testGenericDefaultsAndBrightness() {
   Settings s = defaultSettings();
@@ -439,6 +477,21 @@ static void testPrimaryLedColors() {
   printf("[PASS] primary-first HSV LED color calibration (FLA, JAX, PHI, GB, MSU, FSU, BAL, HOU, PIT, LV)\n");
 }
 
+static void testOtaTriggers() {
+  for (bool powerOn : {false, true}) {
+    for (bool checked : {false, true}) {
+      auto manual = otaTrigger(true, powerOn, checked);
+      assert(manual == OtaTrigger::Manual);
+      assert(!deferForGame(manual, true));
+      auto automatic = otaTrigger(false, powerOn, checked);
+      assert((automatic == OtaTrigger::PowerOn) == (powerOn && !checked));
+      assert(deferForGame(automatic, true) == (!powerOn || checked));
+      assert(!deferForGame(automatic, false));
+    }
+  }
+  printf("[PASS] manual, power-on, recovery and background OTA rules\n");
+}
+
 static void testReleaseRules() {
   assert(!linkRecoveryDue(80000, 0, 10000, 0));
   assert(!linkRecoveryDue(80000, 70000, 10000, 0));
@@ -504,6 +557,8 @@ static void testReleaseRules() {
 }
 
 int main() {
+  testBoundedFeed();
+  testOtaTriggers();
   testReleaseRules();
   testMemoryGuardsAndLeagueOrder();
   testTieredPrioritiesAndLiveRegimes();

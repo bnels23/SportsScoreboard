@@ -394,8 +394,9 @@ class WebPortal {
         d["apMode"] = apMode;
         uint32_t now = millis();
         d["mode"] = apMode ? "SETUP" : !RemoteUpdater::clockReady() ? "WAITING FOR TIME" :
-                    !hasEnabledLeague(app().settings) ? "IDLE" : app().partial ? "PARTIAL" :
-                    !app().lastFetchMs ? "LOADING" : now - app().lastFetchMs > 240000UL ? "STALE" : "LIVE ESPN";
+                    !hasEnabledLeague(app().settings) ? "IDLE" :
+                    staleBoard(now, app().lastFetchMs, app().games) ? "STALE" :
+                    app().partial ? "PARTIAL" : !app().lastFetchMs ? "LOADING" : "LIVE ESPN";
         d["target"] = USE_HUB75 ? "hub75" : "sim";
         d["uptimeSec"] = (uint64_t)esp_timer_get_time() / 1000000ULL;
         d["ready"] = app().hardwareReady;

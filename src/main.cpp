@@ -162,6 +162,8 @@ static void netTask(void*) {
   RemoteUpdater remote(storage);
   uint32_t nextFullFetch = 0, nextFastFetch = 0, nextRemote = 0;
   bool didFastBoot = false, didFullBoot = false, didBootRemote = false;
+  // A watchdog, crash or software restart must not override live-game protection.
+  const bool powerOn = esp_reset_reason() == ESP_RST_POWERON && app().settings.autoRemoteSync;
   uint32_t nextTimeSync = millis() + 60000UL;
   fetcher.serviceFocus = [&]() {
     if (!nextFastFetch || !deadlineDue(millis(), nextFastFetch) || g_refetch || networkPaused()) return;
@@ -207,7 +209,11 @@ static void netTask(void*) {
         nextFullFetch = tNow + 200;
       }
     }
-    if (!ok) {
+    if (fetcher.memoryPressure) {
+      fetcher.resetConnection();
+      nextFastFetch = 0;
+      nextFullFetch = millis() + 5000UL;
+    } else if (!ok) {
       // Retry shortly; full background sweep will also recover automatically.
       nextFastFetch = millis() + 5000UL;
     }
@@ -242,14 +248,14 @@ static void netTask(void*) {
       fetcher.resetConnection();
     }
 
-    bool manual = app().forceOta;
-    bool due = autoSync && (didFullBoot || now >= 120000UL) && deadlineDue(now, nextRemote);
-    if (g_otaConfirmed && (manual || due) && RemoteUpdater::clockReady() && isWifiStableForOta()) {
-      app().forceOta = false;
+    const bool due = autoSync && (didFullBoot || now >= 120000UL) && deadlineDue(now, nextRemote);
+    if (g_otaConfirmed && (app().forceOta.load() || due) && RemoteUpdater::clockReady() && isWifiStableForOta()) {
+      // Consume the request only when ready. Retries are background checks.
+      const auto trigger = otaTrigger(app().forceOta.exchange(false), powerOn, didBootRemote);
       didBootRemote = true;
       fetcher.resetConnection();
       if (ESP.getMaxAllocHeap() < MIN_EXTRA_BOARD_HEAP) fetcher.freeSecondaryCaches();
-      RemoteUpdater::OtaResult otaRes = remote.checkFirmware();
+      RemoteUpdater::OtaResult otaRes = remote.checkFirmware(trigger);
       nextRemote = millis() + (otaRes == RemoteUpdater::OtaResult::Failed ? 10UL * 60 * 1000
                                : (otaRes == RemoteUpdater::OtaResult::Deferred ? 15UL * 60 * 1000 : 6UL * 3600 * 1000));
     }
@@ -328,6 +334,7 @@ static void netTask(void*) {
           nextFullFetch = millis() + 200;
         } else {
           // An upstream outage is not a local radio failure. Keep the last good board.
+          if (fetcher.memoryPressure) nextFastFetch = 0;
           nextFullFetch = millis() + (fetcher.lastError.startsWith("waiting") ? 500 : 15000);
         }
       }
@@ -608,6 +615,7 @@ void loop() {
   } else if (wifiDownSince && (now - wifiDownSince > 45000)) {
     renderer.message("WIFI", "OFFLINE", "RETRYING", 0xFF6644);
   } else {
+    bool scoresStale = false;
     GameInfo g;
     uint32_t slotElapsed = 0;
     bool have;
@@ -626,10 +634,15 @@ void loop() {
                               app().pinnedGameKey, app().settings.leagueOrder, resetRot);
       copyStr(app().activeGameKey, sizeof(app().activeGameKey), have ? g.key : "");
       favLive = RotationEngine::hasLiveFavorite(app().games);
+      scoresStale = have && scoresExpired(now,
+          (g.state == GS_LIVE || g.state == GS_BREAK) && g.observedMs ? g.observedMs : app().lastFetchMs,
+          g.state == GS_LIVE || g.state == GS_BREAK);
     }
     if (inTimeWindow(schedCopy.quietHoursEnabled, schedCopy.quietStartMin, schedCopy.quietEndMin) && !favLive) {
       portal.quietFrame = true;
       renderer.blank();
+    } else if (scoresStale) {
+      renderer.message("SCORES", "STALE", "RETRYING", 0xFF6644);
     } else if (have) {
       renderer.drawGame(g, now, slotElapsed, slotDwell, hasMultiple);
     } else {

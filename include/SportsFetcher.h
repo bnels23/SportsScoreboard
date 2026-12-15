@@ -10,6 +10,7 @@
 #include "RemoteUpdater.h"
 #include <functional>
 #include "EventStream.h"
+#include "GameSelection.h"
 
 namespace SportsUtil {
 
@@ -294,6 +295,29 @@ class SportsFetcher {
   String lastError;
   uint32_t lastFetchMs = 0;
   int consecHttpFails = 0;
+  bool memoryPressure = false;
+
+  static size_t largestDataBlock() {
+    return heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  }
+
+  bool canHandshake() {
+    // Internal instruction RAM is included in ESP.getMaxAllocHeap(), but cannot
+    // hold the two byte-addressable TLS record buffers.
+    if (largestDataBlock() >= 17408 && ESP.getFreeHeap() >= 52000) return true;
+    memoryPressure = true;
+    return false;
+  }
+
+  void transportError(WiFiClientSecure& client) {
+    char msg[96] = {};
+    const int err = client.lastError(msg, sizeof(msg));
+    if (err == -0x7F00 || err == -0x2880 || largestDataBlock() < 34000) {
+      memoryPressure = true;
+      logf("TLS recovery queued err=%d dataBlock=%u", err, (unsigned)largestDataBlock());
+    }
+  }
+
   std::function<void()> serviceFocus;
   bool hadFreshData = false;
   bool partial = false;
@@ -358,26 +382,16 @@ class SportsFetcher {
 
   // Merge incoming games into a bounded pool (replace by key, prune stale, keep best maxTotal).
   static void mergePool(std::vector<GameInfo>& pool, std::vector<GameInfo>& incoming, size_t maxTotal, time_t now) {
-    pool.reserve(maxTotal + incoming.size());
-    for (auto& g : incoming) {
-      bool rep = false;
-      for (auto& p : pool) {
-        if (strEq(p.key, g.key)) { p = g; rep = true; break; }
-      }
-      if (!rep) pool.push_back(g);
-    }
-    pool.erase(std::remove_if(pool.begin(), pool.end(), [&](const GameInfo& g) {
+    auto expired = [&](const GameInfo& g) {
       long finalMax = (g.league == L_NFL) ? 56L * 3600L : 28L * 3600L;
       if (g.state == GS_FINAL) return g.startEpoch < now - finalMax;
-      if (g.state == GS_PRE) return g.startEpoch > 0 && g.startEpoch < now - 3L * 3600L;
-      return false;
-    }), pool.end());
-    std::sort(pool.begin(), pool.end(), [](const GameInfo& a, const GameInfo& b) {
-      if (a.priority != b.priority) return a.priority > b.priority;
-      return a.startEpoch < b.startEpoch;
-    });
-    if (pool.size() > maxTotal) pool.resize(maxTotal);
-    pool.shrink_to_fit();
+      return g.state == GS_PRE && g.startEpoch > 0 && g.startEpoch < now - 3L * 3600L;
+    };
+    pool.erase(std::remove_if(pool.begin(), pool.end(), expired), pool.end());
+    if (!incoming.empty()) pool.reserve(maxTotal);
+    for (const auto& g : incoming)
+      if (!expired(g)) retainGame(pool, g, maxTotal, maxTotal);
+    std::sort(pool.begin(), pool.end(), higherPriority);
   }
 
   // Buffered, yielding reader: far fewer TLS reads than byte-at-a-time, and lets IDLE0 run.
@@ -448,9 +462,9 @@ class SportsFetcher {
     if (WiFi.status() != WL_CONNECTED) return false;
     // Let Core 1 finish a settings save before the next request.
     if (networkPaused()) return false;
-    if (consecHttpFails >= 3) return false;
-    if (ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) {
-      logf("low heap (%u/%u), skip %s", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(), url.c_str());
+    if (memoryPressure || consecHttpFails >= 3) return false;
+    if (!canHandshake()) {
+      logf("low heap (%u/%u), skip %s", (unsigned)ESP.getFreeHeap(), (unsigned)largestDataBlock(), url.c_str());
       return false;
     }
     TlsBusyGuard tlsGuard;
@@ -472,6 +486,7 @@ class SportsFetcher {
     if (code > 0) app().lastTransportOk = millis();
     vTaskDelay(pdMS_TO_TICKS(5));
     if (code != 200) {
+      if (code <= 0) transportError(client);
       logf("HTTP %d heap=%u max=%u for %s", code, (unsigned)ESP.getFreeHeap(), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), url.c_str());
       client.stop();
       http.end();
@@ -503,8 +518,8 @@ class SportsFetcher {
     if (networkPaused()) return false;
     TlsBusyGuard tlsGuard;
     for (int attempt = 0; attempt < 2; attempt++) {
-      if (!fastClient.connected() && ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) {
-        logf("low heap fast skip (%u/%u)", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+      if (memoryPressure || (!fastClient.connected() && !canHandshake())) {
+        logf("low heap fast skip (%u/%u)", (unsigned)ESP.getFreeHeap(), (unsigned)largestDataBlock());
         return false;
       }
       fastHttp.useHTTP10(false);
@@ -522,7 +537,9 @@ class SportsFetcher {
       int code = fastHttp.GET();
       if (code > 0) app().lastTransportOk = millis();
       if (code <= 0) {
+        transportError(fastClient);
         resetConnection();
+        if (memoryPressure) return false;
         continue;
       }
       if (code != 200) {
@@ -832,6 +849,7 @@ class SportsFetcher {
 
     int okCount = 0;
     for (int idx : idxs) {
+      if (memoryPressure) break;
       GameInfo old = games[idx];
       JsonDocument filter;
       buildEventFilter(filter.to<JsonObject>());
@@ -855,7 +873,7 @@ class SportsFetcher {
       okCount++;
       logf("fast %s@%s %d-%d %s (%lums) heap=%u max=%u", fresh.awayAbbr, fresh.homeAbbr,
            fresh.awayScore, fresh.homeScore, fresh.statusText, (unsigned long)(nowMs - t0),
-           (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+           (unsigned)ESP.getFreeHeap(), (unsigned)largestDataBlock());
       fresh.isFavorite = old.isFavorite;
       fresh.isPreferredConf = old.isPreferredConf;
       if (old.isPowerConf) fresh.isPowerConf = true;
@@ -898,6 +916,15 @@ class SportsFetcher {
   bool poll(const Settings& s, std::vector<GameInfo>& out, bool fastBoot = false, bool liveLeaguesOnly = false) {
     using namespace SportsUtil;
     resetConnection();  // Always free fastClient mbedTLS buffers before full-board processing!
+    // Only invalidate storage at a sweep boundary. Candidates hold pointers
+    // into the day caches until poll returns. The displayed board is separate.
+    if (memoryPressure) {
+      invalidateSchedule();
+      for (auto& cache : todayCache) cache = DayCache();
+      std::vector<GameInfo>().swap(favPool);
+      memoryPressure = false;
+      logf("TLS recovery released caches dataBlock=%u", (unsigned)largestDataBlock());
+    }
     consecHttpFails = 0;
     hadFreshData = partial = false;
     if (!hasEnabledLeague(s)) {
@@ -907,7 +934,7 @@ class SportsFetcher {
       lastError = "";
       return true;
     }
-    if (ESP.getFreeHeap() < 82000 || ESP.getMaxAllocHeap() < 55000) freeSecondaryCaches();
+    if (ESP.getFreeHeap() < 82000 || largestDataBlock() < 55000) freeSecondaryCaches();
     time_t now = time(nullptr);
     if (now < MIN_VALID_EPOCH) {
       lastError = "waiting for time sync";
@@ -937,55 +964,36 @@ class SportsFetcher {
       return true;
     };
 
-    auto trimCache = [&](std::vector<GameInfo>& v, size_t maxNonFav, size_t hardMaxTotal) {
-      for (auto& g : v) {
-        g.isFavorite = matchesAnyFavorite(s, g);
-        g.isPreferredConf = matchesPrefConf(g, s.prefConfMask);
-        g.priority = computePriority(g);
-      }
-      std::sort(v.begin(), v.end(), [](const GameInfo& a, const GameInfo& b) {
-        if (a.priority != b.priority) return a.priority > b.priority;
-        return a.startEpoch < b.startEpoch;
-      });
-      std::vector<GameInfo> trimmed;
-      size_t nf = 0;
-      for (auto& g : v) {
-        bool keepAlways = g.isFavorite || g.isPrimetime || g.state == GS_LIVE || g.state == GS_BREAK;
-        if (trimmed.size() >= hardMaxTotal) break;
-        if (!keepAlways) {
-          if (nf >= maxNonFav) continue;
-          nf++;
-        }
-        trimmed.push_back(std::move(g));
-      }
-      v = std::move(trimmed);
-      v.shrink_to_fit();
-    };
-
     auto fetchBoard = [&](const String& url, LeagueId lg, std::vector<GameInfo>& dst, bool favsOnly,
                           size_t maxNonFav, size_t hardMaxTotal) -> bool {
       JsonDocument filter;
       buildEventFilter(filter.to<JsonObject>());
       JsonDocument doc;
-      size_t nonFavAdded = 0;
+      // Never grow a vector in readBoardEvents while mbedTLS owns its buffers.
+      // Reserve before the request, and leave the previous cache intact on failure.
+      if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) <
+          hardMaxTotal * sizeof(GameInfo) + 1024) {
+        partial = true;
+        memoryPressure = true;
+        return false;
+      }
+      dst.reserve(hardMaxTotal);
       auto collect = [&](JsonVariantConst ev) {
         GameInfo g;
         if (!parseEvent(ev, lg, g, now)) return;
-        if (favsOnly && !matchesAnyFavorite(s, g)) return;
-        if (!keepGameCandidate(g)) return;
-        bool must = matchesAnyFavorite(s, g) || g.state == GS_LIVE || g.state == GS_BREAK || g.isPrimetime;
-        if (!must) {
-          if (nonFavAdded >= maxNonFav + 8 || dst.size() >= hardMaxTotal + 8) return;
-          nonFavAdded++;
-        }
-        dst.push_back(std::move(g));
+        g.isFavorite = matchesAnyFavorite(s, g);
+        if ((favsOnly && !g.isFavorite) || !keepGameCandidate(g)) return;
+        g.isPreferredConf = matchesPrefConf(g, s.prefConfMask);
+        g.priority = computePriority(g);
+        retainGame(dst, g, hardMaxTotal, maxNonFav);
       };
       if (!httpGetJson(url, doc, filter, collect)) {
         dst.clear();
         return false;
       }
       okCount++;
-      if (!favsOnly) trimCache(dst, maxNonFav, hardMaxTotal);
+      std::sort(dst.begin(), dst.end(), higherPriority);
+      if (dst.empty()) std::vector<GameInfo>().swap(dst);
       return true;
     };
 
@@ -1014,7 +1022,7 @@ class SportsFetcher {
       }
       candidates.push_back(&g);
     };
-    const bool heapRoomy = ESP.getMaxAllocHeap() >= MIN_EXTRA_BOARD_HEAP;
+    const bool heapRoomy = largestDataBlock() >= MIN_EXTRA_BOARD_HEAP;
     uint8_t order[L_COUNT];
     memcpy(order, s.leagueOrder, L_COUNT);
     normalizeLeagueOrder(order);
@@ -1217,7 +1225,7 @@ class SportsFetcher {
           need = cc->todayAt == 0 || cc->todayHadLive || soon || age > 900000UL ||
                  (t.league != L_CFB && strcmp(cc->todayDate, dToday) != 0);
           // Non-favorite Power 4/5 boards are optional: skip while only live games refresh or heap is tight.
-          if ((liveLeaguesOnly && !cc->todayHadLive) || ESP.getMaxAllocHeap() < MIN_EXTRA_BOARD_HEAP) need = false;
+          if ((liveLeaguesOnly && !cc->todayHadLive) || largestDataBlock() < MIN_EXTRA_BOARD_HEAP) need = false;
         }
         String base = String("https://site.api.espn.com/apis/site/v2/sports/") + leagueInfo(t.league).path +
                       "/scoreboard?limit=50&groups=" + t.groupId;
@@ -1270,6 +1278,10 @@ class SportsFetcher {
       lastError = "paused";
       return false;
     }
+    if (memoryPressure) {
+      lastError = "TLS retry";
+      return false;
+    }
     if (consecHttpFails >= 3 && !okCount) {
       lastError = "net fail";
       return false;
@@ -1280,7 +1292,13 @@ class SportsFetcher {
     }
     lastError = "";
 
-    std::vector<GameInfo> kept;
+    // Sort and compact the output itself, without another board-sized allocation.
+    auto& kept = out;
+    if (largestDataBlock() < candidates.size() * sizeof(GameInfo) + 1024) {
+      memoryPressure = true;
+      lastError = "board retry";
+      return false;
+    }
     kept.reserve(candidates.size());
     for (const auto* candidate : candidates) {
       kept.push_back(*candidate);
@@ -1381,10 +1399,10 @@ class SportsFetcher {
       return a.priority > b.priority;
     });
 
-    out.clear();
+    size_t selected = 0;
     int maxNonFavOut = constrain(s.maxGames, MIN_GAMES, MAX_NONFAV_GAMES);
     int nonFav = 0, favN = 0;
-    out.reserve(kept.size() < (size_t)HARD_MAX_BOARD_GAMES ? kept.size() : (size_t)HARD_MAX_BOARD_GAMES);
+
     for (auto& g : kept) {
       if (g.isFavorite) {
         if (favN >= MAX_FAVORITE_GAMES) continue;
@@ -1393,15 +1411,13 @@ class SportsFetcher {
         if (nonFav >= maxNonFavOut) continue;
         nonFav++;
       }
-      out.push_back(std::move(g));
-      if ((int)out.size() >= HARD_MAX_BOARD_GAMES) break;
+      out[selected++] = g;
+      if (selected == HARD_MAX_BOARD_GAMES) break;
     }
-    kept.clear();
-    kept.shrink_to_fit();
-    out.shrink_to_fit();
+    out.resize(selected);
     if (hadFreshData) lastFetchMs = millis();
     logf("fetched %d kept | heap=%u maxBlk=%u stk=%u", (int)out.size(),
-         (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(), (unsigned)uxTaskGetStackHighWaterMark(nullptr));
+         (unsigned)ESP.getFreeHeap(), (unsigned)largestDataBlock(), (unsigned)uxTaskGetStackHighWaterMark(nullptr));
     return true;
   }
 

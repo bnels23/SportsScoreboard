@@ -1,8 +1,34 @@
 #pragma once
 #include "Config.h"
 
+enum class OtaTrigger : uint8_t { Manual, PowerOn, Background };
+
+inline OtaTrigger otaTrigger(bool manual, bool powerOn, bool alreadyChecked) {
+  if (manual) return OtaTrigger::Manual;
+  return powerOn && !alreadyChecked ? OtaTrigger::PowerOn : OtaTrigger::Background;
+}
+
+inline bool deferForGame(OtaTrigger trigger, bool featuredLive) {
+  return trigger == OtaTrigger::Background && featuredLive;
+}
+
 inline bool deadlineDue(uint32_t now, uint32_t deadline) {
   return (int32_t)(now - deadline) >= 0;
+}
+
+inline bool scoresExpired(uint32_t now, uint32_t last, bool live) {
+  // Allow two expected refresh intervals, plus time for a multi-league sweep.
+  return last && (int32_t)(now - last) > (live ? 150000 : 390000);
+}
+
+inline bool staleBoard(uint32_t now, uint32_t last, const std::vector<GameInfo>& games) {
+  bool live = false;
+  for (const auto& g : games) {
+    if (g.state != GS_LIVE && g.state != GS_BREAK) continue;
+    live = true;
+    if (scoresExpired(now, g.observedMs, true)) return true;
+  }
+  return !games.empty() && scoresExpired(now, last, live);
 }
 
 inline bool watchdogExpired(uint32_t now, uint32_t heartbeat) {

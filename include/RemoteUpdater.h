@@ -1,5 +1,6 @@
 #pragma once
 #include <ArduinoJson.h>
+#include <atomic>
 #include <HTTPClient.h>
 #include <Update.h>
 #include <WiFiClientSecure.h>
@@ -16,7 +17,7 @@ struct AppState {
   Settings settings = defaultSettings();
   std::vector<GameInfo> games;
   volatile bool forceSync = false;      // web: sync remote config now
-  volatile bool forceOta = false;       // web: check + install firmware now
+  std::atomic<bool> forceOta{false};       // web: check + install firmware now
   volatile bool forceNextGame = false;  // web: advance rotation immediately
   volatile bool resetRotation = false;  // jump back to top of priority/league order (e.g. after full boot or order edit)
   volatile bool updating = false;       // firmware flash in progress (renderer shows UPDATING)
@@ -321,7 +322,7 @@ class RemoteUpdater {
     return false;
   }
 
-  OtaResult checkFirmware() {
+  OtaResult checkFirmware(OtaTrigger trigger) {
     kickNetWatchdog();
     if (WiFi.status() != WL_CONNECTED) {
       setStatus("OTA skipped: WiFi offline");
@@ -346,7 +347,7 @@ class RemoteUpdater {
       LockGuard g;
       live = RotationEngine::hasLiveImportant(app().games);
     }
-    if (live) {
+    if (deferForGame(trigger, live)) {
       setStatus(String("firmware ") + ver + " deferred: live game in progress");
       return OtaResult::Deferred;
     }
