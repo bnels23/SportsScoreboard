@@ -176,7 +176,7 @@ static void netTask(void*) {
       copyStr(pinCopy, sizeof(pinCopy), app().pinnedGameKey);
       auto idxs = SportsFetcher::getFocusLiveIndices(app().games, pinCopy);
       focusOnly.reserve(idxs.size());
-      for (int idx : idxs) focusOnly.push_back(app().games[idx]);
+      for (int idx : idxs) focusOnly.push_back(app().broadcasts.latest(app().games[idx], idx));
     }
     if (focusOnly.empty()) {
       nextFastFetch = 0;
@@ -191,8 +191,10 @@ static void netTask(void*) {
         LockGuard g;
         if (!g_refetch) {
           for (const auto& fg : focusOnly) {
-            for (auto& ag : app().games) {
-              if (strEq(ag.key, fg.key)) { ag = fg; break; }
+            for (size_t i = 0; i < app().games.size(); ++i) {
+              if (!strEq(app().games[i].key, fg.key)) continue;
+              app().broadcasts.focus(app().games, i, fg, app().settings.broadcastSync, millis());
+              break;
             }
           }
           if (ok) {
@@ -280,7 +282,7 @@ static void netTask(void*) {
         LockGuard g;
         if (ok) {
           if (!fast || !out.empty()) {
-            app().games = out;
+            app().broadcasts.publish(app().games, out, app().settings.broadcastSync, millis());
             app().loaded = true;
             app().partial = fetcher.partial;
             if (fetcher.hadFreshData) app().lastSweepMs = app().lastFetchMs = millis();
@@ -309,7 +311,7 @@ static void netTask(void*) {
         if (!out.empty() && fetcher.pollFastFocus(out, fastChanged, pinCopy)) {
           LockGuard g;
           if (!g_refetch) {
-            app().games = out;
+            app().broadcasts.publish(app().games, out, app().settings.broadcastSync, millis());
             app().lastFetchMs = millis();
             app().fetchStatus = String(app().partial ? "partial, " : "live, ") + (int)out.size() + " games";
           }
@@ -624,6 +626,7 @@ void loop() {
     uint32_t dwell, slotDwell = 0;
     {
       LockGuard lg;
+      app().broadcasts.release(app().games, now);
       dwell = app().settings.rotationSec * 1000UL;
       bool stepNext = app().forceNextGame;
       app().forceNextGame = false;

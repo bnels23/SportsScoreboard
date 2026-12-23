@@ -148,6 +148,9 @@ header{
 .demo{color:var(--muted);font-size:1rem}
 main{width:min(580px,100%);margin:auto;padding:14px 14px calc(var(--foot) + 20px)}
 section{min-width:0}
+/* Show the page title and connection status while the board supplies the
+   actual settings. Empty lists and placeholder controls must not flash. */
+main[inert] .panel,main[inert] .home-grid,main[inert] .games-grid{visibility:hidden}
 .panel>p:first-child{margin-top:0}
 .panel>p:last-child{margin-bottom:0}
 

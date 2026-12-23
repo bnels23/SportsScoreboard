@@ -44,6 +44,16 @@ Runs one clean pass in priority order without repetitive favorite heartbeats:
 
 ---
 
+## Broadcast sync
+
+Open **Settings → Broadcast sync**. Automatic uses the first station ESPN lists for each game, including unpinned games. ESPN+ college basketball starts at 15 seconds and other ESPN+ games at 10 seconds. Unmatched games have no added delay. These are tunable estimates because the board cannot measure the latency of the TV or streaming device.
+
+Use **−** or **+** to adjust one second at a time. Tap a station to edit its sport, station or delay, or to remove the rule. **Add rule** accepts any of the eight sports and a station, including **Any station**. Specific station and sport pairs take priority over station defaults, then sport defaults, then a rule for all games. A zero-second rule overrides broader rules. The order of the list has no effect. **Custom** sets a single delay for every game. **Off** releases any waiting updates immediately when saved. Both retain the automatic rules. Use **Save all** to apply changes or **Undo all** to discard them.
+
+The board delays score, status, clock, possession, score flashes and the live-to-final transition together. The Games list uses the same public scores. A new live game shows **SYNCING** until the first delayed update is ready. Increasing the delay holds the current score until the next eligible update. Decreasing it can skip forward. Games first discovered as completed show their final score immediately.
+
+The local `broadcastSync` setting contains `mode` (`auto`, `custom` or `off`), `seconds` for Custom and up to 20 unique `[station, sport, seconds]` rules. Delays are whole seconds from 0 to 60. Use the normalized `broadcast` code from the games endpoint and the settings league key, or `*` to match any. Omit the entire setting to keep existing values. New boards and older saved settings start on Automatic.
+
 ## Web Portal REST API
 
 All endpoints are served on port `80` by `WebPortal` (`include/WebPortal.h`). Every `POST` endpoint enforces same-origin CSRF validation (`Origin` header must match `Host` when sent by a browser) and payload size limits.
@@ -54,7 +64,7 @@ All endpoints are served on port `80` by `WebPortal` (`include/WebPortal.h`). Ev
 | `GET` | `/dashboard` | Always serves the full dashboard UI (even in AP mode). |
 | `GET` | `/api/frame` | Returns the current 64×32 matrix as `4096` raw big-endian RGB565 bytes (`application/octet-stream`). Returns `204 No Content` during setup or below 46,000 free bytes. |
 | `GET` | `/api/state` | Live telemetry JSON: `fw`, `hostname`, `ip`, `rssi`, `apMode`, `games`, `fetch`, `remote`, `activeKey`, `pinnedKey`, `heap`, `maxAlloc`, `minHeap`, `reset`. |
-| `GET` | `/api/games` | Chunked JSON array of all games currently on the board (`key`, `league`, `away`, `home`, `awayScore`, `homeScore`, `awayRank`, `homeRank`, `awayColor`, `homeColor`, `status`, `state`, `fav`, `primetime`, `crunch`, `upset`, `priority`, `broadcast`). Returns `204` while Core 0 TLS is busy or free heap < 55 KB. |
+| `GET` | `/api/games` | Chunked JSON array of all games currently on the board (`key`, `league`, `away`, `home`, `awayScore`, `homeScore`, `awayRank`, `homeRank`, `awayColor`, `homeColor`, `status`, `state`, `fav`, `primetime`, `crunch`, `upset`, `priority`, `broadcast`, `syncDelaySec`, `syncing`). Hide scores while `syncing` is true. Returns `204` while Core 0 TLS is busy or free heap < 55 KB. |
 | `GET` | `/api/settings` | Returns the board's persisted `Settings` JSON from memory/NVS. |
 | `POST` | `/api/settings` | Updates and persists `Settings` to NVS (max 4096 bytes). Requests a 1.2-second polling pause. Limit 40 favorites and 12 digits per ID. Pass `"persist": false` for live brightness slider previews without flash writes. Returns `{"ok":true,"favs":N}` on success or `500` if NVS verification fails. |
 | `POST` | `/api/rotation/next` | Immediately advances the display to the next game in rotation (clears any active pin). |
@@ -94,6 +104,11 @@ State includes target, uptimeSec, ready, mode, fetchAgeSec and sweepAgeSec. A ne
   "hostname": "scoreboard",
   "tz": "CST6CDT,M3.2.0,M11.1.0",
   "autoRemoteSync": true,
+  "broadcastSync": {
+    "mode": "auto",
+    "seconds": 15,
+    "rules": [["ESPN+", "wcbb", 15], ["ESPN+", "cbb", 15], ["ESPN+", "*", 10]]
+  },
   "leagues": {
     "nfl": true,
     "cfb": true,

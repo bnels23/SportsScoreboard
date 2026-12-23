@@ -5,13 +5,19 @@ import zlib
 from pathlib import Path
 
 
-def render(root):
+def render(root, broadcast_demo=False):
     web = root / 'web'
     html = (web / 'index.html').read_text(encoding='utf8')
-    for name in ('style.css', 'controls.js', 'board.js', 'dome.css', 'dome.js'):
+    if broadcast_demo:
+        # The offline editor uses the same controls without the ESP32 transport.
+        demo = (root / 'tools' / 'broadcast_demo.js').read_text(encoding='utf8')
+        html = html.replace('{{board.js}}', demo)
+    for name in ('style.css', 'broadcast.js', 'controls.js', 'board.js', 'dome.css', 'dome.js'):
         html = html.replace('{{' + name + '}}', (web / name).read_text(encoding='utf8'))
     font = base64.b64encode((web / 'Diode.woff').read_bytes()).decode()
     html = html.replace('DIODE_FONT', font)
+    if broadcast_demo:
+        return html.encode()
     colors = json.loads((web / 'colors.json').read_text(encoding='utf8'))
     return html.replace('TEAM_PALETTE', json.dumps(colors, separators=(',', ':'))).encode()
 
@@ -37,7 +43,9 @@ if __name__ == '__main__':
     import argparse
     cli = argparse.ArgumentParser()
     cli.add_argument('--output', type=Path, required=True)
-    cli.parse_args().output.write_bytes(render(Path(__file__).resolve().parents[1]))
+    cli.add_argument('--broadcast-demo', action='store_true')
+    args = cli.parse_args()
+    args.output.write_bytes(render(Path(__file__).resolve().parents[1], args.broadcast_demo))
 else:
     Import('env')
     out = Path(env.subst('$BUILD_DIR')) / 'generated'

@@ -4,6 +4,7 @@
 #include <Preferences.h>
 #include <esp_system.h>
 #include "Config.h"
+#include "BroadcastJson.h"
 #include "WifiProfiles.h"
 
 inline int leagueFromKey(const char* k) {
@@ -89,6 +90,7 @@ inline void settingsToJson(const Settings& s, JsonDocument& d) {
   d["hostname"] = s.hostname;
   d["tz"] = s.tzPosix;
   d["autoRemoteSync"] = s.autoRemoteSync;
+  writeBroadcastSync(d["broadcastSync"].to<JsonObject>(), s.broadcastSync);
   JsonObject l = d["leagues"].to<JsonObject>();
   for (int i = 0; i < L_COUNT; i++) l[leagueInfo(i).key] = s.leagueOn[i];
   {
@@ -108,7 +110,7 @@ inline void settingsToJson(const Settings& s, JsonDocument& d) {
 }
 
 // remote=true: only the fields accepted from GitHub (never wifi).
-inline void settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
+inline bool settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
   if (d["configVersion"].is<int>() && !remote) s.configVersion = d["configVersion"];
   if (d["userCustomized"].is<bool>() && !remote) s.userCustomized = d["userCustomized"];
   if (d["brightness"].is<int>()) s.brightness = constrain((int)d["brightness"], MIN_BRIGHTNESS, MAX_BRIGHTNESS);
@@ -158,6 +160,7 @@ inline void settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
       }
     }
   }
+  return remote || d["broadcastSync"].isUnbound() || readBroadcastSync(d["broadcastSync"], s.broadcastSync);
 }
 
 class StorageManager {

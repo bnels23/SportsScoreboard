@@ -37,7 +37,7 @@ function team(g,side){
 function game(){
   const live=games.find(g=>g.key===activeKey)
   const pinned=!!pinnedKey
-  for(const id of ['screen','screenMini'])$(id).setAttribute('aria-label',quietFrame?'Quiet hours':live?[live.away,live.awayScore,live.home,live.homeScore,live.status].join(' '):state.mode||'LED display')
+  for(const id of ['screen','screenMini'])$(id).setAttribute('aria-label',quietFrame?'Quiet hours':live?.syncing?[live.away,live.home,'Syncing'].join(' '):live?[live.away,live.awayScore,live.home,live.homeScore,live.status].join(' '):state.mode||'LED display')
   const status=live?({live:'Live',break:'Break',pre:'Upcoming',final:'Final'}[live.state]||''):''
   for(const prefix of ['hero','mini']){
     $(prefix+'StateTxt').textContent=quietFrame?'Quiet hours':pinned?'Pinned':status
@@ -51,10 +51,11 @@ function game(){
   }
   const group=g=>g.state==='break'?'live':g.state
   for(const k of ['All','Live','Final','Pre'])$('cnt'+k).textContent=games.filter(g=>k==='All'||group(g)===k.toLowerCase()).length
-  const line=(g,k)=>`<div class="game-line">${team(g,k)}<span class="game-score">${g.state==='pre'?'':esc(g[k+'Score'])}</span></div>`
+  const line=(g,k)=>`<div class="game-line">${team(g,k)}<span class="game-score">${g.state==='pre'||g.syncing?'':esc(g[k+'Score'])}</span></div>`
   const html=games.filter(g=>gameFilter==='all'||group(g)===gameFilter).map(g=>{
     const on=g.key===activeKey,held=g.key===pinnedKey
-    const meta=[g.league,g.status,g.broadcast,g.upset&&'Upset',g.crunch&&'Crunch',held?'Pinned':on?'On board':''].filter(Boolean)
+    const delay=g.syncDelaySec&&group(g)==='live'?g.syncDelaySec+'s delay':''
+    const meta=[g.league,g.status,stations[g.broadcast]||g.broadcast,delay,g.upset&&'Upset',g.crunch&&'Crunch',held?'Pinned':on?'On board':''].filter(Boolean)
     return `<div class="item ${on?'playing':''}"><div>${line(g,'away')}${line(g,'home')}<small>${esc(meta.join(' · '))}</small></div>
       <button class="sm ${held?'primary':''}" data-pin="${esc(g.key)}" aria-label="${held?'Unpin':'Pin'} ${esc(g.away)} vs ${esc(g.home)}">${icon(17,16)}${held?'Unpin':'Pin'}</button></div>`
   }).join('')
@@ -132,6 +133,7 @@ function fill(s){
   order=[...new Set([...(s.leagueOrder||[]).filter(k=>all.includes(k)),...all])]
   enabled=new Set(all.filter(k=>s.leagues[k]))
   favs=s.favorites.map(t=>[t.l,String(t.id),t.abbr||''])
+  fillBroadcast(s.broadcastSync)
   if(s.tz&&!zonesPOSIX.includes(s.tz))$('tz').add(new Option(s.tz,s.tz))
   for(const id of Object.keys(snapshotObj().values)){
     const val=s[mapping[id]||id]
@@ -145,8 +147,8 @@ function fill(s){
   $('boardName').textContent=s.hostname||'scoreboard'
 }
 function payload(){
-  const {values,order,enabled,favs}=snapshotObj()
-  const data={leagueOrder:order,leagues:Object.fromEntries(order.map(k=>[k,enabled.includes(k)])),
+  const {values,order,enabled,favs,broadcastSync}=snapshotObj()
+  const data={broadcastSync,leagueOrder:order,leagues:Object.fromEntries(order.map(k=>[k,enabled.includes(k)])),
     favorites:favs.map(([l,id,abbr])=>({l,id,abbr})),prefConfMask:0}
   for(const [id,v] of Object.entries(values)){
     if(id.startsWith('pc_')){if(v)data.prefConfMask|=Number(id.slice(3))}
@@ -157,7 +159,7 @@ function payload(){
 }
 $('save').onclick=()=>{
   const bad=document.querySelector('input[type=time]:invalid')
-  if(bad){location.hash='schedule';setTimeout(()=>bad.reportValidity(),80);return}
+  if(bad){navigate('#schedule');setTimeout(()=>bad.reportValidity(),80);return}
   write(async()=>{
     $('hostname').value=clean();sync()
     const body=payload(),sent=snapshot()
@@ -218,6 +220,7 @@ async function poll(){
     if(!saved||Date.now()-stateAt>10000)$('boardName').textContent='Reconnecting…'
   }finally{polling=false}
 }
-onhashchange=route
+// Back/Forward can fire both events for the same history entry.
+onpopstate=onhashchange=()=>{if(routedHash!==location.hash)route()}
 document.addEventListener('visibilitychange',refresh)
 route();poll();setInterval(poll,750)

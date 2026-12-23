@@ -175,7 +175,7 @@ class DisplayRenderer {
   void drawGame(const GameInfo& g, uint32_t nowMs, uint32_t slotElapsed, uint32_t dwellMs = 0,
                 bool showProgress = false) {
     fb.clear();
-    bool showScore = g.state != GS_PRE;
+    bool showScore = g.state != GS_PRE && !g.syncing;
     bool awayWins = (g.state == GS_FINAL) && (g.awayScore > g.homeScore);
     bool homeWins = (g.state == GS_FINAL) && (g.homeScore > g.awayScore);
     bool awayLoses = (g.state == GS_FINAL) && (g.awayScore < g.homeScore);

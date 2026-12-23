@@ -91,6 +91,15 @@ inline String normalizeBroadcast(const char* raw) {
   s.trim();
   String u = s;
   u.toUpperCase();
+  if (u == "ESPN PLUS" || u == "ESPN +") return "ESPN+";
+  if (u.startsWith("APPLE TV")) return "APPLE";
+  if (u.startsWith("PARAMOUNT")) return "PARA+";
+  if (u.startsWith("AMAZON PRIME") || u == "AMZN") return "PRIME";
+  if (u == "NBA TV") return "NBATV";
+  if (u.startsWith("MLB NETWORK")) return "MLBN";
+  if (u.startsWith("NHL NETWORK")) return "NHLN";
+  if (u.startsWith("SEC NETWORK")) return "SECN";
+  if (u.startsWith("ACC NETWORK")) return "ACCN";
   if (u.startsWith("PRIME")) return "PRIME";
   if (u.indexOf("PEACOCK") >= 0) return "PEACK";
   if (u.indexOf("NETFLIX") >= 0) return "NFLX";
@@ -663,7 +672,7 @@ class SportsFetcher {
     copyStr(g.lastPlayId, sizeof(g.lastPlayId), comp["situation"]["lastPlay"]["id"] | "");
     const char* lpType = comp["situation"]["lastPlay"]["type"]["text"] | "";
     const char* bn = comp["broadcasts"][0]["names"][0] | (const char*)nullptr;
-    if (!bn) bn = comp["geoBroadcasts"][0]["media"]["shortName"] | "";
+    if (!bn || !*bn) bn = comp["geoBroadcasts"][0]["media"]["shortName"] | "";
     copyStr(g.broadcast, sizeof(g.broadcast), normalizeBroadcast(bn).c_str());
     int seasonType = ev["season"]["type"] | 2;
     bool so = lg == L_NHL && shootout(period, seasonType, shortDetail.c_str());
@@ -829,7 +838,7 @@ class SportsFetcher {
     std::vector<int> feat;
     for (int i = 0; i < (int)games.size(); i++) {
       const auto& g = games[i];
-      if (g.state != GS_LIVE && g.state != GS_BREAK) continue;
+      if (g.finalPending || (g.state != GS_LIVE && g.state != GS_BREAK)) continue;
       if (!SportsUtil::isDigitsOnly(g.eventId)) continue;
       bool pinned = pinnedKey && pinnedKey[0] && strEq(g.key, pinnedKey);
       if (pinned || g.isFavorite || g.isPrimetime) feat.push_back(i);
@@ -1317,8 +1326,9 @@ class SportsFetcher {
       const GameInfo* oldPtr = nullptr;
       {
         LockGuard lock;
-        for (const auto& o : app().games) {
-          if (strEq(o.key, g.key)) { old = o; oldPtr = &old; break; }
+        for (size_t i = 0; i < app().games.size(); ++i) {
+          const auto& o = app().games[i];
+          if (strEq(o.key, g.key)) { old = app().broadcasts.latest(o, i); oldPtr = &old; break; }
         }
       }
       if (oldPtr) {

@@ -28,3 +28,5 @@ jobs:
       - run: python -m platformio run -e esp32_sim -e esp32_hub75
       - run: g++ -std=c++17 -I include -I .pio/libdeps/esp32_hub75/ArduinoJson/src test/test_event_stream.cpp -o /tmp/scoreboard-stream
       - run: /tmp/scoreboard-stream
+      - run: g++ -std=c++17 -O2 -I test -I include -I .pio/libdeps/esp32_hub75/ArduinoJson/src test/test_broadcast.cpp -o /tmp/scoreboard-broadcast
+      - run: /tmp/scoreboard-broadcast

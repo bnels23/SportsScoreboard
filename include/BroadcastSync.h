@@ -1,0 +1,191 @@
+#pragma once
+#include "Config.h"
+
+// The shared board always contains the public scores. Only the fetcher reads
+// ahead via latest(). Network freshness and feed tracking stay current even
+// while the score, clock, possession, rotation hints and final are held back.
+// All calls on the shared board run under the existing global lock.
+class BroadcastBuffer {
+  struct Update {
+    uint32_t at;
+    char status[16];
+    int16_t away, home, clock, priority;
+    uint8_t index, period, possession, flags;
+
+    void capture(const GameInfo& g, uint8_t i, uint32_t now) {
+      at = now;
+      index = i;
+      copyStr(status, sizeof(status), g.statusText);
+      away = g.awayScore;
+      home = g.homeScore;
+      clock = g.clockSec;
+      priority = g.priority;
+      period = g.period;
+      possession = g.possessionSide;
+      flags = g.state | (g.isHalftime << 2) | (g.inTimeout << 3) |
+              (g.isCrunchTime << 4) | (g.isUpsetAlert << 5);
+    }
+
+    bool matches(const Update& b) const {
+      return away == b.away && home == b.home && clock == b.clock && priority == b.priority &&
+             period == b.period && possession == b.possession && flags == b.flags && strEq(status, b.status);
+    }
+
+    void apply(GameInfo& g) const {
+      copyStr(g.statusText, sizeof(g.statusText), status);
+      g.awayScore = away;
+      g.homeScore = home;
+      g.clockSec = clock;
+      g.priority = priority;
+      g.period = period;
+      g.possessionSide = possession;
+      g.state = (GameState)(flags & 3);
+      g.isHalftime = flags & 4;
+      g.inTimeout = flags & 8;
+      g.isCrunchTime = flags & 16;
+      g.isUpsetAlert = flags & 32;
+    }
+  };
+
+  // Four fast games at 4 s for 60 s leave room for 68 slower updates.
+  static constexpr size_t capacity = 128;
+  Update pending[capacity];
+  size_t used = 0;
+
+  const Update* newest(size_t index) const {
+    for (size_t i = used; i > 0; --i)
+      if (pending[i-1].index == index) return &pending[i-1];
+    return nullptr;
+  }
+
+  void enqueue(const Update& next) {
+    if (used == capacity) {
+      // Under exceptional churn, drop an intermediate sample. Keep the
+      // oldest and newest for every game, and never publish a sample early.
+      static_assert(capacity > 2 * HARD_MAX_BOARD_GAMES, "need an intermediate sample");
+      uint8_t counts[HARD_MAX_BOARD_GAMES] = {};
+      for (const auto& p : pending) ++counts[p.index];
+      for (size_t i = used; i > 0; --i) {
+        if (counts[pending[i-1].index] < 3) continue;
+        const auto owner = pending[i-1].index;
+        size_t j = i - 1;
+        do { --j; } while (pending[j].index != owner);
+        memmove(pending+j, pending+j+1, (used-j-1) * sizeof(Update));
+        --used;
+        break;
+      }
+    }
+    pending[used++] = next;
+  }
+
+  void accept(GameInfo& fresh, const GameInfo* old, size_t index, const BroadcastSettings& s, uint32_t now) {
+    if (old && strEmpty(fresh.broadcast)) copyStr(fresh.broadcast, sizeof(fresh.broadcast), old->broadcast);
+    fresh.syncDelaySec = s.delayFor(fresh);
+    fresh.syncing = fresh.finalPending = false;
+    if (fresh.state == GS_PRE || (fresh.state == GS_FINAL && (!old || old->state == GS_FINAL))) return;
+    const Update* queued = newest(index);
+    if (!fresh.syncDelaySec && !queued) return;
+
+    Update next, shown;
+    // Count time already spent finishing a multi-league sweep. Never put a
+    // cached correction ahead of an earlier sample for this same event.
+    uint32_t at = fresh.observedMs ? fresh.observedMs : now;
+    if (queued && (int32_t)(at - queued->at) < 0) at = now;
+    next.capture(fresh, index, at);
+    const bool waiting = !old || old->state == GS_PRE || old->syncing;
+    if (old) shown.capture(*old, index, now);
+    const bool changed = queued ? !queued->matches(next) : (waiting || !shown.matches(next));
+    if (changed) enqueue(next);
+
+    fresh.finalPending = fresh.state == GS_FINAL;
+    fresh.lastScoreChangeMs = old ? old->lastScoreChangeMs : 0;
+    fresh.scoredSide = old ? old->scoredSide : 0;
+    fresh.wentFinalMs = 0;
+    if (waiting) {
+      // Never use a newly discovered live score as the starting score.
+      GameInfo placeholder;
+      placeholder.state = GS_LIVE;
+      copyStr(placeholder.statusText, sizeof(placeholder.statusText), "SYNCING");
+      shown.capture(placeholder, index, now);
+      fresh.syncing = true;
+    }
+    shown.apply(fresh);
+  }
+
+ public:
+  GameInfo latest(const GameInfo& visible, size_t index) const {
+    GameInfo raw = visible;
+    if (const Update* p = newest(index)) p->apply(raw);
+    raw.syncing = raw.finalPending = false;
+    raw.syncDelaySec = 0;
+    return raw;
+  }
+
+  void release(std::vector<GameInfo>& board, uint32_t now) {
+    size_t keep = 0;
+    for (size_t i = 0; i < used; ++i) {
+      const Update& p = pending[i];
+      GameInfo& g = board[p.index];
+      if ((int32_t)(now - p.at) < (int32_t)g.syncDelaySec * 1000) {
+        if (keep != i) pending[keep] = p;
+        ++keep;
+        continue;
+      }
+      if (!g.syncing && (p.away > g.awayScore || p.home > g.homeScore)) {
+        g.lastScoreChangeMs = now ? now : 1;
+        g.scoredSide = p.away > g.awayScore ? 1 : 2;
+      }
+      p.apply(g);
+      g.syncing = false;
+      if (g.state == GS_FINAL) {
+        g.wentFinalMs = now ? now : 1;
+        g.finalPending = false;
+      }
+    }
+    used = keep;
+  }
+
+  void configure(std::vector<GameInfo>& board, const BroadcastSettings& s, uint32_t now) {
+    for (auto& g : board) g.syncDelaySec = s.delayFor(g);
+    release(board, now);
+  }
+
+  void focus(std::vector<GameInfo>& board, size_t i, GameInfo fresh, const BroadcastSettings& s, uint32_t now) {
+    accept(fresh, &board[i], i, s, now);
+    board[i] = fresh;
+    release(board, now);
+  }
+
+  void publish(std::vector<GameInfo>& board, std::vector<GameInfo>& incoming,
+               const BroadcastSettings& s, uint32_t now) {
+    // Full sweeps may reorder or remove games. Rebind pending samples by
+    // event key before reusing the incoming vector as the public board.
+    if (incoming.size() > HARD_MAX_BOARD_GAMES) incoming.resize(HARD_MAX_BOARD_GAMES);
+    int8_t previous[HARD_MAX_BOARD_GAMES], destination[HARD_MAX_BOARD_GAMES];
+    memset(previous, -1, sizeof(previous));
+    memset(destination, -1, sizeof(destination));
+    for (size_t i = 0; i < incoming.size(); ++i) {
+      for (size_t j = 0; j < board.size(); ++j) {
+        if (!strEq(incoming[i].key, board[j].key)) continue;
+        previous[i] = j;
+        destination[j] = i;
+        break;
+      }
+    }
+    size_t keep = 0;
+    for (size_t i = 0; i < used; ++i) {
+      int dest = destination[pending[i].index];
+      if (dest < 0) continue;
+      pending[i].index = dest;
+      pending[keep++] = pending[i];
+    }
+    used = keep;
+    for (size_t i = 0; i < incoming.size(); ++i)
+      accept(incoming[i], previous[i] < 0 ? nullptr : &board[previous[i]], i, s, now);
+    board = incoming;
+    release(board, now);
+    // The caller still needs feed state for boot polling and scheduling.
+    for (size_t i = 0; i < incoming.size(); ++i) incoming[i] = latest(board[i], i);
+  }
+};
+static_assert(sizeof(BroadcastBuffer) <= 4120, "broadcast queue RAM budget");

@@ -8,6 +8,7 @@
 #include <mbedtls/sha256.h>
 #include <time.h>
 #include "Config.h"
+#include "BroadcastSync.h"
 #include "RootCerts.h"
 #include "ReleaseRules.h"
 #include "RotationEngine.h"
@@ -16,6 +17,7 @@
 struct AppState {
   Settings settings = defaultSettings();
   std::vector<GameInfo> games;
+  BroadcastBuffer broadcasts;
   volatile bool forceSync = false;      // web: sync remote config now
   std::atomic<bool> forceOta{false};       // web: check + install firmware now
   volatile bool forceNextGame = false;  // web: advance rotation immediately

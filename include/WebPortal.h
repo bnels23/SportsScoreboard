@@ -469,11 +469,12 @@ class WebPortal {
         int clen = snprintf(chunk, sizeof(chunk),
                  "%s{\"key\":\"%s\",\"league\":\"%s\",\"away\":\"%s\",\"home\":\"%s\",\"awayScore\":%d,\"homeScore\":%d,"
                  "\"awayId\":\"%s\",\"homeId\":\"%s\",\"awayRank\":%d,\"homeRank\":%d,\"awayColor\":\"#%06X\",\"homeColor\":\"#%06X\",\"status\":\"%s\","
-                 "\"state\":\"%s\",\"fav\":%s,\"primetime\":%s,\"crunch\":%s,\"upset\":%s,\"priority\":%d,\"broadcast\":\"%s\"}",
+                 "\"state\":\"%s\",\"fav\":%s,\"primetime\":%s,\"crunch\":%s,\"upset\":%s,\"priority\":%d,\"broadcast\":\"%s\","
+                 "\"syncing\":%s,\"syncDelaySec\":%u}",
                  i ? "," : "", key, leagueInfo(gm.league).tag, away, home, gm.awayScore, gm.homeScore, isValidTeamId(gm.awayId) ? gm.awayId : "", isValidTeamId(gm.homeId) ? gm.homeId : "", gm.awayRank,
                  gm.homeRank, (unsigned)(gm.awayColor & 0xFFFFFF), (unsigned)(gm.homeColor & 0xFFFFFF), status, st,
                  gm.isFavorite ? "true" : "false", gm.isPrimetime ? "true" : "false", gm.isCrunchTime ? "true" : "false",
-                 gm.isUpsetAlert ? "true" : "false", gm.priority, bc);
+                 gm.isUpsetAlert ? "true" : "false", gm.priority, bc, gm.syncing ? "true" : "false", (unsigned)gm.syncDelaySec);
         if (clen <= 0) continue;
         if ((size_t)clen >= sizeof(chunk)) clen = (int)sizeof(chunk) - 1;
         if (blen + (size_t)clen + 2 >= sizeof(batch)) {
@@ -578,7 +579,10 @@ class WebPortal {
           return h;
         };
         uint32_t prevFavHash = hashFavs(cur.favorites);
-        settingsFromJson(cur, d, false);
+        if (!settingsFromJson(cur, d, false)) {
+          server.send(400, "application/json", R"({"ok":false,"err":"Check broadcast delays and duplicate rules"})");
+          return;
+        }
         d.clear();  // free the incoming document BEFORE storage.save() builds its own
         bool orderChanged = false;
         for (int i = 0; i < L_COUNT; i++) {
@@ -600,6 +604,7 @@ class WebPortal {
         }
         if (savedOk) {
           app().settings = std::move(cur);
+          app().broadcasts.configure(app().games, app().settings.broadcastSync, millis());
           if (orderChanged || favsChanged) app().resetRotation = true;
           if (needRefetch) app().settingsChanged = true;
         }

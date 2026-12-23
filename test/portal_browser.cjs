@@ -21,7 +21,8 @@ const state={
 const games=[
  {key:'0:12',league:'NFL',away:'BUF',home:'KC',awayScore:17,homeScore:21,awayColor:'#005bbb',homeColor:'#e31837',status:'4Q 02:10',state:'live',fav:true,priority:0},
  {key:'5:16',league:'MLB',away:'STL',home:'CHC',awayScore:2,homeScore:3,awayColor:'#be0a14',homeColor:'#0e3386',status:'TOP 6',state:'live',fav:false,priority:1},
- {key:'1:66',league:'CFB',away:'KU',home:'ISU',awayScore:21,homeScore:28,awayColor:'#0051ba',homeColor:'#ae192d',status:'2H 04:10',state:'live',fav:false,priority:2}
+ {key:'1:66',league:'CFB',away:'KU',home:'ISU',awayScore:21,homeScore:28,awayColor:'#0051ba',homeColor:'#ae192d',status:'2H 04:10',state:'live',fav:false,priority:2},
+ {key:'3:1',league:'WBB',away:'SIU',home:'UNI',awayScore:0,homeScore:0,status:'SYNCING',broadcast:'ESPN+',syncDelaySec:15,syncing:true,state:'live'}
 ]
 const requests=[]
 const json=(value,status=200)=>({status,contentType:'application/json',body:JSON.stringify(value)})
@@ -108,6 +109,9 @@ async function main(){
   assert.equal(await p.locator('#display .back').getAttribute('href'),'#home')
   await p.locator('.bottom-nav a[href="#games"]').click()
   await p.waitForSelector('#games:visible')
+  const waiting=p.locator('#queue .item').filter({hasText:'UNI'})
+  assert.match(await waiting.innerText(),/SYNCING · ESPN\+ · 15s delay/i)
+  assert.deepEqual(await waiting.locator('.game-score').allTextContents(),['',''])
   await p.goBack()
   await p.waitForSelector('#display:visible')
   assert.equal(await p.locator('#display .back').innerText(),'Home','back arrow stays Home after browser back from Games')
@@ -134,6 +138,118 @@ async function main(){
   assert.equal(await p.locator('#leagues .back').innerText(),'Settings','settings subpage shows Settings back arrow')
   await p.locator('#leagues .back').click()
   await p.waitForSelector('#settings:visible')
+  // A slow connection must never expose an empty rule list and move the
+  // editor's actions down the screen when the settings response arrives.
+  const cold=await browser.newPage({viewport:{width:393,height:664},isMobile:true,hasTouch:true})
+  let releaseSettings
+  const gate=new Promise(resolve=>{releaseSettings=resolve})
+  await cold.route('**/api/settings',async route=>{await gate;await route.continue()})
+  await cold.goto(origin+'/#broadcast',{waitUntil:'domcontentloaded'})
+  const visibleBeforeSettings=await cold.isVisible('#addSyncRule')
+  releaseSettings()
+  await cold.waitForSelector('#syncRules .sync-rule:visible')
+  assert.equal(visibleBeforeSettings,false,'Add rule flashed above the missing rules while the board was connecting')
+  await cold.close()
+  const readsBeforeTaps=settingsCalls().length
+  await p.locator('#settings a[href="#broadcast"]').tap()
+  await p.waitForSelector('#broadcast:visible')
+  await p.locator('#broadcast .back').tap()
+  await p.waitForSelector('#settings:visible')
+  await p.locator('#settings a[href="#broadcast"]').click()
+  await p.waitForSelector('#broadcast:visible')
+  assert.equal(settingsCalls().length,readsBeforeTaps,'switching tabs must reuse the loaded settings')
+  const factoryRules=[['ESPN+','wcbb',15],['ESPN+','cbb',15],['ESPN+','*',10]]
+  const ruleCount=()=>p.locator('#syncRules .sync-rule').count()
+  assert.equal(await p.locator('input[name="syncMode"][value="auto"]').isChecked(),true,'missing broadcast settings default to Auto')
+  assert.equal(await ruleCount(),3,'missing broadcast settings load the three factory rules')
+  const ruleText=()=>p.locator('#syncRules .sync-rule .sync-name').allTextContents()
+  const expectedNames=['Women’s college basketball','Men’s college basketball','All other sports']
+  assert.deepEqual((await ruleText()).map(t=>t.replace(/\s+/g,' ').trim()),expectedNames.map(n=>'ESPN+ '+n))
+  async function capture(name){
+   if(!process.env.SYNC_SCREENSHOTS)return
+   await p.evaluate(()=>document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))))
+   await p.screenshot({path:path.join(process.env.SYNC_SCREENSHOTS,name+'.png'),fullPage:true})
+  }
+  await capture('sync-mobile')
+  assert.equal(await p.locator('#syncRules .sync-rule [data-step="1"]').count(),3)
+  assert.equal(await p.locator('#syncRules .sync-rule [data-step="-1"]').count(),3)
+  assert.equal(await p.locator('#syncRules .sync-rule [data-edit-rule]').count(),3)
+  for(const [i,seconds] of [15,15,10].entries())assert.match(await p.locator('#syncRules .sync-rule').nth(i).innerText(),new RegExp('(?:^|\\D)'+seconds+'(?:\\D|$)'),'factory rule seconds are visible')
+  await click('#syncRules [data-step="1"]')
+  assert.match(await p.locator('#syncRules .sync-rule').first().innerText(),/16/)
+  await click('#undo')
+  assert.equal(await p.isVisible('#pending'),false)
+  await p.locator('#syncRules .sync-rule').first().locator('[data-edit-rule]').click()
+  await p.waitForSelector('#ruleSeconds:visible')
+  await capture('sync-edit')
+  await p.locator('#ruleSeconds').evaluate(el=>{el.value='17';el.dispatchEvent(new Event('input',{bubbles:true}))})
+  await p.locator('#ok').click()
+  assert.match(await p.locator('#syncRules .sync-rule').first().innerText(),/17/,'edited seconds are shown in the rule row')
+  await p.locator('#addSyncRule').click()
+  await p.waitForSelector('#station:visible')
+  await click('#ok')
+  assert.match(await p.innerText('#err'),/Choose a station/)
+  await p.selectOption('#station','ESPN+')
+  await click('#ok')
+  assert.match(await p.innerText('#err'),/already exists/)
+  await p.selectOption('#station','FOX')
+  await p.selectOption('#sport','cfb')
+  await p.locator('#ruleSeconds').evaluate(el=>{el.value='8';el.dispatchEvent(new Event('input',{bubbles:true}))})
+  await p.locator('#ok').click()
+  assert.equal(await ruleCount(),4,'adding a broadcast rule appends a row')
+  assert.match(await p.locator('#syncRules').innerText(),/FOX[\s\S]*College football[\s\S]*8/i)
+  await p.locator('#syncRules .sync-rule').filter({hasText:'FOX'}).locator('[data-edit-rule]').click()
+  await p.waitForSelector('#deleteSyncRule:visible')
+  await p.locator('#cancel').click()
+  assert.equal(await ruleCount(),4,'cancel keeps an existing rule')
+  await p.locator('#syncRules .sync-rule').filter({hasText:'FOX'}).locator('[data-edit-rule]').click()
+  await p.locator('#deleteSyncRule').click()
+  assert.equal(await ruleCount(),3,'editing dialog can delete an existing rule')
+  await p.locator('#addSyncRule').click()
+  await p.selectOption('#station','FOX')
+  await p.selectOption('#sport','cfb')
+  await p.locator('#ruleSeconds').evaluate(el=>{el.value='8';el.dispatchEvent(new Event('input',{bubbles:true}))})
+  await p.locator('#ok').click()
+  const syncSaved=p.waitForResponse(r=>r.url().endsWith('/api/settings')&&r.request().method()==='POST')
+  await click('#save');await syncSaved
+  assert.deepEqual(state.broadcastSync,{mode:'auto',seconds:15,rules:[['ESPN+','wcbb',17],['ESPN+','cbb',15],['ESPN+','*',10],['FOX','cfb',8]]})
+  await p.waitForSelector('#pending',{state:'hidden'})
+  await p.reload();await p.waitForFunction(()=>!document.querySelector('main')?.inert)
+  await p.waitForSelector('#broadcast:visible')
+  assert.equal(await ruleCount(),4,'saved broadcast rules load after reload')
+  assert.match(await p.locator('#syncRules').innerText(),/FOX/)
+  for(const mode of ['custom','off','auto']){
+   await p.locator('input[name="syncMode"][value="'+mode+'"]').check()
+   assert.equal(await p.locator('#syncRules').isVisible(),mode==='auto','Auto rule editor visibility follows mode')
+   assert.equal(await p.locator('#syncSeconds').isVisible(),mode==='custom','custom seconds editor visibility follows mode')
+   if(mode==='custom'){
+    await click('#syncSecondsMore')
+    assert.equal(await p.inputValue('#syncSeconds'),'16')
+    assert.match(await p.textContent('#syncSecondsVal'),/16 sec/i)
+   }
+   const sent=p.waitForResponse(r=>r.url().endsWith('/api/settings')&&r.request().method()==='POST')
+   await click('#save');await sent
+   await p.waitForSelector('#pending',{state:'hidden'})
+   assert.equal(state.broadcastSync.mode,mode)
+   assert.equal(state.broadcastSync.seconds,16)
+   await p.reload()
+   await p.waitForFunction(()=>!document.querySelector('main')?.inert)
+   assert.equal(await p.inputValue('input[name=syncMode]:checked'),mode)
+   assert.equal(await p.inputValue('#syncSeconds'),'16')
+  }
+  assert.equal(await ruleCount(),4,'mode switches preserve configured rules')
+  await p.locator('#resetSync').click()
+  assert.equal(await ruleCount(),3,'reset restores factory rules without a dialog')
+  assert.deepEqual((await ruleText()).map(t=>t.replace(/\s+/g,' ').trim()),expectedNames.map(n=>'ESPN+ '+n))
+  for(const width of [320,360,390,430,768,1280]){
+   await p.setViewportSize({width,height:844})
+   if(width===320||width===1280)await capture('sync-'+width)
+   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'broadcast overflow at '+width+'px')
+  }
+  await p.setViewportSize({width:390,height:844})
+  const syncResetSaved=p.waitForResponse(r=>r.url().endsWith('/api/settings')&&r.request().method()==='POST')
+  await click('#save');await syncResetSaved
+  assert.deepEqual(state.broadcastSync,{mode:'auto',seconds:15,rules:factoryRules})
   await p.locator('.bottom-nav a[href="#home"]').click()
   const brightness=p.locator('#brightness')
   const before=Number(await brightness.inputValue())
@@ -189,7 +305,7 @@ async function main(){
   await action('#check','ota/check')
   for(const width of [320,360,390,430,768,1280]){
    await p.setViewportSize({width,height:844})
-   for(const key of ['home','games','favorites','settings','leagues','display','wifi','updates','schedule']){
+   for(const key of ['home','games','favorites','settings','leagues','broadcast','display','wifi','updates','schedule']){
     await p.evaluate(k=>location.hash=k,key)
     await p.waitForSelector('#'+key+':visible')
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),key+' overflow at '+width+'px')
@@ -209,6 +325,23 @@ async function main(){
   assert.equal(wifiSave.body.pass,'correct horse battery staple')
   assert(profiles.includes('HomeNet')&&!profiles.includes('CabinNet')&&profiles.includes('Guest'),'joining a new network preserves remembered networks')
   assert(!JSON.stringify(settingsCalls().map(x=>x.body)).match(/correct horse battery staple|HomeNet|CabinNet/),'dashboard settings must not expose WiFi credentials or profiles')
+  const demoPath=path.join(dir,'broadcast-demo.html')
+  execFileSync('python',['tools/portal_assets.py','--broadcast-demo','--output',demoPath],{cwd:root})
+  const demo=await browser.newPage({viewport:{width:390,height:844}})
+  demo.on('pageerror',e=>errors.push(e))
+  const network=[]
+  demo.on('request',req=>{if(/^https?:/.test(req.url()))network.push(req.url())})
+  await demo.goto(require('node:url').pathToFileURL(demoPath).href)
+  if(process.env.SYNC_SCREENSHOTS)await demo.screenshot({path:path.join(process.env.SYNC_SCREENSHOTS,'sync-demo.png')})
+  await demo.locator('#syncRules [data-step="1"]').first().click()
+  await demo.click('#save')
+  await demo.reload()
+  assert.equal(await demo.locator('#syncRules output').first().textContent(),'16s')
+  await demo.click('#resetSync')
+  await demo.click('#undo')
+  assert.equal(await demo.locator('#syncRules output').first().textContent(),'16s')
+  assert.deepEqual(network,[],'standalone demo stays offline')
+  await demo.close()
   const privileged=requests.filter(x=>['/api/settings','/api/pin','/api/rotation/next','/api/wifi/setup','/api/wifi/profiles','/api/wifi/forget','/api/ota/check'].includes(x.path)&&x.method==='POST')
   assert(privileged.length>=7,'fixture exercises all write routes')
   assert.equal(requests.some(x=>x.path==='/api/pair'),false,'no pairing requests are made')

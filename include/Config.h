@@ -141,6 +141,7 @@ struct GameInfo {
   bool isPreferredConf = false;
   bool isCrunchTime = false;
   bool isUpsetAlert = false;
+  bool finalPending = false;
   int priority = 0;
   time_t startEpoch = 0;
   uint32_t lastScoreChangeMs = 0;
@@ -149,10 +150,49 @@ struct GameInfo {
   uint32_t wentFinalMs = 0;
   uint8_t scoredSide = 0;
   uint8_t regressStrikes = 0;
+  uint8_t syncDelaySec = 0;
+  bool syncing = false;
   uint32_t observedMs = 0;
 };
 
+enum class SyncMode : uint8_t { Automatic, Custom, Off };
+constexpr uint8_t MAX_SYNC_SECONDS = 60;
+constexpr uint8_t MAX_SYNC_RULES = 20;
+
+struct SyncRule {
+  char station[7];  // Normalized broadcast code, or * for any station.
+  LeagueId league;  // L_COUNT matches any sport.
+  uint8_t seconds;
+};
+
+struct BroadcastSettings {
+  SyncMode mode = SyncMode::Automatic;
+  uint8_t seconds = 15;
+  uint8_t count = 3;
+  SyncRule rules[MAX_SYNC_RULES] = {
+    {"ESPN+", L_WCBB, 15}, {"ESPN+", L_CBB, 15}, {"ESPN+", L_COUNT, 10}
+  };
+
+  uint8_t delayFor(const GameInfo& game) const {
+    if (mode == SyncMode::Off) return 0;
+    if (mode == SyncMode::Custom) return seconds;
+    int best = -1;
+    uint8_t delay = 0;
+    for (int i = 0; i < count; ++i) {
+      const SyncRule& r = rules[i];
+      const bool station = !strEq(r.station, "*");
+      const bool sport = r.league != L_COUNT;
+      if ((station && !strEq(r.station, game.broadcast)) || (sport && r.league != game.league)) continue;
+      // Exact match, station default, sport default, then any game. Zero is an override.
+      int rank = 2 * station + sport;
+      if (rank > best) { best = rank; delay = r.seconds; }
+    }
+    return delay;
+  }
+};
+
 struct Settings {
+  BroadcastSettings broadcastSync;
   int configVersion = 0;
   bool userCustomized = false;
   int brightness = 160;

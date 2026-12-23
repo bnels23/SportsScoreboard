@@ -125,3 +125,37 @@ button.square svg[data-optic]{width:24px;height:24px}
 @media(max-width:360px){.bezel-head{font-size:14px}.brand{font-size:22px}}
 @media(min-width:860px) and (max-width:1070px){.top-nav a{padding-inline:6px;gap:4px;font-size:13px}.brand{font-size:23px}}
 @media(max-width:859px){main{padding-top:6px}}
+
+/* Broadcast sync uses the same amber labels and cyan controls as the board. */
+#broadcast .segmented{grid-template-columns:1.3fr 1fr .7fr}
+#broadcast .segmented label{position:relative;display:grid;place-items:center}
+#broadcast .segmented input{inset:0;width:100%;height:100%;margin:0;pointer-events:auto}
+#broadcast p{font-size:1rem;margin-block:14px 20px}
+#broadcast .sync-head,.sync-rule{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 44px 54px 44px;gap:5px;border-bottom:1px solid var(--line)}
+.sync-head{color:var(--muted);font-size:.875rem;font-weight:600;padding-bottom:8px}
+.sync-head span:last-child{grid-column:2/-1;text-align:center}
+.sync-rule{padding:10px 0 13px}
+.sync-rule button.square{width:44px;min-height:44px}
+.sync-rule output{text-align:center;color:var(--cyan);font:400 20px Diode,monospace}
+.sync-rule output span:not(.bulbs){margin-left:2px;font:600 .9rem system-ui}
+.sync-rule button.sync-name{display:grid;justify-items:start;justify-content:start;text-align:left;gap:3px;padding:4px 3px 4px 0;line-height:1.25;background:none;border:0;box-shadow:none}
+.sync-name b{display:flex;align-items:center;gap:7px;color:var(--ac);font-size:1.0625rem}
+.sync-name svg{color:var(--muted)}
+.sync-name:hover b{text-decoration:underline}
+.sync-name span{font-weight:500;font-size:1rem}
+.sync-actions{display:flex;justify-content:space-between;gap:8px;margin:18px 0 20px}
+#syncLimit{margin-bottom:10px}
+#deleteSyncRule{color:var(--danger);border:0;box-shadow:none;background:none;padding-left:0;margin-top:10px}
+#modal .field output{width:auto}
+#modal .field{border:0;padding-bottom:0}
+#modal select{margin-bottom:18px}
+#station option,#sport option,#station optgroup{background:#11161c;color:var(--ink)}
+@media(max-width:390px){
+  .sync-actions button{font-size:1rem;padding-inline:10px}
+  #broadcast .sync-head,.sync-rule{grid-template-columns:minmax(0,1fr) 44px 46px 44px;gap:3px}
+  .sync-name span{font-size:.9375rem}
+}
+@media(min-width:600px){
+  .sync-rule button.sync-name{grid-template-columns:minmax(160px,1fr) 1.6fr;align-items:center}
+  #broadcast .sync-head,.sync-rule{grid-template-columns:minmax(0,1fr) 46px 66px 46px;gap:8px}
+}

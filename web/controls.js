@@ -19,15 +19,17 @@ const paths=[
   'M9 4h9l-2 3v5l3 4H5l3-4V7L6 4ZM12 16v6',                               // 17 pin
   'M3 10l9-7 9 7v11h-6v-7H9v7H3Z',                                        // 18 home
   'M15 5l-7 7 7 7',                                                       // 19 back chevron
-  'M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm10 2-4.3-4.3'                    // 20 search
+  'M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm10 2-4.3-4.3',                   // 20 search
+  'M3 6h18v13H3zM8 2l4 4 4-4M9 10l6 2.5-6 2.5Z',                          // 21 broadcast
+  'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4'                                   // 22 edit
 ]
 function icon(i,w=20){return `<svg aria-hidden="true" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[i]}"/></svg>`}
 
 const $=id=>document.getElementById(id)
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 
-const keys=['display','favorites','leagues','schedule','wifi','updates','games']
-const labels=['Display & timing','Favorite teams','Leagues','Night schedule','WiFi & board name','Board updates','Games']
+const keys=['display','favorites','leagues','schedule','wifi','updates','games','broadcast']
+const labels=['Display & timing','Favorite teams','Leagues','Night schedule','WiFi & board name','Board updates','Games','Broadcast sync']
 const leagues={
   nfl:'NFL',
   cfb:'CFB',
@@ -48,7 +50,7 @@ function teamText(name,hex){
   return '<span class="team-name"'+style+'>'+esc(name)+'</span>'
 }
 
-let dirty=false,gameFilter='all',backTarget='home',pendingBack=''
+let dirty=false,gameFilter='all',backTarget='home'
 const storeBack=v=>{try{sessionStorage.setItem('backTarget',v)}catch{}}
 const loadBack=()=>{try{const v=sessionStorage.getItem('backTarget');return v==='home'||v==='settings'?v:''}catch{return ''}}
 const zonesPOSIX=['EST5EDT,M3.2.0,M11.1.0','CST6CDT,M3.2.0,M11.1.0','MST7MDT,M3.2.0,M11.1.0','MST7','PST8PDT,M3.2.0,M11.1.0','AKST9AKDT,M3.2.0,M11.1.0','HST10']
@@ -130,14 +132,17 @@ const contents=[
       </div>
       <div class="panel"><div id="queue"></div></div>
     </div>
-  </div>`
+  </div>`,
+
+  // 7 broadcast
+  broadcastSection()
 ]
 
 const logo=`<svg aria-hidden="true" viewBox="0 0 56 56" width="32" height="32"><path d="M8 51V5" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M11 5L54 18 11 32Z" fill="#ffb635"/><path fill="#0d1d10" d="M24 10l2 6 7 1-5 4 1 5-5-3-5 3 1-6-5-3 7-1Z"/></svg>`
 const tabs=[['home','Home',18],['games','Games',6],['favorites','Teams',1],['settings','Settings',14]]
 const topLevel=new Set(tabs.map(t=>t[0]))
 const quick=(id,title,i)=>`<div class="quick"><span>${icon(i,20)}${title}<i class="gauge" aria-hidden="true"></i></span>${button(id+'Down',icon(10,18),'','square')}<output aria-label="${title}" id="${id}Now"></output>${button(id+'Up',icon(9,18),'','square')}</div>`
-const row=(i,from='')=>`<a class="row" href="#${keys[i]}"${from?` data-from="${from}"`:''}>${icon(i,24)}<span>${labels[i]}</span>${icon(7,18)}</a>`
+const row=(i,from='')=>`<a class="row" href="#${keys[i]}"${from?` data-from="${from}"`:''}>${icon(i===7?21:i,24)}<span>${labels[i]}</span>${icon(7,18)}</a>`
 const list=(arr,from='')=>`<div class="list">${arr.map(i=>row(i,from)).join('')}</div>`
 
 document.body.innerHTML=`
@@ -175,7 +180,7 @@ document.body.innerHTML=`
   <section id="settings" tabindex="-1">
     <div class="narrow-wrap">
       <h1>Settings</h1>
-      ${list([0,3,2,4,5],'settings')}
+      ${list([0,7,3,2,4,5],'settings')}
       <div class="board-options">
         <details id="boardDiag"><summary>Board information ${icon(7,18)}</summary>
           <div id="diagnostics" class="diag-grid"></div><small id="fresh"></small></details>
@@ -185,10 +190,10 @@ document.body.innerHTML=`
 
   ${contents.map((html,i)=>{
     const k=keys[i],isGames=i===6,isTop=isGames||i===1
-    const defBack=i===4||i===5?'settings':'home'
+    const defBack=i===4||i===5||i===7?'settings':'home'
     const body=isGames?html:`<div class="panel">${html}</div>`
     return `<section id="${k}" tabindex="-1"><div class="${isGames?'':'narrow-wrap'}">
-      ${isTop?'':`<a class="back" href="#${defBack}" data-target="${defBack}">${icon(19,18)}<span>${defBack==='home'?'Home':'Settings'}</span></a>`}
+      ${isTop?'':`<a class="back" href="#${defBack}">${icon(19,18)}<span>${defBack==='home'?'Home':'Settings'}</span></a>`}
       <h1>${labels[i]}</h1>
       ${body}
     </div></section>`
@@ -208,7 +213,8 @@ document.body.innerHTML=`
 <dialog aria-labelledby="dialogTitle"><div id="modal"></div></dialog>`
 
 const dialog=document.querySelector('dialog')
-window.addEventListener('load',()=>scrollTo(0,0))
+bindBroadcast()
+if('scrollRestoration' in history)history.scrollRestoration='manual'
 
 let toastTimer
 function toast(message){
@@ -218,25 +224,32 @@ function toast(message){
   toastTimer=setTimeout(()=>$('notice').hidden=true,2400)
 }
 
+// Keep taps in this document. Native fragment navigation can scroll to a
+// section before it is ready and can trigger another load in mobile browsers.
+function navigate(hash,from=backTarget){
+  if(hash!==location.hash){
+    try{history.pushState({back:from},'',hash)}
+    catch{location.hash=hash;return}
+  }
+  route()
+}
+
+let routedHash
 function route(){
+  routedHash=location.hash
   const raw=location.hash.slice(1)
   const page=keys.includes(raw)||raw==='settings'?raw:'home'
   if(page==='home'||page==='settings'){
     backTarget=page
-    pendingBack=''
     storeBack(backTarget)
   }else if(!topLevel.has(page)){
-    const def=page==='wifi'||page==='updates'?'settings':'home'
-    if(pendingBack){
-      backTarget=pendingBack
-      pendingBack=''
-    }else if(history.state&&(history.state.back==='home'||history.state.back==='settings')){
+    const def=page==='wifi'||page==='updates'||page==='broadcast'?'settings':'home'
+    if(history.state&&(history.state.back==='home'||history.state.back==='settings')){
       backTarget=history.state.back
     }else{
       backTarget=loadBack()||def
     }
     storeBack(backTarget)
-    try{history.replaceState({back:backTarget},'')}catch{}
   }
   const activeTab=topLevel.has(page)?page:backTarget
   document.querySelectorAll('nav a').forEach(a=>{
@@ -246,7 +259,6 @@ function route(){
   const backLink=document.querySelector(`#${page} .back`)
   if(backLink){
     backLink.setAttribute('href','#'+backTarget)
-    backLink.dataset.target=backTarget
     backLink.querySelector('span').textContent=backTarget==='home'?'Home':'Settings'
   }
   $(page).focus({preventScroll:true})
@@ -269,10 +281,10 @@ function summary(){
 function snapshotObj(){
   const values={}
   document.querySelectorAll('main input, main select').forEach(el=>{
-    if(!el.id||['fq','fl','ml','fid','fab'].includes(el.id)||el.id.startsWith('lg_')||el.type==='radio')return
+    if(!el.id||['fq','fl','ml','fid','fab','syncSeconds'].includes(el.id)||el.id.startsWith('lg_')||el.type==='radio')return
     values[el.id]=el.type==='checkbox'?el.checked:el.value
   })
-  return {values,order:[...order],enabled:order.filter(k=>enabled.has(k)),favs:favs.map(f=>[...f])}
+  return {values,order:[...order],enabled:order.filter(k=>enabled.has(k)),favs:favs.map(f=>[...f]),broadcastSync:broadcastSnapshot()}
 }
 const snapshot=()=>JSON.stringify(snapshotObj())
 
@@ -286,6 +298,7 @@ function describeChanges(){
   if(['dim','dimStart','dimEnd','dimBrightness','quiet','quietStart','quietEnd'].some(k=>v[k]!==bv[k]))changed.add('Night schedule')
   if(v.hostname!==bv.hostname)changed.add('Board name')
   if(v.autoRemoteSync!==bv.autoRemoteSync)changed.add('Auto updates')
+  if(JSON.stringify(cur.broadcastSync)!==JSON.stringify(base.broadcastSync))changed.add('Broadcast sync')
   if(v.collegeScope!==bv.collegeScope||Object.keys(v).some(k=>k.startsWith('pc_')&&v[k]!==bv[k])||JSON.stringify(cur.order)!==JSON.stringify(base.order)||JSON.stringify(cur.enabled)!==JSON.stringify(base.enabled))changed.add('Leagues')
   if(JSON.stringify(cur.favs)!==JSON.stringify(base.favs))changed.add('Favorite teams')
   const list=[...changed]
@@ -305,6 +318,7 @@ $('undo').onclick=()=>{
   const data=JSON.parse(saved)
   for(const [k,v] of Object.entries(data.values))if($(k))$(k)[typeof v==='boolean'?'checked':'value']=v
   order=[...data.order];enabled=new Set(data.enabled);favs=data.favs.map(f=>[...f])
+  fillBroadcast(data.broadcastSync)
   showOrder();favorites();hits();sync();edit();toast('Changes undone')
 }
 
@@ -375,7 +389,7 @@ function sync(){
   for(const k of ['dim','quiet'])$(k+'Times').disabled=!$(k).checked
   $('address').textContent='http://'+clean()+'.local'
   for(const r of document.querySelectorAll('input[type=range]')){
-    const val=r.id==='rotationSec'?r.value+' sec':r.id==='maxGames'?r.value:Math.round(r.value/2.2)+'%'
+    const val=(r.id==='rotationSec'||r.id.endsWith('Seconds'))?r.value+' sec':r.id==='maxGames'?r.value:Math.round(r.value/2.2)+'%'
     $(r.id+'Val').textContent=val
     r.setAttribute('aria-valuetext',val)
     $(r.id+'Less').disabled=+r.value<=+r.min
@@ -383,7 +397,7 @@ function sync(){
   }
 }
 
-for(const r of document.querySelectorAll('input[type=range]')){
+function bindRange(r){
   const stepPct=r.id==='brightness'||r.id==='dimBrightness'
   for(const d of [-1,1]){
     const btn=$(r.id+(d<0?'Less':'More'))
@@ -398,14 +412,16 @@ for(const r of document.querySelectorAll('input[type=range]')){
         next+=d
       }
       r.value=Math.max(+r.min,Math.min(+r.max,next))
-      sync();edit()
+      sync();if(!dialog.contains(r))edit()
     }
   }
 }
+document.querySelectorAll('main input[type=range]').forEach(bindRange)
 
 document.querySelector('main').oninput=e=>{
   const el=e.target,id=el.id
   if(el.name==='gfilter'){gameFilter=el.value;game();return}
+  if(el.name==='syncMode')showSyncMode()
   if(id==='fq'||id==='fl')return hits()
   if(['ml','fid','fab'].includes(id))return
   if(id.startsWith('lg_')){enabled[el.checked?'add':'delete'](id.slice(3));clockHint()}
@@ -425,15 +441,9 @@ dialog.onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')$('ok').clic
 document.addEventListener('click',e=>{
   const link=e.target.closest('a')
   if(link){
-    if(link.classList.contains('back')){
-      e.preventDefault()
-      const dest=link.dataset.target||backTarget
-      if(location.hash==='#'+dest)route()
-      else location.hash='#'+dest
-      return
-    }
-    if(link.dataset.from){backTarget=pendingBack=link.dataset.from;storeBack(backTarget)}
-    if(link.hash&&link.hash===location.hash){e.preventDefault();route()}
+    if(!link.matches('a[href^="#"]')||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return
+    e.preventDefault()
+    navigate(link.hash,link.dataset.from||backTarget)
     return
   }
   const b=e.target.closest('button')
