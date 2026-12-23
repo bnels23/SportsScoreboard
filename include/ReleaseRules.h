@@ -108,3 +108,26 @@ inline bool holdRegression(const GameInfo& old, const GameInfo& candidate) {
   if (old.state == GS_FINAL || candidate.state == GS_PRE || candidate.period < old.period) return true;
   return !old.regressStrikes || (int32_t)(candidate.observedMs - old.observedMs) <= 0;
 }
+
+// Recover period and clock when ESPN's football status lingers at a break (e.g. HALF)
+// or 0:00 after situation.lastPlay.probability.secondsLeft has entered a later quarter.
+inline bool resolveFootballPlayClock(LeagueId lg, int statusPeriod, bool isAtBreakEnd,
+                                     int secondsLeft, int& outPeriod, int& outClockSec) {
+  if ((lg != L_CFB && lg != L_NFL) || !isAtBreakEnd) return false;
+  if (statusPeriod < 1 || statusPeriod >= 4) return false;
+  const int boundarySec = (4 - statusPeriod) * 900;
+  if (secondsLeft <= 0 || secondsLeft >= boundarySec) return false;
+  outPeriod = 4 - (secondsLeft - 1) / 900;
+  outClockSec = (secondsLeft - 1) % 900 + 1;
+  return true;
+}
+
+// CFB marquee rule: postseason requires a CFP/Playoff/Championship game or Top-25 vs Top-25
+// so single-ranked non-CFP bowls rotate normally even during a primetime window.
+inline bool isMarqueeCfb(bool postseason, bool awayRanked, bool homeRanked,
+                         bool national, bool primetimeWindow, bool cfpNote) {
+  const bool top25Matchup = awayRanked && homeRanked;
+  if (postseason) return cfpNote || top25Matchup;
+  if (top25Matchup && national) return true;
+  return (awayRanked || homeRanked) && national && primetimeWindow;
+}

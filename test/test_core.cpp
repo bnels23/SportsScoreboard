@@ -556,10 +556,84 @@ static void testReleaseRules() {
   printf("[PASS] release timing, empty leagues, corrections, pin order, hockey and dates\n");
 }
 
+static void testFootballPlayClock() {
+  int period = 0, clockSec = -1;
+  // Captured WASH vs ASU payload: STATUS_HALFTIME, period 2, lastPlay secondsLeft 1684 -> Q3 13:04.
+  assert(resolveFootballPlayClock(L_CFB, 2, true, 1684, period, clockSec));
+  assert(period == 3 && clockSec == 784);
+  // Boundary values across quarters and NFL.
+  assert(resolveFootballPlayClock(L_CFB, 2, true, 1799, period, clockSec));
+  assert(period == 3 && clockSec == 899);
+  assert(resolveFootballPlayClock(L_CFB, 2, true, 1792, period, clockSec));
+  assert(period == 3 && clockSec == 892);
+  assert(resolveFootballPlayClock(L_CFB, 1, true, 2685, period, clockSec));
+  assert(period == 2 && clockSec == 885);
+  assert(resolveFootballPlayClock(L_CFB, 3, true, 895, period, clockSec));
+  assert(period == 4 && clockSec == 895);
+  assert(resolveFootballPlayClock(L_NFL, 2, true, 895, period, clockSec));
+  assert(period == 4 && clockSec == 895);
+  assert(resolveFootballPlayClock(L_CFB, 2, true, 900, period, clockSec));
+  assert(period == 4 && clockSec == 900);
+  assert(resolveFootballPlayClock(L_CFB, 3, true, 1, period, clockSec));
+  assert(period == 4 && clockSec == 1);
+  // Must stay on break when secondsLeft is missing, zero, at/before boundary, OT, non-break, or non-football.
+  assert(!resolveFootballPlayClock(L_CFB, 2, true, 1800, period, clockSec));
+  assert(!resolveFootballPlayClock(L_CFB, 2, true, 1801, period, clockSec));
+  assert(!resolveFootballPlayClock(L_CFB, 2, true, 0, period, clockSec));
+  assert(!resolveFootballPlayClock(L_CFB, 2, true, -1, period, clockSec));
+  assert(!resolveFootballPlayClock(L_CFB, 4, true, 300, period, clockSec));
+  assert(!resolveFootballPlayClock(L_CFB, 2, false, 1684, period, clockSec));
+  assert(!resolveFootballPlayClock(L_CBB, 2, true, 1684, period, clockSec));
+  assert(!resolveFootballPlayClock(L_NBA, 2, true, 1684, period, clockSec));
+  assert(!resolveFootballPlayClock(L_NHL, 2, true, 1684, period, clockSec));
+  assert(!resolveFootballPlayClock(L_MLB, 2, true, 1684, period, clockSec));
+
+  // Verify regression guard protects Q3 13:04 against stale HALF or older Q3 edge snapshot.
+  GameInfo cur;
+  cur.league = L_CFB;
+  cur.state = GS_LIVE;
+  cur.period = 3;
+  cur.clockSec = 784;
+  cur.awayScore = 14;
+  cur.homeScore = 31;
+  cur.observedMs = 1000;
+  GameInfo staleHalf = cur;
+  staleHalf.state = GS_BREAK;
+  staleHalf.period = 2;
+  staleHalf.clockSec = 0;
+  staleHalf.observedMs = 2000;
+  strcpy(staleHalf.statusText, "HALF");
+  assert(holdRegression(cur, staleHalf));
+  GameInfo olderQ3 = cur;
+  olderQ3.clockSec = 886;
+  olderQ3.observedMs = 2000;
+  assert(holdRegression(cur, olderQ3));
+  printf("[PASS] football stale break recovery from lastPlay secondsLeft\n");
+}
+
+static void testCfbMarqueeRule() {
+  // Postseason single-ranked non-CFP bowl (e.g. #22 WASH vs ASU on ESPN at 8:40 PM EST): NOT marquee.
+  assert(!isMarqueeCfb(true, false, true, true, true, false));
+  // Postseason unranked non-CFP bowl: NOT marquee.
+  assert(!isMarqueeCfb(true, false, false, true, true, false));
+  // Postseason Top-25 vs Top-25 bowl: marquee (even without CFP note or national flag).
+  assert(isMarqueeCfb(true, true, true, false, false, false));
+  // Postseason CFP / Playoff / Championship game: marquee (even if unranked).
+  assert(isMarqueeCfb(true, false, false, true, false, true));
+  // Regular season behavior unchanged.
+  assert(isMarqueeCfb(false, false, true, true, true, false));
+  assert(!isMarqueeCfb(false, false, true, true, false, false));
+  assert(isMarqueeCfb(false, true, true, true, false, false));
+  assert(!isMarqueeCfb(false, true, true, false, false, false));
+  printf("[PASS] CFB postseason marquee rule requires CFP/Playoff or Top-25 matchup\n");
+}
+
 int main() {
   testBoundedFeed();
   testOtaTriggers();
   testReleaseRules();
+  testFootballPlayClock();
+  testCfbMarqueeRule();
   testMemoryGuardsAndLeagueOrder();
   testTieredPrioritiesAndLiveRegimes();
   testPrimaryLedColors();

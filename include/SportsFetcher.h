@@ -211,8 +211,8 @@ inline bool isPrimetimeNfl(const GameInfo& g) {
   return false;
 }
 
-// Marquee games that earn focus lock when live: Primetime/Playoff NFL, Primetime Ranked CFB & CFP,
-// March Madness (NCAA MBB/WBB tournaments), WNBA Playoffs, and pro postseason games.
+// Marquee games that earn focus lock when live: Primetime/Playoff NFL, regular-season primetime
+// ranked CFB, CFP/Top-25 bowls, March Madness, WNBA Playoffs, and pro postseason games.
 inline bool isMarqueeGame(const GameInfo& g, int seasonType, const char* noteHeadline) {
   String note = noteHeadline ? String(noteHeadline) : String("");
   note.toUpperCase();
@@ -222,13 +222,9 @@ inline bool isMarqueeGame(const GameInfo& g, int seasonType, const char* noteHea
   if (g.league == L_NFL) return post || isPrimetimeNfl(g);
 
   if (g.league == L_CFB) {
-    bool ranked = g.awayRank > 0 || g.homeRank > 0;
-    bool top25Matchup = g.awayRank > 0 && g.homeRank > 0;
     bool cfpNote = note.indexOf("PLAYOFF") >= 0 || note.indexOf("CFP") >= 0 || note.indexOf("CHAMPIONSHIP") >= 0;
-    if (post && (ranked || cfpNote)) return true;
-    if (top25Matchup && nat) return true;
-    if (ranked && nat && isPrimetimeEtWindow(g.startEpoch)) return true;
-    return false;
+    return isMarqueeCfb(post, g.awayRank > 0, g.homeRank > 0, nat,
+                        isPrimetimeEtWindow(g.startEpoch), cfpNote);
   }
 
   if (g.league == L_CBB || g.league == L_WCBB) {
@@ -617,6 +613,7 @@ class SportsFetcher {
     c["situation"]["possession"] = true;
     c["situation"]["lastPlay"]["id"] = true;
     c["situation"]["lastPlay"]["type"]["text"] = true;
+    c["situation"]["lastPlay"]["probability"]["secondsLeft"] = true;
   }
 
   static bool parseEvent(JsonVariantConst ev, LeagueId lg, GameInfo& g, time_t now) {
@@ -697,14 +694,29 @@ class SportsFetcher {
     } else {
       g.state = GS_LIVE;
       copyStr(g.clockText, sizeof(g.clockText), clockRaw);
-      if (name.indexOf("HALFTIME") >= 0) {
+      int lpSecLeft = -1;
+      JsonVariantConst sl = comp["situation"]["lastPlay"]["probability"]["secondsLeft"];
+      if (sl.is<int>() || sl.is<float>()) lpSecLeft = (int)roundf(sl.as<float>());
+      bool isBreakName = name.indexOf("HALFTIME") >= 0 || name.indexOf("END_PERIOD") >= 0;
+      bool isDelay = name.indexOf("DELAY") >= 0;
+      bool isEndPlay = strncmp(lpType, "End ", 4) == 0;
+      int playPeriod = 0, playClock = -1;
+      if (!isDelay && !isEndPlay &&
+          resolveFootballPlayClock(lg, period, isBreakName || g.clockSec == 0,
+                                   lpSecLeft, playPeriod, playClock)) {
+        g.period = playPeriod;
+        g.clockSec = playClock;
+        snprintf(g.clockText, sizeof(g.clockText), "%d:%02d", playClock / 60, playClock % 60);
+        snprintf(g.statusText, sizeof(g.statusText), "%s %s", periodLabel(lg, playPeriod, so).c_str(), g.clockText);
+        if (isTimeoutPlayType(lpType)) g.inTimeout = true;
+      } else if (name.indexOf("HALFTIME") >= 0) {
         g.state = GS_BREAK;
         g.isHalftime = true;
         copyStr(g.statusText, sizeof(g.statusText), "HALF");
       } else if (name.indexOf("END_PERIOD") >= 0) {
         g.state = GS_BREAK;
         snprintf(g.statusText, sizeof(g.statusText), "END %s", periodLabel(lg, period, so).c_str());
-      } else if (name.indexOf("DELAY") >= 0) {
+      } else if (isDelay) {
         g.state = GS_BREAK;
         copyStr(g.statusText, sizeof(g.statusText), "DELAY");
       } else if (lg == L_MLB) {
