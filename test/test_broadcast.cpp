@@ -5,6 +5,7 @@
 #include "BroadcastJson.h"
 #include "DisplayRenderer.h"
 #include "RotationEngine.h"
+#include "ReleaseRules.h"
 
 static GameInfo live(const char* key, LeagueId league = L_WCBB, const char* station = "ESPN+") {
   GameInfo g;
@@ -209,6 +210,111 @@ static void displayAndRotation() {
   assert(memcmp(before, after, sizeof(before)) != 0);
 }
 
+static void quarterTransition(uint32_t delayMs) {
+  BroadcastBuffer buffer;
+  BroadcastSettings s;
+  s.mode = delayMs ? SyncMode::Custom : SyncMode::Off;
+  s.seconds = delayMs / 1000;
+  RotationEngine rotation;
+  GameInfo first = live("0:10", L_NFL, "NBC");
+  first.period = 1;
+  first.clockSec = 3;
+  first.awayScore = 7;
+  first.homeScore = 10;
+  strcpy(first.statusText, "Q1 0:03");
+  GameInfo other = live("0:20", L_NFL, "FOX");
+  other.isFavorite = false;
+  other.period = 1;
+  std::vector<GameInfo> board, feed = {first, other};
+  buffer.publish(board, feed, s, 1000);
+  GameInfo out;
+  uint32_t elapsed, dwell;
+  auto display = [&](uint32_t t, bool next = false) {
+    buffer.release(board, t);
+    assert(rotation.current(board, t, 7000, out, elapsed, nullptr, next, &dwell));
+  };
+  display(1000 + delayMs);
+  assert(strEq(out.statusText, "Q1 0:03"));
+
+  // A last-second field goal and a clock reset arrive together, after a
+  // long solo lock. Another feed refresh moves this event to a new index.
+  GameInfo opening = first;
+  opening.period = 2;
+  opening.clockSec = 900;
+  opening.awayScore = 10;
+  strcpy(opening.statusText, "Q2 15:00");
+  GameInfo change = opening;
+  normalizeQuarterBreak(buffer.latest(board[0], 0), change);
+  assert(!holdRegression(first, change));
+  buffer.focus(board, 0, change, s, 41000);
+  if (!delayMs) display(41000);
+  feed = {other, opening};
+  normalizeQuarterBreak(buffer.latest(board[0], 0), feed[1]);
+  buffer.publish(board, feed, s, 43000);
+  if (delayMs) {
+    display(41000 + delayMs - 1);
+    assert(strEq(out.statusText, "Q1 0:03") && out.awayScore == 7);
+  }
+  if (delayMs) display(41000 + delayMs);
+  assert(strEq(out.key, first.key) && out.awayScore == 10 && out.homeScore == 10);
+  assert(out.state == GS_BREAK && strEq(out.statusText, "END Q1") && elapsed == 0);
+  display(44000 + delayMs);
+  assert(strEq(out.statusText, "END Q1") && elapsed == 3000);
+  display(45000 + delayMs, true);
+  assert(strEq(out.key, other.key));  // Manual Next still works during a break.
+  GameInfo resumed = opening;
+  resumed.clockSec = 899;
+  strcpy(resumed.statusText, "Q2 14:59");
+  normalizeQuarterBreak(buffer.latest(board[1], 1), resumed);
+  buffer.focus(board, 1, resumed, s, 60000);
+  display(60000 + delayMs);
+  assert(strEq(out.key, first.key) && strEq(out.statusText, "Q2 14:59") && out.state == GS_LIVE);
+}
+
+static void interruptedSweep() {
+  BroadcastBuffer buffer;
+  BroadcastSettings s;
+  s.mode = SyncMode::Custom;
+  s.seconds = 10;
+  GameInfo original = live("3:1");
+  original.period = 1;
+  original.clockSec = 5;
+  original.observedMs = 0xfffff000u;
+  std::vector<GameInfo> board = {live("3:2"), original, live("3:3")};
+  board[0].observedMs = 2500;
+  board[2].state = GS_PRE;
+  GameInfo fresh = original;
+  fresh.observedMs = 1000;  // crossed millis rollover
+  fresh.period = 2;
+  fresh.clockSec = 600;
+  fresh.homeScore += 3;
+  normalizeQuarterBreak(original, fresh);
+  GameInfo stale = board[0];
+  stale.observedMs = 1500;  // focus poll already overtook it
+  stale.homeScore += 2;
+  GameInfo other = live("3:4");
+  other.observedMs = 3000;
+  GameInfo upcoming = live("3:3");
+  upcoming.observedMs = 3000;
+  std::vector<GameInfo> samples = {fresh, stale, other, upcoming};
+  assert(buffer.refreshLive(board, samples, s, 4000));
+  assert(board.size() == 3 && strEq(board[0].key, "3:2") && strEq(board[1].key, "3:1"));
+  assert(board[0].homeScore == 61 && board[0].observedMs == 2500 && board[2].state == GS_PRE);
+  assert(!buffer.refreshLive(board, samples, s, 5000));
+  assert(buffer.latest(board[1], 1).homeScore == 64 && board[1].observedMs == 1000);
+  buffer.release(board, 10999);
+  assert(board[1].state == GS_LIVE && board[1].homeScore == 61);
+  buffer.release(board, 11000);
+  assert(board[1].state == GS_BREAK && strEq(board[1].statusText, "END Q1") && board[1].homeScore == 64);
+  fresh.state = GS_FINAL;
+  fresh.observedMs = 12000;
+  assert(buffer.refreshLive(board, {fresh}, s, 13000) && board[1].finalPending);
+  original.observedMs = 15000;
+  assert(!buffer.refreshLive(board, {original}, s, 15000));
+  buffer.release(board, 22000);
+  assert(board[1].state == GS_FINAL);
+}
+
 static void capacity() {
   BroadcastSettings s;
   s.mode = SyncMode::Custom;
@@ -245,6 +351,9 @@ int main() {
   timing();
   changes();
   displayAndRotation();
+  quarterTransition(0);
+  quarterTransition(10000);
+  interruptedSweep();
   capacity();
   printf("Broadcast sync tests passed (%u bytes of queue storage)\n", unsigned(sizeof(BroadcastBuffer)));
 }

@@ -64,7 +64,7 @@ ESP32 DevKits have ~320 KB total DRAM (~160 KB free after WiFi + HUB75 DMA initi
 
 1. **Fixed-size rotation and game data**
    - `GameInfo` is strictly `std::is_trivially_copyable` (verified by `static_assert` in `test/test_core.cpp`) — fixed `char[]` buffers, zero `String` members.
-   - `RotationEngine` uses reusable stack/member `FixedList<T, 96>` arrays instead of `std::vector`, eliminating ~300 `malloc`/`free` calls per second on Core 1.
+   - `RotationEngine` bounds its reusable lists and event-key history at `HARD_MAX_BOARD_GAMES` (52). Each game occupies at most one slot per cycle. Tracking a pass across feed refreshes requires no heap allocation.
    - `loop()` copies only primitive schedule fields on each 30 FPS tick.
 2. **TLS memory & heap headroom:**
    - Both ESPN paths verify the hostname and certificate using ISRG Root X1. Monitor the provider chain when releasing. GitHub OTA uses the full CA bundle and verifies the firmware digest before activation.
@@ -77,7 +77,8 @@ ESP32 DevKits have ~320 KB total DRAM (~160 KB free after WiFi + HUB75 DMA initi
    - Settings writes request a 1.2-second pause. Reads do not pause feeds. Browser reads time out after 4.5 seconds. The dashboard reports last successful preview, queue and status ages.
 4. **Recovery and OTA**
    - ESPN failures retain the last board and retry independently of WiFi. An empty league set intentionally displays the idle clock. Missing time triggers another NTP setup every minute. A sustained WiFi disconnect still triggers recovery after ten minutes.
-   - The network task services due focus games between sweep requests. Pins take priority over the four-game focus limit. Poll intervals are targets, and slow requests can delay other games.
+   - The network task services due focus games between sweep requests. A new pin requests a poll at the next safe opportunity, even when no focus games were active. Pins take priority over the four-game focus limit. Poll intervals are targets, and slow requests can delay other games.
+   - If a later TLS allocation fails, the board can still apply newer observations from that sweep to existing live games by event key. Broadcast delays still apply. The lineup and last successful sweep time stay intact. The network task releases caches after the sweep returns so focus polls can run during the retry delay.
    - The Arduino verifyRollbackLater override leaves pending images unconfirmed until after hardware initialization. Failed panel, AP or network task startup requests rollback. Pending images require 20 seconds of local runtime with a recent network heartbeat, or 10 seconds in setup. Successful confirmation does not certify remote service availability.
    - An automatic firmware check follows the first full board or a two-minute fallback once time and network are ready. Manual and automatic checks defer installation during known featured games.
 

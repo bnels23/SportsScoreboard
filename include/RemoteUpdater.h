@@ -20,8 +20,10 @@ struct AppState {
   BroadcastBuffer broadcasts;
   volatile bool forceSync = false;      // web: sync remote config now
   std::atomic<bool> forceOta{false};       // web: check + install firmware now
+  std::atomic<bool> focusRequested{false}; // wake the network task's idle focus schedule
   volatile bool forceNextGame = false;  // web: advance rotation immediately
-  volatile bool resetRotation = false;  // jump back to top of priority/league order (e.g. after full boot or order edit)
+  bool resetRotation = false;          // explicit order or favorite edits only
+  bool resetOnPublish = false;         // wait for the new favorite flags
   volatile bool updating = false;       // firmware flash in progress (renderer shows UPDATING)
   volatile bool apMode = false;
   volatile bool settingsChanged = false;
@@ -38,7 +40,7 @@ struct AppState {
   uint32_t lastFetchMs = 0;
   uint32_t lastSweepMs = 0;
   bool partial = false;
-  bool loaded = false;
+  BoardStartup startup;
   bool hardwareReady = false;
   bool setupRequested = false;
   const char* resetReason = "unknown";

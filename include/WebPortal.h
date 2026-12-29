@@ -395,6 +395,7 @@ class WebPortal {
         uint32_t now = millis();
         d["mode"] = apMode ? "SETUP" : !RemoteUpdater::clockReady() ? "WAITING FOR TIME" :
                     !hasEnabledLeague(app().settings) ? "IDLE" :
+                    app().startup.stage == BoardStartup::Discovering ? "LOADING" :
                     staleBoard(now, app().lastFetchMs, app().games) ? "STALE" :
                     app().partial ? "PARTIAL" : !app().lastFetchMs ? "LOADING" : "LIVE ESPN";
         d["target"] = USE_HUB75 ? "hub75" : "sim";
@@ -509,7 +510,9 @@ class WebPortal {
       const char* key = d["key"] | "";
       {
         LockGuard g;
+        const bool changed = !strEq(app().pinnedGameKey, key);
         copyStr(app().pinnedGameKey, sizeof(app().pinnedGameKey), key);
+        if (changed) app().focusRequested = key[0] != '\0';
       }
       server.sendHeader("Connection", "close");
       server.send(200, "application/json", "{\"ok\":true}");
@@ -605,7 +608,8 @@ class WebPortal {
         if (savedOk) {
           app().settings = std::move(cur);
           app().broadcasts.configure(app().games, app().settings.broadcastSync, millis());
-          if (orderChanged || favsChanged) app().resetRotation = true;
+          if (favsChanged) app().resetOnPublish = true;
+          else if (orderChanged) app().resetRotation = true;
           if (needRefetch) app().settingsChanged = true;
         }
       }

@@ -4,6 +4,12 @@
 
 `RotationEngine` (`include/RotationEngine.h`) evaluates the current board state on every frame and selects what to display using a live-first, date-aware hierarchy.
 
+### Startup and refreshes
+
+The first poll starts tracking live games. The board displays **LOADING SCORES** while the full sweep checks favorites and conference schedules. If the sweep fails and the first poll found games, rotation starts with the available scores. A successful retry keeps the current game and its timer.
+
+The board remembers which games it has shown in the current pass by event key. When priorities change, it skips those games until the pass finishes. If the current game leaves the rotation, the board picks the first eligible game it hasn't shown yet. Changing favorites or league order intentionally starts a new pass.
+
 ### Case 0: Manual Pin Override
 - If a game is pinned from the Web Portal (`POST /api/pin`), it stays locked on screen until unpinned, manually skipped (`Next game`), or the game leaves the board.
 
@@ -18,11 +24,12 @@ A game is **featured** (`isFeatured`) if it is either:
 
 ### Mode 1: Solo Featured Live Game
 - Stays **100% locked** on screen during active play and timeouts.
-- **Halftime / Quarter Break (`GS_BREAK`):** While the featured game is on an official break, the board briefly checks other live games (or top recent finals during halftime if nothing else is live), returning to the featured game at your configured `rotationSec` cadence.
+- A visible game entering a break gets a fresh display interval. If the feed advances directly to the next quarter at its full starting clock, the board shows the latest score with **END Q1**, **HALF** or **END Q3**. This requires a previous observation of the preceding quarter. The live clock returns as soon as the clock moves or football play data shows that play has resumed.
+- During a break, the board checks up to three other live games before returning to the featured game. If none are live, it checks finals or today's upcoming games. Each group continues through the list.
 - **Final-2-Minute Thriller Peek:** If another live game is in the **final 2:00 of regulation or OT** and within **1 possession** (≤7 pts football, ≤3 pts basketball, ≤1 goal hockey), the board briefly peeks at it (~6s) unless the featured game itself is in crunch time.
 
 ### Mode 2: Multiple Featured Live Games
-- **Favorite + Primetime/Playoff NFL (or 2+ Favorites):** **50/50 split** with immediate score-change snap and automatic handoff when one game enters a timeout/break.
+- Two favorites, or a favorite and a primetime or playoff NFL game, share time evenly during active play. An off-screen score can bring a featured game forward after six seconds on the current game. With three or more cards, this applies only to featured games still waiting for a turn in the current pass.
 - **Favorite + Other Marquee (e.g., Top-25 vs. Top-25):** Favorite dominates (**~75–80%**) with periodic quick checks to the marquee game.
 - **Multiple Non-Favorite Marquee Games:** Alternate evenly with extra dwell for **Crunch Time** and **Upset Alert** games, preferring active play over paused/break games.
 

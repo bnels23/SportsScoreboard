@@ -156,6 +156,27 @@ class BroadcastBuffer {
     release(board, now);
   }
 
+  // Focus polls and interrupted sweeps may update a score, never membership
+  // or order. A fast poll may have overtaken the sweep for the same game.
+  bool refreshLive(std::vector<GameInfo>& board, const std::vector<GameInfo>& samples,
+                   const BroadcastSettings& s, uint32_t now) {
+    bool refreshed = false;
+    for (const auto& fresh : samples) {
+      if (fresh.state == GS_PRE) continue;
+      for (size_t i = 0; i < board.size(); ++i) {
+        const auto& old = board[i];
+        if (!strEq(old.key, fresh.key)) continue;
+        if ((old.state == GS_LIVE || old.state == GS_BREAK) && !old.finalPending &&
+            (int32_t)(fresh.observedMs - old.observedMs) > 0) {
+          focus(board, i, fresh, s, now);
+          refreshed = true;
+        }
+        break;
+      }
+    }
+    return refreshed;
+  }
+
   void publish(std::vector<GameInfo>& board, std::vector<GameInfo>& incoming,
                const BroadcastSettings& s, uint32_t now) {
     // Full sweeps may reorder or remove games. Rebind pending samples by

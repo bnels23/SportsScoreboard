@@ -109,6 +109,32 @@ inline bool holdRegression(const GameInfo& old, const GameInfo& candidate) {
   return !old.regressStrikes || (int32_t)(candidate.observedMs - old.observedMs) <= 0;
 }
 
+inline bool quarterOpeningClock(const GameInfo& g) {
+  if (g.period < 2 || g.period > 4) return false;
+  switch (g.league) {
+    case L_NFL: case L_CFB: return g.clockSec == 900 || (g.clockSec < 0 && strEq(g.clockText, "15:00"));
+    case L_NBA: return g.clockSec == 720 || (g.clockSec < 0 && strEq(g.clockText, "12:00"));
+    case L_WNBA: case L_WCBB: return g.clockSec == 600 || (g.clockSec < 0 && strEq(g.clockText, "10:00"));
+    default: return false;
+  }
+}
+
+// ESPN may advance the period during the intermission without ever sending
+// END_PERIOD. Only infer a break across adjacent quarters of this event.
+// Use the incoming totals, including any late scoring play or correction.
+inline void normalizeQuarterBreak(const GameInfo& old, GameInfo& g) {
+  if (g.state != GS_LIVE || !quarterOpeningClock(g) || old.period + 1 != g.period ||
+      (old.state != GS_LIVE && old.state != GS_BREAK) || old.syncing ||
+      old.league != g.league || !strEq(old.key, g.key) || strEq(old.statusText, "DELAY")) return;
+  g.state = GS_BREAK;
+  g.period = old.period;
+  g.clockSec = 0;
+  copyStr(g.clockText, sizeof(g.clockText), "0:00");
+  g.inTimeout = false;
+  g.isHalftime = g.period == 2;
+  copyStr(g.statusText, sizeof(g.statusText), g.isHalftime ? "HALF" : g.period == 1 ? "END Q1" : "END Q3");
+}
+
 // Recover period and clock when ESPN's football status lingers at a break (e.g. HALF)
 // or 0:00 after situation.lastPlay.probability.secondsLeft has entered a later quarter.
 inline bool resolveFootballPlayClock(LeagueId lg, int statusPeriod, bool isAtBreakEnd,

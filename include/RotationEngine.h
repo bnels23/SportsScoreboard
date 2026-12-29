@@ -3,6 +3,34 @@
 #include <time.h>
 #include "Config.h"
 
+// The initial poll seeds the live feed. The next sweep adds team schedules
+// and conferences. Only start a partial rotation if that sweep fails.
+struct BoardStartup {
+  enum Stage : uint8_t { Initial, Discovering, Fallback, Ready };
+  Stage stage = Initial;
+
+  bool canRotate() const { return stage == Ready || stage == Fallback; }
+
+  bool canDisplay(const std::vector<GameInfo>& games, const char* pin) const {
+    if (canRotate()) return true;
+    if (strEmpty(pin)) return false;
+    return std::any_of(games.begin(), games.end(), [&](const GameInfo& g) { return strEq(g.key, pin); });
+  }
+
+  void finishPoll(bool ok, bool paused, bool haveGames) {
+    if (stage == Ready || paused) return;
+    if (stage == Initial) {
+      if (ok) stage = Discovering;
+    } else if (ok) {
+      stage = Ready;
+    } else if (haveGames) {
+      stage = Fallback;
+    } else {
+      stage = Initial;  // No usable feed. Retry from scratch with the no-data indicator.
+    }
+  }
+};
+
 // Live-first, date-aware game scheduler:
 // 1. Solo big/featured live game (Favorite, Primetime/Playoff NFL, Marquee CFB/CBB/WBB/Playoffs):
 //    - 100% locked on screen during play & timeouts, only leaving during explicit breaks (GS_BREAK)
@@ -22,7 +50,8 @@
 //    - Tier 4: Other leagues — upcoming tomorrow / later this week (soonest first, when today slate isn't busy)
 class RotationEngine {
  public:
-  static constexpr size_t MAX_SLOTS = 96;
+  // Each game can occupy at most one slot in a cycle.
+  static constexpr size_t MAX_SLOTS = HARD_MAX_BOARD_GAMES;
 
   template <typename T, size_t N>
   struct FixedList {
@@ -50,9 +79,45 @@ class RotationEngine {
   char curKey[18] = "";
   int curPos = -1;
   uint32_t slotStart = 0;
-  size_t peekIdx = 0;
+  size_t peeksShown = 0;
   uint32_t lastSnapScoreMs = 0;
-  bool hadFavorites = false;
+  bool showingBreak = false;
+
+  // A sweep can reorder every index. Remember identities for one pass, and
+  // consult this list only on a switch, not on each display frame.
+  char seen[MAX_SLOTS][sizeof(GameInfo::key)];
+  size_t seenCount = 0;
+
+  bool seenThisPass(const char* key) const {
+    for (size_t i = 0; i < seenCount; ++i)
+      if (strEq(seen[i], key)) return true;
+    return false;
+  }
+
+  void remember(const char* key, const std::vector<GameInfo>& games) {
+    if (seenThisPass(key)) return;
+    // If more than a board's worth of events arrive in one pass, reuse
+    // the entry for a departed game, keeping every still-eligible key.
+    if (seenCount == MAX_SLOTS) {
+      for (auto& prior : seen) {
+        if (std::none_of(games.begin(), games.end(), [&](const GameInfo& g) { return strEq(g.key, prior); })) {
+          copyStr(prior, sizeof(prior), key);
+          break;
+        }
+      }
+      return;
+    }
+    copyStr(seen[seenCount++], sizeof(seen[0]), key);
+  }
+
+  void forget(const char* key) {
+    for (size_t i = 0; i < seenCount; ++i) {
+      if (!strEq(seen[i], key)) continue;
+      --seenCount;
+      if (i != seenCount) memcpy(seen[i], seen[seenCount], sizeof(seen[i]));
+      return;
+    }
+  }
 
   // Reusable zero-heap scratch buffers (avoids ~300 malloc/free per second on Core 1).
   FixedList<int, MAX_SLOTS> featPlaying, featPaused, featBreak, otherLive, freshFeatFinal;
@@ -102,6 +167,9 @@ class RotationEngine {
       for (int i = 0; i < (int)games.size(); i++) {
         if (strEq(games[i].key, pinnedKey)) {
           if (hasMultiple) *hasMultiple = false;
+          seenCount = 0;
+          peeksShown = 0;
+          showingBreak = games[i].state == GS_BREAK;
           if (!strEq(curKey, games[i].key)) {
             copyStr(curKey, sizeof(curKey), games[i].key);
             slotStart = now;
@@ -116,6 +184,11 @@ class RotationEngine {
       }
     }
 
+    if (resetToStart) {
+      seenCount = 0;
+      peeksShown = 0;
+      curKey[0] = '\0';
+    }
     uint8_t order[L_COUNT];
     for (int i = 0; i < L_COUNT; i++) order[i] = leagueOrder ? leagueOrder[i] : (uint8_t)i;
     normalizeLeagueOrder(order);
@@ -127,10 +200,8 @@ class RotationEngine {
     featBreak.clear();
     otherLive.clear();
     freshFeatFinal.clear();
-    bool nowHasFavs = false;
     for (int i = 0; i < (int)games.size(); i++) {
       const auto& g = games[i];
-      if (g.isFavorite) nowHasFavs = true;
       if (g.state != GS_LIVE && g.state != GS_BREAK) continue;
       if (isFeatured(g)) {
         if (g.state == GS_BREAK) featBreak.push_back(i);
@@ -170,7 +241,7 @@ class RotationEngine {
     };
 
     cycle.clear();
-    size_t peekAdvance = 0;
+    int breakCards = 0;
     bool allowScoreSnap = false;
     time_t wallNow = wallNowOverride ? wallNowOverride : time(nullptr);
 
@@ -264,35 +335,26 @@ class RotationEngine {
       uint32_t brkDwell = (baseDwellMs * 4UL) / 3UL;
       if (brkDwell > 15000UL) brkDwell = 15000UL;
       for (int i : featBreak) cycle.push_back({i, brkDwell});
-      if (!otherLive.empty()) {
-        size_t nPeek = otherLive.size() < 3 ? otherLive.size() : 3;
-        size_t start = peekIdx % otherLive.size();
-        for (size_t k = 0; k < nPeek; k++) {
-          int idx = otherLive[(start + k) % otherLive.size()];
-          uint32_t d = baseDwellMs;
-          if (games[idx].isCrunchTime || games[idx].isUpsetAlert) {
-            d = baseDwellMs + 2500UL;
-            if (d > 11000UL) d = 11000UL;
-          }
-          cycle.push_back({idx, d});
+      breakCards = (int)cycle.size();
+      // Rotate through all eligible games in groups, including when the only
+      // other cards available at halftime are finals or today's schedule.
+      auto& peeks = otherLive;
+      if (peeks.empty()) {
+        for (int i = 0; i < (int)games.size(); ++i)
+          if (!isFeatured(games[i]) && games[i].state == GS_FINAL) peeks.push_back(i);
+      }
+      if (peeks.empty()) {
+        for (int i = 0; i < (int)games.size(); ++i)
+          if (!isFeatured(games[i]) && games[i].state == GS_PRE && isSameLocalDay(games[i].startEpoch, wallNow))
+            peeks.push_back(i);
+      }
+      for (int idx : peeks) {
+        uint32_t d = baseDwellMs;
+        if (games[idx].isCrunchTime || games[idx].isUpsetAlert) {
+          d = baseDwellMs + 2500UL;
+          if (d > 11000UL) d = 11000UL;
         }
-        peekAdvance = nPeek;
-      } else {
-        int added = 0;
-        for (int i = 0; i < (int)games.size() && added < 3; i++) {
-          if (!isFeatured(games[i]) && games[i].state == GS_FINAL) {
-            cycle.push_back({i, baseDwellMs});
-            added++;
-          }
-        }
-        if (added == 0) {
-          for (int i = 0; i < (int)games.size() && added < 3; i++) {
-            if (!isFeatured(games[i]) && games[i].state == GS_PRE && isSameLocalDay(games[i].startEpoch, wallNow)) {
-              cycle.push_back({i, baseDwellMs});
-              added++;
-            }
-          }
-        }
+        cycle.push_back({idx, d});
       }
       if (cycle.size() <= 2) {
         uint32_t d = smallCycleDwell(baseDwellMs, cycle.size());
@@ -426,9 +488,7 @@ class RotationEngine {
       }
     }
 
-    bool favsJustArrived = !hadFavorites && nowHasFavs;
-    hadFavorites = nowHasFavs;
-
+    if (!breakCards) peeksShown = 0;
     if (hasMultiple) *hasMultiple = cycle.size() > 1;
     if (cycle.empty()) {
       if (slotDwellOut) *slotDwellOut = baseDwellMs;
@@ -447,55 +507,51 @@ class RotationEngine {
           }
         }
       }
-      // If favorites just loaded after a fast boot while displaying a non-favorite, non-live game,
-      // jump straight to the top of the cycle (favorites first, then user league order).
-      if (favsJustArrived && pos > 0) {
-        const auto& curG = games[cycle[pos].idx];
-        if (!curG.isFavorite && curG.state != GS_LIVE && curG.state != GS_BREAK) {
-          pos = -1;
+    }
+
+    // A long live lock must not consume the first break card's dwell.
+    if (pos >= 0 && !showingBreak && games[cycle[pos].idx].state == GS_BREAK) slotStart = now;
+
+    int snapPos = -1;
+    if (pos >= 0 && !forceNext && allowScoreSnap && (now - slotStart) >= 6000UL) {
+      for (int k = 0; k < (int)cycle.size(); ++k) {
+        if (k == pos) continue;
+        const auto& g = games[cycle[k].idx];
+        if (g.lastScoreChangeMs && g.lastScoreChangeMs != lastSnapScoreMs && (now - g.lastScoreChangeMs) < 3500UL &&
+            isFeatured(g) && (cycle.size() == 2 || !seenThisPass(g.key))) {
+          snapPos = k;
+          lastSnapScoreMs = g.lastScoreChangeMs;
+          break;
         }
       }
     }
 
-    if (pos < 0) {
-      pos = 0;
+    const int count = (int)cycle.size();
+    if (pos < 0 || snapPos >= 0 || forceNext || now - slotStart >= cycle[pos].dwellMs) {
+      if (curKey[0]) remember(curKey, games);
+      int next = snapPos;
+      // Continue after the current game, skipping cards already displayed even
+      // if a poll moved them. If it vanished, take the first unseen card.
+      for (int step = 1; next < 0 && step <= count; ++step) {
+        int k = (pos + step) % count;
+        if (!seenThisPass(games[cycle[k].idx].key)) next = k;
+      }
+      if (next < 0) {
+        seenCount = 0;
+        next = pos == 0 && count > 1 ? 1 : 0;
+      } else if (breakCards && next >= breakCards && peeksShown >= 3) {
+        // Return to the featured games after three checks. Keep the rest of
+        // the pass intact even if a sweep reordered the games during halftime.
+        for (int i : featBreak) forget(games[i].key);
+        next = 0;
+      }
+      peeksShown = breakCards && next >= breakCards ? peeksShown + 1 : 0;
+      pos = next;
       slotStart = now;
-    } else {
-      // Score-change snap when alternating between multiple focus live games:
-      // if an off-screen focus game just scored, jump straight to it (with 6s anti-ping-pong guard).
-      int snapPos = -1;
-      if (allowScoreSnap && cycle.size() > 1 && (now - slotStart) >= 6000UL) {
-        for (int k = 0; k < (int)cycle.size(); k++) {
-          if (k == pos) continue;
-          const auto& g = games[cycle[k].idx];
-          if (g.lastScoreChangeMs && g.lastScoreChangeMs != lastSnapScoreMs && (now - g.lastScoreChangeMs) < 3500UL) {
-            snapPos = k;
-            lastSnapScoreMs = g.lastScoreChangeMs;
-            break;
-          }
-        }
-      }
-
-      if (snapPos >= 0) {
-        pos = snapPos;
-        slotStart = now;
-      } else {
-        uint32_t curDwell = cycle[pos].dwellMs;
-        bool expired = (now - slotStart) >= curDwell;
-        if ((forceNext || expired) && cycle.size() > 1) {
-          int nextPos = (pos + 1) % (int)cycle.size();
-          if (nextPos == 0 && peekAdvance > 0 && !otherLive.empty()) {
-            peekIdx = (peekIdx + peekAdvance) % otherLive.size();
-          }
-          pos = nextPos;
-          slotStart = now;
-        } else if (expired) {
-          slotStart = now;
-        }
-      }
     }
 
     out = games[cycle[pos].idx];
+    showingBreak = out.state == GS_BREAK;
     copyStr(curKey, sizeof(curKey), out.key);
     curPos = pos;
     slotElapsed = now - slotStart;

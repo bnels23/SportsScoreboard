@@ -701,8 +701,10 @@ class SportsFetcher {
       bool isDelay = name.indexOf("DELAY") >= 0;
       bool isEndPlay = strncmp(lpType, "End ", 4) == 0;
       int playPeriod = 0, playClock = -1;
+      // A genuine play can also precede the first clock tick in the status feed.
+      bool opening = !isBreakName && quarterOpeningClock(g);
       if (!isDelay && !isEndPlay &&
-          resolveFootballPlayClock(lg, period, isBreakName || g.clockSec == 0,
+          resolveFootballPlayClock(lg, opening ? period - 1 : period, opening || isBreakName || g.clockSec == 0,
                                    lpSecLeft, playPeriod, playClock)) {
         g.period = playPeriod;
         g.clockSec = playClock;
@@ -882,6 +884,7 @@ class SportsFetcher {
       GameInfo fresh;
       if (!parseEvent(doc.as<JsonVariantConst>(), old.league, fresh, now)) continue;
       uint32_t nowMs = millis();
+      normalizeQuarterBreak(old, fresh);
       // Filter 1-poll ESPN CDN edge-node glitches; accept genuine replay/clock adjustments on 2nd consecutive poll.
       if (holdRegression(old, fresh)) {
         games[idx].regressStrikes = 1;
@@ -934,22 +937,25 @@ class SportsFetcher {
     return false;
   }
 
+  // Only between sweeps: poll holds pointers into these caches. Reclaim
+  // them before the next focus request, even during the full-sweep backoff.
+  void recoverMemory() {
+    if (!memoryPressure) return;
+    resetConnection();
+    invalidateSchedule();
+    for (auto& cache : todayCache) cache = DayCache();
+    std::vector<GameInfo>().swap(favPool);
+    memoryPressure = false;
+    logf("TLS recovery released caches dataBlock=%u", (unsigned)largestDataBlock());
+  }
+
   bool poll(const Settings& s, std::vector<GameInfo>& out, bool fastBoot = false, bool liveLeaguesOnly = false) {
     using namespace SportsUtil;
     resetConnection();  // Always free fastClient mbedTLS buffers before full-board processing!
-    // Only invalidate storage at a sweep boundary. Candidates hold pointers
-    // into the day caches until poll returns. The displayed board is separate.
-    if (memoryPressure) {
-      invalidateSchedule();
-      for (auto& cache : todayCache) cache = DayCache();
-      std::vector<GameInfo>().swap(favPool);
-      memoryPressure = false;
-      logf("TLS recovery released caches dataBlock=%u", (unsigned)largestDataBlock());
-    }
+    out.clear();
     consecHttpFails = 0;
     hadFreshData = partial = false;
     if (!hasEnabledLeague(s)) {
-      out.clear();
       invalidateSchedule();
       for (auto& cache : todayCache) cache = DayCache();
       lastError = "";
@@ -1301,7 +1307,12 @@ class SportsFetcher {
     }
     if (memoryPressure) {
       lastError = "TLS retry";
-      return false;
+      if (fastBoot || !hadFreshData) return false;
+      // Keep this sweep's observations even if a later request failed. Run
+      // the normal clock and regression guards, then return only a patch.
+      candidates.erase(std::remove_if(candidates.begin(), candidates.end(), [&](const GameInfo* g) {
+        return g->state == GS_PRE || (int32_t)(g->observedMs - nowMs) < 0;
+      }), candidates.end());
     }
     if (consecHttpFails >= 3 && !okCount) {
       lastError = "net fail";
@@ -1311,8 +1322,6 @@ class SportsFetcher {
       lastError = "no data (offline?)";
       return false;
     }
-    lastError = "";
-
     // Sort and compact the output itself, without another board-sized allocation.
     auto& kept = out;
     if (largestDataBlock() < candidates.size() * sizeof(GameInfo) + 1024) {
@@ -1331,7 +1340,6 @@ class SportsFetcher {
     for (auto& g : kept) {
       g.isFavorite = matchesAnyFavorite(s, g);
       g.isPreferredConf = matchesPrefConf(g, s.prefConfMask);
-      computeDramaFlags(g);
       // Use the already-published board for history. A second 52-game vector
       // consumed the large contiguous blocks required during TLS handshakes.
       GameInfo old;
@@ -1343,13 +1351,15 @@ class SportsFetcher {
           if (strEq(o.key, g.key)) { old = app().broadcasts.latest(o, i); oldPtr = &old; break; }
         }
       }
+      if (oldPtr) normalizeQuarterBreak(*oldPtr, g);
+      computeDramaFlags(g);
       if (oldPtr) {
         bool recentlyFast = oldPtr->lastFastPollMs != 0 && (trackNow - oldPtr->lastFastPollMs < 15000UL);
         bool hold = holdRegression(*oldPtr, g);
         bool keepFresherPrev = hold ||
                                (oldPtr->lastFastPollMs && (int32_t)(g.observedMs - oldPtr->observedMs) < 0) ||
                                (recentlyFast && (oldPtr->state == GS_LIVE || oldPtr->state == GS_BREAK) &&
-                                g.state != GS_FINAL && g.period == oldPtr->period &&
+                                g.state == oldPtr->state && g.period == oldPtr->period &&
                                 g.awayScore == oldPtr->awayScore && g.homeScore == oldPtr->homeScore &&
                                 (oldPtr->clockSec < 0 || g.clockSec < 0 || g.clockSec >= oldPtr->clockSec));
         if (keepFresherPrev) {
@@ -1372,6 +1382,9 @@ class SportsFetcher {
       applyLiveTracking(g, oldPtr, trackNow);
       g.priority = computePriority(g);
     }
+
+    if (memoryPressure) return false;  // out is safe for refreshLive only.
+    lastError = "";
 
     auto isTodayLocal = [&](time_t ep) -> bool {
       if (ep <= MIN_VALID_EPOCH) return true;

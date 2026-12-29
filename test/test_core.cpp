@@ -282,17 +282,48 @@ static void testMemoryGuardsAndLeagueOrder() {
   assert(rot2.current(games, 1000, 7000, out, elapsed, &multi, false, &dw, nullptr, order));
   assert(strEq(out.key, "0:99"));
 
-  // Fast-boot -> full-boot transition: when favorites arrive while showing a non-favorite NFL game,
-  // RotationEngine must jump straight to the newly arrived favorite instead of finishing the NFL slate.
+  // The fast feed stays backstage until favorites and conferences are loaded.
+  BoardStartup startup;
+  assert(!startup.canRotate());
+  startup.finishPoll(false, false, false);
+  assert(startup.stage == BoardStartup::Initial);
   RotationEngine rotBoot;
   std::vector<GameInfo> bootGames;
   bootGames.push_back(mk("0:501", L_NFL, GS_PRE, false));
   bootGames.push_back(mk("0:502", L_NFL, GS_PRE, false));
-  assert(rotBoot.current(bootGames, 1000, 7000, out, elapsed, &multi, false, &dw, nullptr, order));
+  startup.finishPoll(true, false, true);
+  assert(!startup.canRotate() && startup.stage == BoardStartup::Discovering);
+  assert(!startup.canDisplay(bootGames, "") && !startup.canDisplay(bootGames, "0:absent"));
+  assert(startup.canDisplay(bootGames, "0:502"));
+  startup.finishPoll(false, true, true);  // A portal pause is not a failed sweep.
+  assert(!startup.canRotate());
+  BoardStartup retry = startup;
+  retry.finishPoll(false, false, true);
+  assert(retry.canRotate() && retry.stage == BoardStartup::Fallback);
+  RotationEngine rotRetry;
+  assert(rotRetry.current(bootGames, 1000, 7000, out, elapsed, &multi, false, &dw, nullptr, order));
   assert(strEq(out.key, "0:501"));
   bootGames.push_back(mk("2:777", L_CBB, GS_PRE, true));
+  startup.finishPoll(true, false, true);
+  assert(startup.canRotate());
   assert(rotBoot.current(bootGames, 2000, 7000, out, elapsed, &multi, false, &dw, nullptr, order));
+  assert(strEq(out.key, "2:777") && elapsed == 0);
+  retry.finishPoll(true, false, true);
+  assert(retry.stage == BoardStartup::Ready);
+  assert(rotRetry.current(bootGames, 2000, 7000, out, elapsed, &multi, false, &dw, nullptr, order));
+  assert(strEq(out.key, "0:501") && elapsed == 1000);  // No mid-slot favorite jump on recovery.
+  assert(rotRetry.current(bootGames, 3000, 7000, out, elapsed, &multi, true, &dw, nullptr, order));
+  assert(strEq(out.key, "0:502"));
+  assert(rotRetry.current(bootGames, 4000, 7000, out, elapsed, &multi, true, &dw, nullptr, order));
   assert(strEq(out.key, "2:777"));
+  BoardStartup idle;
+  idle.finishPoll(true, false, false);
+  assert(!idle.canRotate());
+  idle.finishPoll(false, false, false);
+  assert(idle.stage == BoardStartup::Initial && !idle.canRotate());
+  idle.finishPoll(true, false, false);
+  idle.finishPoll(true, false, false);
+  assert(idle.canRotate());  // Completed empty sweep permits the idle clock.
 
   // Explicit resetToStart jumps immediately to the top of a new leagueOrder.
   uint8_t cfbFirst[L_COUNT] = {L_CFB, L_NFL, L_CBB, L_WCBB, L_WNBA, L_MLB, L_NBA, L_NHL};
@@ -305,6 +336,92 @@ static void testMemoryGuardsAndLeagueOrder() {
   assert(rotOrder.current(noFavs, 2000, 7000, out, elapsed, &multi, false, &dw, nullptr, cfbFirst, true));
   assert(strEq(out.key, "1:602"));
   printf("[PASS] memory ceilings, league order permutation & favorite-first user-ordered rotation\n");
+}
+
+static void testRotationAcrossRefreshes() {
+  std::vector<GameInfo> games(6);
+  for (int i = 0; i < 6; ++i) {
+    snprintf(games[i].key, sizeof(games[i].key), "0:%d", i + 1);
+    games[i].state = GS_LIVE;
+    games[i].priority = 10 - i;
+  }
+  GameInfo out;
+  uint32_t elapsed;
+  RotationEngine rot;
+  auto show = [&](uint32_t now, const char* key, bool advance = false) {
+    assert(rot.current(games, now, 7000, out, elapsed, nullptr, advance));
+    assert(strEq(out.key, key));
+  };
+  show(1000, "0:1");
+  show(8000, "0:2");
+  games[1].priority = 11;  // Current game moved ahead of a previously shown card.
+  std::reverse(games.begin(), games.end());
+  show(11000, "0:2");
+  assert(elapsed == 3000);
+  show(15000, "0:3");
+  games.erase(games.begin() + 3);  // Remove the current game.
+  show(16000, "0:4");
+  assert(elapsed == 0);
+  show(23000, "0:5");
+  show(30000, "0:6");
+  show(37000, "0:2");  // The next pass uses the new priority order.
+
+  // A score snap can bring a featured game forward without replaying it
+  // before the remaining featured games get a turn.
+  for (auto& game : games) game.isFavorite = true;
+  RotationEngine focus;
+  assert(focus.current(games, 1000, 7000, out, elapsed) && strEq(out.key, "0:6"));
+  games[2].lastScoreChangeMs = 8000;
+  assert(focus.current(games, 8000, 7000, out, elapsed) && strEq(out.key, "0:4"));
+  games[0].lastScoreChangeMs = 15000;
+  assert(focus.current(games, 15000, 7000, out, elapsed) && strEq(out.key, "0:4"));
+  assert(focus.current(games, 16000, 7000, out, elapsed, nullptr, true) && strEq(out.key, "0:2"));
+
+  // During a long halftime, rotate past the first three finals.
+  RotationEngine halftime;
+  for (auto& game : games) {
+    game.isFavorite = false;
+    game.state = GS_FINAL;
+  }
+  games.front().isFavorite = true;
+  games.front().state = GS_BREAK;
+  const char* sequence[] = {"0:6", "0:5", "0:4", "0:2", "0:6", "0:1"};
+  for (int i = 0; i < 6; ++i) {
+    if (i == 3) std::swap(games[1], games[4]);  // A refresh during the checks.
+    assert(halftime.current(games, 1000 + i * 1000, 7000, out, elapsed, nullptr, i > 0));
+    assert(strEq(out.key, sequence[i]));
+  }
+  printf("[PASS] refreshed order, removals, featured score changes and halftime coverage\n");
+}
+
+static void testFullBoardPass() {
+  RotationEngine rot;
+  std::vector<GameInfo> games(HARD_MAX_BOARD_GAMES);
+  auto setGame = [](GameInfo& game, int id) {
+    snprintf(game.key, sizeof(game.key), "0:%d", id);
+    game.state = GS_LIVE;
+  };
+  for (int i = 0; i < HARD_MAX_BOARD_GAMES; ++i) setGame(games[i], i);
+  bool visited[HARD_MAX_BOARD_GAMES + 2] = {};
+  for (int step = 0; step < HARD_MAX_BOARD_GAMES + 2; ++step) {
+    // Replace two earlier cards mid-pass and reshuffle every tick.
+    if (step == 10) {
+      int id = HARD_MAX_BOARD_GAMES;
+      for (auto& game : games) {
+        if (visited[atoi(game.key + 2)]) setGame(game, id++);
+        if (id == HARD_MAX_BOARD_GAMES + 2) break;
+      }
+    }
+    std::rotate(games.begin(), games.begin() + 7, games.end());
+    for (int i = 0; i < HARD_MAX_BOARD_GAMES; ++i) games[i].priority = (step * 23 + i * 17) % HARD_MAX_BOARD_GAMES;
+    GameInfo out;
+    uint32_t elapsed = 0;
+    assert(rot.current(games, 0xfffff000u + step * 7000u, 7000, out, elapsed));
+    int id = atoi(out.key + 2);
+    assert(!visited[id]);
+    visited[id] = true;
+  }
+  printf("[PASS] full 52-game board, replacements, priority changes and timer wrap\n");
 }
 
 static void testTieredPrioritiesAndLiveRegimes() {
@@ -611,6 +728,79 @@ static void testFootballPlayClock() {
   printf("[PASS] football stale break recovery from lastPlay secondsLeft\n");
 }
 
+static void testQuarterBreaks() {
+  for (LeagueId league : {L_NFL, L_CFB, L_NBA, L_WNBA, L_WCBB}) {
+    int seconds = league == L_NBA ? 720 : (league == L_WNBA || league == L_WCBB) ? 600 : 900;
+    for (int quarter = 1; quarter <= 3; ++quarter) {
+      GameInfo before;
+      before.league = league;
+      snprintf(before.key, sizeof(before.key), "%d:123", int(league));
+      before.state = GS_LIVE;
+      before.period = quarter;
+      before.clockSec = 4;
+      GameInfo opening = before;
+      opening.period++;
+      opening.clockSec = seconds;
+      opening.homeScore = 14;
+      GameInfo shown = opening;
+      normalizeQuarterBreak(before, shown);
+      assert(shown.state == GS_BREAK && shown.period == quarter && shown.clockSec == 0);
+      assert(shown.homeScore == 14 && shown.isHalftime == (quarter == 2));
+      assert(strEq(shown.statusText, quarter == 1 ? "END Q1" : quarter == 2 ? "HALF" : "END Q3"));
+      // Respect a real break even if the next feed only contains the new quarter.
+      GameInfo repeated = opening;
+      repeated.homeScore = 15;
+      normalizeQuarterBreak(shown, repeated);
+      assert(repeated.state == GS_BREAK && repeated.homeScore == 15 && strEq(repeated.statusText, shown.statusText));
+      opening.clockSec--;
+      normalizeQuarterBreak(shown, opening);
+      assert(opening.state == GS_LIVE && !holdRegression(shown, opening));
+    }
+  }
+
+  GameInfo old;
+  old.state = GS_LIVE;
+  old.period = 1;
+  strcpy(old.key, "0:1");
+  GameInfo opening = old;
+  opening.period = 2;
+  opening.clockSec = 900;
+  GameInfo displayOnly = opening;
+  displayOnly.clockSec = -1;
+  strcpy(displayOnly.clockText, "15:00");
+  normalizeQuarterBreak(old, displayOnly);
+  assert(strEq(displayOnly.statusText, "END Q1"));
+  auto unchanged = [](GameInfo prev, GameInfo next) {
+    const GameState expected = next.state;
+    normalizeQuarterBreak(prev, next);
+    assert(next.state == expected);
+  };
+  for (LeagueId league : {L_CBB, L_NHL, L_MLB}) {
+    GameInfo prev = old, next = opening;
+    prev.league = next.league = league;
+    unchanged(prev, next);
+  }
+  GameInfo prev = old;
+  prev.state = GS_PRE;
+  unchanged(prev, opening);
+  prev = old;
+  prev.syncing = true;
+  unchanged(prev, opening);
+  prev = old;
+  strcpy(prev.key, "0:2");
+  unchanged(prev, opening);
+  prev = old;
+  prev.period = 2;  // No prior quarter observed.
+  unchanged(prev, opening);
+  opening.state = GS_FINAL;
+  unchanged(old, opening);
+  opening.state = GS_LIVE;
+  opening.period = 5;
+  old.period = 4;
+  unchanged(old, opening);
+  printf("[PASS] quarter opening clocks, halftime, corrections and live resumption\n");
+}
+
 static void testCfbMarqueeRule() {
   // Postseason single-ranked non-CFP bowl (e.g. #22 WASH vs ASU on ESPN at 8:40 PM EST): NOT marquee.
   assert(!isMarqueeCfb(true, false, true, true, true, false));
@@ -633,8 +823,11 @@ int main() {
   testOtaTriggers();
   testReleaseRules();
   testFootballPlayClock();
+  testQuarterBreaks();
   testCfbMarqueeRule();
   testMemoryGuardsAndLeagueOrder();
+  testRotationAcrossRefreshes();
+  testFullBoardPass();
   testTieredPrioritiesAndLiveRegimes();
   testPrimaryLedColors();
   testGenericDefaultsAndBrightness();

@@ -161,12 +161,14 @@ static void netTask(void*) {
   SportsFetcher fetcher;
   RemoteUpdater remote(storage);
   uint32_t nextFullFetch = 0, nextFastFetch = 0, nextRemote = 0;
-  bool didFastBoot = false, didFullBoot = false, didBootRemote = false;
+  bool didBootRemote = false;
   // A watchdog, crash or software restart must not override live-game protection.
   const bool powerOn = esp_reset_reason() == ESP_RST_POWERON && app().settings.autoRemoteSync;
   uint32_t nextTimeSync = millis() + 60000UL;
   fetcher.serviceFocus = [&]() {
-    if (!nextFastFetch || !deadlineDue(millis(), nextFastFetch) || g_refetch || networkPaused()) return;
+    if (g_refetch || fetcher.memoryPressure || networkPaused()) return;
+    // A new pin can be the first focus game, including midway through a sweep.
+    if (!app().focusRequested.exchange(false) && (!nextFastFetch || !deadlineDue(millis(), nextFastFetch))) return;
     // Ultra-fast single-event live poll (3s solo / 4s multi-focus) over reused TLS socket.
     // Copy ONLY the 1-4 focus games (not the entire 48-game board!) to save ~10 KB of peak heap.
     std::vector<GameInfo> focusOnly;
@@ -190,13 +192,7 @@ static void netTask(void*) {
       {
         LockGuard g;
         if (!g_refetch) {
-          for (const auto& fg : focusOnly) {
-            for (size_t i = 0; i < app().games.size(); ++i) {
-              if (!strEq(app().games[i].key, fg.key)) continue;
-              app().broadcasts.focus(app().games, i, fg, app().settings.broadcastSync, millis());
-              break;
-            }
-          }
+          app().broadcasts.refreshLive(app().games, focusOnly, app().settings.broadcastSync, millis());
           if (ok) {
             app().lastFetchMs = millis();
             app().fetchStatus = String(app().partial ? "partial, " : "live, ") + (int)app().games.size() + " games";
@@ -213,8 +209,7 @@ static void netTask(void*) {
     }
     if (fetcher.memoryPressure) {
       fetcher.resetConnection();
-      nextFastFetch = 0;
-      nextFullFetch = millis() + 5000UL;
+      nextFastFetch = nextFullFetch = millis() + 5000UL;
     } else if (!ok) {
       // Retry shortly; full background sweep will also recover automatically.
       nextFastFetch = millis() + 5000UL;
@@ -226,6 +221,7 @@ static void netTask(void*) {
     vTaskDelay(pdMS_TO_TICKS(150));
     if (WiFi.status() != WL_CONNECTED) continue;
     uint32_t now = millis();
+    fetcher.recoverMemory();
     // Pause background ESPN polling briefly while the user is saving settings in the Web Portal.
     if (networkPaused()) {
       fetcher.resetConnection();
@@ -250,6 +246,8 @@ static void netTask(void*) {
       fetcher.resetConnection();
     }
 
+    // Only the network task advances startup. Display and portal read it under the board lock.
+    const bool didFullBoot = app().startup.stage == BoardStartup::Ready;
     const bool due = autoSync && (didFullBoot || now >= 120000UL) && deadlineDue(now, nextRemote);
     if (g_otaConfirmed && (app().forceOta.load() || due) && RemoteUpdater::clockReady() && isWifiStableForOta()) {
       // Consume the request only when ready. Retries are background checks.
@@ -273,7 +271,7 @@ static void netTask(void*) {
         }
       }
       std::vector<GameInfo> out;
-      bool fast = !didFastBoot && !didFullBoot;
+      bool fast = app().startup.stage == BoardStartup::Initial;
       bool liveOnly = didFullBoot && hasLiveNow;
       bool ok = fetcher.poll(s, out, fast, liveOnly);
       if (g_refetch) continue;
@@ -283,7 +281,10 @@ static void netTask(void*) {
         if (ok) {
           if (!fast || !out.empty()) {
             app().broadcasts.publish(app().games, out, app().settings.broadcastSync, millis());
-            app().loaded = true;
+            if (!fast && app().resetOnPublish) {
+              app().resetOnPublish = false;
+              app().resetRotation = true;
+            }
             app().partial = fetcher.partial;
             if (fetcher.hadFreshData) app().lastSweepMs = app().lastFetchMs = millis();
             if (!hasEnabledLeague(s)) {
@@ -295,9 +296,14 @@ static void netTask(void*) {
             }
           }
         } else if (!pausedAbort) {
+          if (fetcher.memoryPressure && !app().resetOnPublish &&
+              app().broadcasts.refreshLive(app().games, out, app().settings.broadcastSync, millis())) {
+            app().lastFetchMs = millis();
+          }
           app().partial = true;
           app().fetchStatus = fetcher.lastError.length() ? fetcher.lastError : String("error");
         }
+        app().startup.finishPoll(ok, pausedAbort, !app().games.empty());
       }
       char pinCopy[18] = "";
       {
@@ -305,8 +311,7 @@ static void netTask(void*) {
         copyStr(pinCopy, sizeof(pinCopy), app().pinnedGameKey);
       }
       if (ok && fast) {
-        // If a focus live game is on, immediately pull its single-event endpoint (~150ms) so cold boots
-        // show the up-to-the-second score/clock before the slower multi-league background sweep runs.
+        // Keep the live feed and broadcast delay current during discovery.
         bool fastChanged = false;
         if (!out.empty() && fetcher.pollFastFocus(out, fastChanged, pinCopy)) {
           LockGuard g;
@@ -316,16 +321,11 @@ static void netTask(void*) {
             app().fetchStatus = String(app().partial ? "partial, " : "live, ") + (int)out.size() + " games";
           }
         }
-        didFastBoot = true;
         nextFullFetch = millis() + 200;  // run the full poll right away in the background
         uint32_t interval = SportsFetcher::fastFocusPollMs(out, pinCopy);
         nextFastFetch = interval ? millis() + interval : 0;
       } else {
-        if (ok && !didFullBoot) {
-          didFullBoot = true;
-          if (!didBootRemote) nextRemote = millis() + 12000UL;
-          app().resetRotation = true;
-        }
+        if (ok && !didFullBoot && !didBootRemote) nextRemote = millis() + 12000UL;
         if (ok) {
           uint32_t tNow = millis();
           nextFullFetch = tNow + SportsFetcher::nextFullPollMs(out, pinCopy);
@@ -336,7 +336,6 @@ static void netTask(void*) {
           nextFullFetch = millis() + 200;
         } else {
           // An upstream outage is not a local radio failure. Keep the last good board.
-          if (fetcher.memoryPressure) nextFastFetch = 0;
           nextFullFetch = millis() + (fetcher.lastError.startsWith("waiting") ? 500 : 15000);
         }
       }
@@ -622,18 +621,23 @@ void loop() {
     uint32_t slotElapsed = 0;
     bool have;
     bool favLive;
+    bool initialFetchFailed;
+    BoardStartup startup;
     bool hasMultiple = false;
     uint32_t dwell, slotDwell = 0;
     {
       LockGuard lg;
       app().broadcasts.release(app().games, now);
+      startup = app().startup;
+      initialFetchFailed = startup.stage == BoardStartup::Initial && app().partial;
       dwell = app().settings.rotationSec * 1000UL;
       bool stepNext = app().forceNextGame;
       app().forceNextGame = false;
       bool resetRot = app().resetRotation;
       app().resetRotation = false;
       if (stepNext) app().pinnedGameKey[0] = '\0';
-      have = rotation.current(app().games, now, dwell, g, slotElapsed, &hasMultiple, stepNext, &slotDwell,
+      have = startup.canDisplay(app().games, app().pinnedGameKey) &&
+             rotation.current(app().games, now, dwell, g, slotElapsed, &hasMultiple, stepNext, &slotDwell,
                               app().pinnedGameKey, app().settings.leagueOrder, resetRot);
       copyStr(app().activeGameKey, sizeof(app().activeGameKey), have ? g.key : "");
       favLive = RotationEngine::hasLiveFavorite(app().games);
@@ -648,16 +652,16 @@ void loop() {
       renderer.message("SCORES", "STALE", "RETRYING", 0xFF6644);
     } else if (have) {
       renderer.drawGame(g, now, slotElapsed, slotDwell, hasMultiple);
-    } else {
-      bool loaded;
-      {
-        LockGuard lg;
-        loaded = app().loaded;
-      }
-      if (loaded && RemoteUpdater::clockReady()) renderer.drawIdleClock();
-      else if (!RemoteUpdater::clockReady() && now > 10000) renderer.message("WAITING", "FOR TIME", "SYNC");
-      else if (now > 30000 && !loaded) renderer.message("NO DATA", "RETRYING");
+    } else if (!RemoteUpdater::clockReady()) {
+      if (now > 10000) renderer.message("WAITING", "FOR TIME", "SYNC");
       else renderer.splash(now, 1.0f, g_bootIp[0] ? g_bootIp : nullptr);
+    } else if (startup.canRotate()) {
+      renderer.drawIdleClock();
+    } else if (initialFetchFailed && now > 30000) {
+      renderer.message("NO DATA", "RETRYING");
+    } else {
+      // A healthy first sweep of all eight leagues can take more than 30 seconds.
+      renderer.message("LOADING", "SCORES");
     }
   }
   fb.flush(brightness);
