@@ -46,6 +46,17 @@ jobs:
           cp .pio/build/esp32_hub75/firmware.bin firmware_hub75.bin
           gh release create "v$OTA_VERSION" firmware_sim.bin firmware_hub75.bin --target "$(git rev-parse HEAD)" --title "v$OTA_VERSION" --generate-notes
           python -c 'import hashlib,json,os; from pathlib import Path; v=os.environ["OTA_VERSION"]; repo=os.environ["REPO"]; d={"version":v}; [(d.update({"url_"+k:f"https://github.com/{repo}/releases/download/v{v}/firmware_{k}.bin", "sha256_"+k:hashlib.sha256(Path(f"firmware_{k}.bin").read_bytes()).hexdigest()})) for k in ("sim","hub75")]; Path("remote/version.json").write_text(json.dumps(d,indent=2)+"\n")'
+          # Verify both public downloads against the proposed manifest before enabling OTA.
+          for target in sim hub75; do
+            file="firmware_${target}.bin"
+            url=$(jq -er --arg k "url_$target" '.[$k]' remote/version.json)
+            digest=$(jq -er --arg k "sha256_$target" '.[$k]' remote/version.json)
+            curl --fail --silent --show-error --location --proto '=https' \
+              --retry 5 --retry-all-errors --retry-delay 5 --max-time 90 \
+              --output "$RUNNER_TEMP/$file" "$url"
+            test "$(wc -c < "$file")" -eq "$(wc -c < "$RUNNER_TEMP/$file")"
+            echo "$digest  $RUNNER_TEMP/$file" | sha256sum --check
+          done
           git config user.name github-actions\[bot\]
           git config user.email 41898282+github-actions\[bot\]@users.noreply.github.com
           git add remote/version.json

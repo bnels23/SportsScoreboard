@@ -1,6 +1,7 @@
 #pragma once
 #include "Config.h"
 #include "FrameBuffer.h"
+#include "TeamColors.h"
 
 class DisplayRenderer {
  public:
@@ -133,28 +134,33 @@ class DisplayRenderer {
 
   void blank() { fb.clear(); }
 
-  void drawTeamRow(int y, const String& abbr, uint32_t color, int rank, int score, bool showScore, bool poss,
+  void drawTeamRow(int y, String abbr, uint32_t color, uint32_t secondary,
+                   int rank, int score, bool showScore, bool poss,
                    bool isWinner, bool isLoser, bool scoreFlash, bool flashPulse, const String& preTag,
                    uint32_t preTagColor, uint32_t scoreColor) {
-    // 2px vertical team identity bar flush on the left edge (x=0..1) with 2px clean separation before text (x=4).
-    uint32_t barCol = isLoser ? dim(color, 0.48f) : color;
+    // Keep both 2x7 stripes and the name true to the team even after a loss.
+    // The score, rank, winner caret and divider carry the final result.
+    uint32_t barCol = color;
     if (scoreFlash && flashPulse) barCol = blend(color, 0xFFF4B8, 0.65f);
     fb.rect(0, y, 2, 7, barCol);
+    fb.rect(2, y, 2, 7, secondary);
 
-    int x = 4;
-    if (rank > 0 && rank <= 25) {
+    int x = 6;
+    String sc = showScore ? String(score) : String();
+    int sx = MATRIX_W - 1 - FrameBuffer::width5x7(sc);
+    // Leave a blank column before the score even for a long ranked abbreviation.
+    if (rank > 0 && rank <= 25 &&
+        x + FrameBuffer::rank3x5Width(rank) + (rank >= 10 ? 1 : 2) + FrameBuffer::width5x7Prop(abbr) < sx) {
       uint32_t rkCol = isLoser ? 0x646E7D : 0x99A7BC;
       int rw = fb.rank3x5(x, y + 1, rank, rkCol);
       x += rw + (rank >= 10 ? 1 : 2);
     }
-    uint32_t abbrCol = isLoser ? dim(color, 0.62f) : color;
-    int aw = fb.text5x7Prop(x, y, abbr, abbrCol);
+    while (abbr.length() && x + FrameBuffer::width5x7Prop(abbr) >= sx)
+      abbr = abbr.substring(0, abbr.length()-1);
+    int aw = fb.text5x7Prop(x, y, abbr, TeamColors::label(color));
     int labelEnd = x + aw;
 
     if (showScore) {
-      String sc = String(score);
-      int sw = FrameBuffer::width5x7(sc);
-      int sx = MATRIX_W - 1 - sw;
       fb.text5x7(sx, y, sc, scoreColor);
       if (poss && sx - 6 > labelEnd) {
         drawDiamond(sx - 4, y + 3, 0xFFCC22);
@@ -200,10 +206,10 @@ class DisplayRenderer {
     String preBot = showScore ? "" : (hasBc ? String(g.broadcast) : String("VS"));
     uint32_t preBotCol = hasBc ? 0x7D92AE : 0x55647A;
 
-    drawTeamRow(1, String(g.awayAbbr), g.awayColor, g.awayRank, g.awayScore, showScore,
+    drawTeamRow(1, String(g.awayAbbr), g.awayColor, g.awaySecondary, g.awayRank, g.awayScore, showScore,
                 g.possessionSide == 1 && g.state != GS_FINAL, awayWins, awayLoses, flash && g.scoredSide == 1, pulse,
                 preTop, 0x9BB0CA, awayScoreCol);
-    drawTeamRow(11, String(g.homeAbbr), g.homeColor, g.homeRank, g.homeScore, showScore,
+    drawTeamRow(11, String(g.homeAbbr), g.homeColor, g.homeSecondary, g.homeRank, g.homeScore, showScore,
                 g.possessionSide == 2 && g.state != GS_FINAL, homeWins, homeLoses, flash && g.scoredSide == 2, pulse,
                 preBot, preBotCol, homeScoreCol);
 

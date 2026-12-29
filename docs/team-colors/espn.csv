@@ -1,0 +1,1631 @@
+league,id,abbr,team,primary,secondary
+nfl,22,ARI,Arizona Cardinals,A40227,FFFFFF
+nfl,1,ATL,Atlanta Falcons,A71930,000000
+nfl,33,BAL,Baltimore Ravens,29126F,000000
+nfl,2,BUF,Buffalo Bills,00338D,D50A0A
+nfl,29,CAR,Carolina Panthers,0085CA,000000
+nfl,3,CHI,Chicago Bears,0B1C3A,E64100
+nfl,4,CIN,Cincinnati Bengals,FB4F14,000000
+nfl,5,CLE,Cleveland Browns,472A08,FF3C00
+nfl,6,DAL,Dallas Cowboys,002A5C,B0B7BC
+nfl,7,DEN,Denver Broncos,0A2343,FC4C02
+nfl,8,DET,Detroit Lions,0076B6,BBBBBB
+nfl,9,GB,Green Bay Packers,204E32,FFB612
+nfl,34,HOU,Houston Texans,021018,EB0028
+nfl,11,IND,Indianapolis Colts,003B75,FFFFFF
+nfl,30,JAX,Jacksonville Jaguars,007487,D7A22A
+nfl,12,KC,Kansas City Chiefs,E31837,FFB612
+nfl,13,LV,Las Vegas Raiders,000000,A5ACAF
+nfl,24,LAC,Los Angeles Chargers,0080C6,FFC20E
+nfl,14,LAR,Los Angeles Rams,003594,FFD100
+nfl,15,MIA,Miami Dolphins,008E97,FC4C02
+nfl,16,MIN,Minnesota Vikings,4F2683,FFC62F
+nfl,17,NE,New England Patriots,002A5C,C60C30
+nfl,18,NO,New Orleans Saints,D3BC8D,000000
+nfl,19,NYG,New York Giants,003C7F,C9243F
+nfl,20,NYJ,New York Jets,115740,FFFFFF
+nfl,21,PHI,Philadelphia Eagles,06424D,000000
+nfl,23,PIT,Pittsburgh Steelers,000000,FFB612
+nfl,25,SF,San Francisco 49ers,AA0000,B3995D
+nfl,26,SEA,Seattle Seahawks,002A5C,69BE28
+nfl,27,TB,Tampa Bay Buccaneers,BD1C36,3E3A35
+nfl,10,TEN,Tennessee Titans,4495D2,001532
+nfl,28,WSH,Washington Commanders,5A1414,FFB612
+cfb,2000,ACU,Abilene Christian Wildcats,592D82,B1B3B3
+cfb,2001,ADSU,Adams State Grizzlies,000000,
+cfb,2003,ADR,Adrian Bulldogs,000000,
+cfb,2005,AF,Air Force Falcons,003594,FFFFFF
+cfb,2006,AKR,Akron Zips,041E42,C5B783
+cfb,2010,AAMU,Alabama A&M Bulldogs,790000,FFFFFF
+cfb,333,ALA,Alabama Crimson Tide,9E1B32,FFFFFF
+cfb,2011,ALST,Alabama State Hornets,E9A900,0A0A0A
+cfb,2013,ABSU,Albany State Golden Rams,000000,
+cfb,2015,ALBR,Albright Lions,C82E48,000000
+cfb,2016,ALCN,Alcorn State Braves,4B0058,46166A
+cfb,365,ALFR,Alfred Saxons,000000,
+cfb,2018,ALLG,Allegheny Gators,000000,
+cfb,2019,ALNU,Allen Yellow Jackets,,
+cfb,2022,AIC,American International Yellow Jackets,000000,
+cfb,7,AMH,Amherst Mammoths,3F1F69,FFFFFF
+cfb,2023,ANIN,Anderson (IN) Ravens,000000,
+cfb,2025,AGSU,Angelo State Rams,000000,
+cfb,2026,APP,App State Mountaineers,000000,FFCD00
+cfb,9,ASU,Arizona State Sun Devils,FFC627,8C1D40
+cfb,12,ARIZ,Arizona Wildcats,CC0033,003366
+cfb,2028,UAM,Arkansas Monticello Boll Weevils,000000,
+cfb,8,ARK,Arkansas Razorbacks,A32136,FFFFFF
+cfb,2032,ARST,Arkansas State Red Wolves,CC092F,000000
+cfb,2033,ARTE,Arkansas Tech Wonder Boys,000000,
+cfb,2029,UAPB,Arkansas-Pine Bluff Golden Lions,E0AA0F,EAAA00
+cfb,349,ARMY,Army Black Knights,000000,D3BC8D
+cfb,308,ASH,Ashland Eagles,000000,
+cfb,2038,ASP,Assumption Greyhounds,000000,
+cfb,2,AUB,Auburn Tigers,002B5C,F26522
+cfb,124,AUGS,Augsburg Auggies,74233D,A9A9AA
+cfb,2042,AUGC,Augustana (IL) Vikings,000000,
+cfb,2043,AUSD,Augustana (SD) Vikings,000000,
+cfb,2044,AUR,Aurora Spartans,00549F,000000
+cfb,2045,AUS,Austin 'Roos,000000,
+cfb,2046,APSU,Austin Peay Governors,8E0B0B,
+cfb,2047,AVER,Averett Cougars,012853,FDBB30
+cfb,2048,AVILA,Avila University Eagles,000000,
+cfb,2049,APU,Azusa Pacific Cougars,000000,
+cfb,488,BAK,Baker University Baker,000000,
+cfb,188,BW,Baldwin Wallace Yellow Jackets,000000,
+cfb,2050,BALL,Ball State Cardinals,BA0C2F,FFFFFF
+cfb,121,BATE,Bates Bobcats,A51E36,B2B3B2
+cfb,239,BAY,Baylor Bears,154734,FFB81C
+cfb,2056,BELH,Belhaven Blazers,215732,F2A900
+cfb,266,BELO,Beloit Buccaneers,000000,
+cfb,132,BST,Bemidji State Beavers,000000,
+cfb,490,BEN,Benedict Tigers,,
+cfb,2283,BNIL,Benedictine (IL) Eagles,000000,
+cfb,2060,BENT,Bentley Falcons,000000,
+cfb,492,BYKS,Bethany (KS) Swedes,000000,
+cfb,2062,BCWV,Bethany (WV) Bison,000000,
+cfb,2064,BTTN,Bethel (TN) Wildcats,000000,
+cfb,2065,BCU,Bethune-Cookman Wildcats,7B1831,E9AA12
+cfb,2069,BHSU,Black Hills State Yellow Jackets,000000,
+cfb,2071,BBU,Bloomsburg Huskies,000000,
+cfb,495,BLU,BLUEFIELD Ramblin' Rams,,
+cfb,2074,BLF,Bluffton Beavers,46166A,FFFFFF
+cfb,68,BOIS,Boise State Broncos,0033A0,D64309
+cfb,103,BC,Boston College Eagles,8C2232,DBCCA6
+cfb,340,BOW,Bowdoin Polar Bears,FFFFFF,000000
+cfb,2075,BOWE,Bowie State Bulldogs,000000,
+cfb,189,BGSU,Bowling Green Falcons,FD5000,4F2C1D
+cfb,2079,BRI,Bridgewater Eagles,990022,8D724B
+cfb,18,BRIS,Bridgewater State Bears,BF2F38,000000
+cfb,2080,BBM,British Columbia British Col,000000,
+cfb,225,BRWN,Brown Bears,411E09,949300
+cfb,2083,BUCK,Bucknell Bison,000060,00316E
+cfb,63,BVU,Buena Vista Beavers,FEBA12,001440
+cfb,2084,BUF,Buffalo Bulls,005BBB,FFFFFF
+cfb,2085,BSU,Buffalo State Bengals,000000,
+cfb,2086,BTLR,Butler Bulldogs,0D1361,00A3E0
+cfb,252,BYU,BYU Cougars,0047BA,002E5D
+cfb,2094,CLU,Cal Lutheran Kingsmen,3B2361,FEC223
+cfb,13,CP,Cal Poly Mustangs,1E4D2B,EED897
+cfb,25,CAL,California Golden Bears,041E42,FFC72C
+cfb,2097,CAM,Campbell Fighting Camels,000000,
+cfb,2098,CBVU,Campbellsville Tigers,,
+cfb,424,CAPU,Capital Comets,000000,
+cfb,2101,CAR,Carleton Knights,173A79,EDAC09
+cfb,2102,CGMU,Carnegie Mellon Tartans,000000,
+cfb,32,CRU,Carroll (WI) Pioneers,000000,
+cfb,2105,CN,Carson Newman Eagles,F2682A,0C233F
+cfb,2106,CCW,Carthage Firebirds,000000,
+cfb,2107,CAT,Catawba Indians,0C233F,CB152F
+cfb,2108,CATH,Catholic Cardinals,000000,
+cfb,2110,CARK,Central Arkansas Bears,A7A9AC,8E959A
+cfb,2115,CCSU,Central Connecticut Blue Devils,1B49A2,D1D5D8
+cfb,2117,CMU,Central Michigan Chippewas,4C0027,FBAB18
+cfb,2118,UCM,Central Missouri Mules,000000,
+cfb,2122,UCO,Central Oklahoma Bronchos,000000,
+cfb,2119,CNSU,Central State Marauders,000000,
+cfb,2120,CWAU,Central Washington Wildcats,000000,
+cfb,2121,CCO,Centre Colonels,000000,
+cfb,2123,CHAD,Chadron State Eagles,000000,
+cfb,411,CHAP,Chapman Panthers,AB1D38,000000
+cfb,2128,UCWV,Charleston (WV) Golden Eagles,000000,
+cfb,2127,CHSO,Charleston Southern Buccaneers,2E3192,DED090
+cfb,2429,CLT,Charlotte 49ers,005035,A49665
+cfb,236,UTC,Chattanooga Mocs,00386B,DCA71D
+cfb,80,CHI,Chicago Maroons,000000,
+cfb,2130,CHST,Chicago State Cougars,,
+cfb,2132,CIN,Cincinnati Bearcats,000000,E00122
+cfb,17,CMS,Claremont Mudd Scripps Stags,981A31,FEBA15
+cfb,2134,CLRN,Clarion Golden Eagles,000000,
+cfb,228,CLEM,Clemson Tigers,F56600,FFFFFF
+cfb,324,CCU,Coastal Carolina Chanticleers,006F71,A27752
+cfb,2141,COE,Coe Kohawks,881922,C8934A
+cfb,33,CLBY,Colby White Mules,012778,FFFFFF
+cfb,2142,COLG,Colgate Raiders,821019,FFFFFF
+cfb,38,COLO,Colorado Buffaloes,CFB87C,000000
+cfb,11,COMU,Colorado Mesa Mavericks,000000,
+cfb,2146,CMIN,Colorado School of Mines Orediggers,000000,
+cfb,36,CSU,Colorado State Rams,004C23,C8C372
+cfb,171,COLU,Columbia Lions,7BA4DB,183863
+cfb,2148,CONC,Concord Mountain Lions,000000,
+cfb,2152,CCMN,Concordia (MN) Cobbers,701D45,FFFFFF
+cfb,409,CUW,Concordia (WI) Falcons,245699,B1B3B3
+cfb,2151,CUC,Concordia Chicago Cougars,572A31,FFC72E
+cfb,507,CONCON,Concordia University Nebraska Clippers,,
+cfb,2155,CNIA,Cornell (IA) Rams,000000,
+cfb,172,COR,Cornell Big Red,B31B1B,FFFFFF
+cfb,509,CRWN,Crown Polars,5C2F92,FFFFFF
+cfb,510,CULVE,Culver-Stockton College Wildcats,,
+cfb,2161,CUMBTN,Cumberland (TN) Bulldogs,,
+cfb,511,CMBS,Cumberlands Indians,000000,
+cfb,40,CC,Curry Colonels,65448B,FFFFFF
+cfb,512,DAKOT,Dakota State University Trojans,000000,
+cfb,513,DWU,Dakota Wesleyan Tigers,,
+cfb,159,DART,Dartmouth Big Green,005730,000000
+cfb,2166,DAV,Davidson Wildcats,000000,E51837
+cfb,2168,DAY,Dayton Flyers,004B8D,FFFFFF
+cfb,190,DEF,Defiance College Yellow Jackets,4E2D8A,DED27C
+cfb,48,DEL,Delaware Blue Hens,00539F,FFD200
+cfb,2169,DSU,Delaware State Hornets,009CDB,D51C28
+cfb,2170,DLST,Delta State Statesmen,00753E,000000
+cfb,2171,DSN,Denison Big Red,000000,
+cfb,83,DPU,DePauw Tigers,000000,
+cfb,2254,GRANDV,Des Moines Vikings,,
+cfb,2175,DKSN,Dickinson Red Devils,ED192D,000000
+cfb,316,DIC,Dickinson State University Blue Hawks,000000,
+cfb,2181,DRKE,Drake Bulldogs,005596,BEC0C2
+cfb,49,DBQ,Dubuque Spartans,000000,
+cfb,150,DUKE,Duke Blue Devils,00539B,FFFFFF
+cfb,2184,DUQ,Duquesne Dukes,002D62,B90B2E
+cfb,151,ECU,East Carolina Pirates,582C83,FFC72C
+cfb,2191,ECNU,East Central Tigers,000000,
+cfb,2188,ESU,East Stroudsburg Warriors,000000,
+cfb,2193,ETSU,East Tennessee State Buccaneers,002D61,FFC423
+cfb,2194,ETBU,East Texas Baptist Tigers,002B44,E0AD13
+cfb,2197,EIU,Eastern Illinois Panthers,000000,BEBAB9
+cfb,2198,EKU,Eastern Kentucky Colonels,660819,F0F0F0
+cfb,2199,EMU,Eastern Michigan Eagles,006938,FFFFFF
+cfb,2201,ENMU,Eastern New Mexico Greyhounds,000000,
+cfb,2202,EORE,Eastern Oregon,,
+cfb,331,EWU,Eastern Washington Eagles,A10022,ABB4BC
+cfb,2205,EDBR,Edinboro Fighting Scots,000000,
+cfb,2206,EDW,Edward Waters Tigers,,
+cfb,2207,ECSU,Elizabeth City State Vikings,000000,
+cfb,72,ELMH,Elmhurst Bluejays,000000,
+cfb,2210,ELON,Elon Phoenix,020303,B59A57
+cfb,2213,EHC,Emory & Henry Wasps,1E376D,DAAD27
+cfb,2214,EMSU,Emporia State Hornets,000000,
+cfb,452,ENDC,Endicott Gulls,000000,
+cfb,101,ERKA,Eureka Red Devils,960A2C,C09A05
+cfb,2219,FAULKN,Faulkner University Eagles,000000,
+cfb,2220,FAYU,Fayetteville State Broncos,000000,
+cfb,2221,FDUF,FDU Florham Devils,003F87,A32638
+cfb,2222,FRST,Ferris State Bulldogs,000000,
+cfb,366,FC,Ferrum Panthers,000000,C0A656
+cfb,2224,UF,Findlay Oilers,000000,
+cfb,114,FBSU,Fitchburg State Falcons,024D36,FBBF16
+cfb,50,FAMU,Florida A&M Rattlers,F89728,00843D
+cfb,2226,FAU,Florida Atlantic Owls,003366,CC0000
+cfb,57,FLA,Florida Gators,0021A5,FA4616
+cfb,2229,FIU,Florida International Panthers,091F3F,C3993F
+cfb,52,FSU,Florida State Seminoles,782F40,CEB888
+cfb,2230,FOR,Fordham Rams,830032,909090
+cfb,2231,FHSU,Fort Hays Tigers,000000,
+cfb,2237,FLWC,Fort Lewis Skyhawks,000000,
+cfb,2232,FVSU,Fort Valley State Wildcats,F9BD0A,2A307F
+cfb,2234,FMC,Franklin & Marshall Diplomats,25377D,6CB3E9
+cfb,2233,FRKL,Franklin Grizzlies,1B295B,FDD106
+cfb,278,FRES,Fresno State Bulldogs,B1102B,13284C
+cfb,527,FRIE,Friends University Friends,,
+cfb,341,FSTU,Frostburg State Bobcats,000000,
+cfb,231,FUR,Furman Paladins,582C83,FFFFFF
+cfb,417,GLDT,Gallaudet Bison,000000,
+cfb,367,GANN,Gannon Golden Knights,000000,
+cfb,2241,GWEB,Gardner-Webb Runnin' Bulldogs,C12535,909090
+cfb,2242,GEN,Geneva Golden Tornadoes,000000,
+cfb,415,GFU,George Fox Bruins,002D62,C2A303
+cfb,2244,GMU,George Mason University Patriots,016600,ECB010
+cfb,2245,GTKY,Georgetown (KY) Tigers,,
+cfb,46,GTWN,Georgetown Hoyas,110E42,001C58
+cfb,61,UGA,Georgia Bulldogs,BA0C2F,2C2A29
+cfb,290,GASO,Georgia Southern Eagles,041E42,A3AAAE
+cfb,2247,GAST,Georgia State Panthers,0039A6,FFFFFF
+cfb,59,GT,Georgia Tech Yellow Jackets,B3A369,FFFFFF
+cfb,2248,GTYB,Gettysburg Bullets,000000,
+cfb,2249,GVLS,Glenville State Pioneers,000000,
+cfb,530,GRC,Graceland University Graceland,000000,
+cfb,125,GVSU,Grand Valley State Lakers,000000,
+cfb,2256,GRNB,Greensboro Pride,000000,
+cfb,2257,GRNV,Greenville Panthers,F36917,000000
+cfb,65,GRNL,Grinnell Pioneers,000000,
+cfb,146,GRO,Grove City Wolverines,000000,
+cfb,2258,GLFD,Guilford Quakers,910028,DCDDDE
+cfb,348,HAM,Hamilton Continentals,062F87,D5B98B
+cfb,162,HMLN,Hamline Pipers,98012E,FFFFFF
+cfb,297,HSC,Hampden Sydney Tigers,900028,A8B1B7
+cfb,2261,HAMP,Hampton Pirates,0067AC,
+cfb,2262,HNVR,Hanover Panthers,0B486D,990000
+cfb,2264,HARD,Harding Bisons,000000,
+cfb,173,HRTW,Hartwick Hawks,000000,
+cfb,108,HARV,Harvard Crimson,990000,DBDBDB
+cfb,535,HASKEL,Haskell Indian Nations Univ Jayhawks,000000,
+cfb,62,HAW,Hawai'i Rainbow Warriors,005737,000000
+cfb,191,HDBG,Heidelberg Student Princes,000000,
+cfb,2271,HSTU,Henderson State Reddies,000000,
+cfb,418,HDX,Hendrix Warriors,,
+cfb,2273,HLDL,Hillsdale Chargers,000000,
+cfb,2274,HIRM,Hiram Terriers,000000,
+cfb,174,HBRT,Hobart Statesmen,000000,
+cfb,107,HC,Holy Cross Crusaders,582C83,FFFFFF
+cfb,2277,HCU,Houston Christian Huskies,00539C,
+cfb,248,HOU,Houston Cougars,C8102E,FFFFFF
+cfb,47,HOW,Howard Bison,003A63,E51937
+cfb,2280,HUSS,Husson Eagles,004B44,B09A5F
+cfb,304,IDST,Idaho State Bengals,EF8C00,E9A126
+cfb,70,IDHO,Idaho Vandals,000000,8C6E4A
+cfb,2286,ILLC,Illinois College Blueboys,000000,
+cfb,356,ILL,Illinois Fighting Illini,FF5F05,13294B
+cfb,2287,ILST,Illinois State Redbirds,CE1126,FFE716
+cfb,306,ILWU,Illinois Wesleyan Titans,000000,
+cfb,84,IU,Indiana Hoosiers,970310,FFFFFF
+cfb,282,INST,Indiana State Sycamores,00669A,F0F0F0
+cfb,2292,INDY,Indianapolis Greyhounds,000000,
+cfb,2294,IOWA,Iowa Hawkeyes,231F20,FCD116
+cfb,66,ISU,Iowa State Cyclones,AE192D,FFC72A
+cfb,175,ITH,Ithaca Bombers,000000,
+cfb,2291,IUP,IU Pennsylvania Crimson Hawks,000000,
+cfb,2296,JKST,Jackson State Tigers,123297,B5B7BA
+cfb,55,JXST,Jacksonville State Gamecocks,CC0000,000000
+cfb,256,JMU,James Madison Dukes,450084,CBB677
+cfb,2302,JCU,John Carroll Blue Streaks,000000,
+cfb,118,JHU,Johns Hopkins Blue Jays,000000,
+cfb,2304,JCSU,Johnson C. Smith Golden Bulls,000000,
+cfb,246,JUN,Juniata Eagles,031832,AC9C66
+cfb,126,KALC,Kalamazoo Hornets,000000,
+cfb,2305,KU,Kansas Jayhawks,0051BA,E8000D
+cfb,2306,KSU,Kansas State Wildcats,330A57,E2E3E4
+cfb,547,KANSA,Kansas Wesleyan Ks Wesleyan,000000,
+cfb,338,KENN,Kennesaw State Owls,FDBB30,0B1315
+cfb,2309,KENT,Kent State Golden Flashes,002664,EAAB00
+cfb,2310,KYSU,Kentucky State Thorobreds,000000,
+cfb,2316,KWC,Kentucky Wesleyan Panthers,000000,
+cfb,96,UK,Kentucky Wildcats,0033A0,FFFFFF
+cfb,352,KNY,Kenyon Owls,000000,
+cfb,247,KNGS,King's Monarchs,C41230,000000
+cfb,255,KNOX,Knox Prairie Fire,000000,
+cfb,2315,KUTZ,Kutztown Golden Bears,000000,
+cfb,2318,ULV,La Verne Leopards,004812,F89828
+cfb,322,LAF,Lafayette Leopards,790000,A59474
+cfb,548,LGC,LaGrange Panthers,000000,
+cfb,437,LKER,Lake Erie Storm,000000,
+cfb,262,LFC,Lake Forest Foresters,000000,
+cfb,2320,LAM,Lamar Cardinals,000000,EBEBEB
+cfb,2323,LANE,Lane College Dragons,000000,
+cfb,2324,LNGT,Langston Lions,,
+cfb,268,LAW,Lawrence Vikings,000000,
+cfb,388,LVC,Lebanon Valley Flying Dutchmen,003767,FFFFFF
+cfb,2329,LEH,Lehigh Mountain Hawks,6C2B2A,B69E70
+cfb,2331,LENR,Lenoir Rhyne Bears,000000,FFFFFF
+cfb,2333,LC,Lewis & Clark River Otters,F37737,000000
+cfb,2335,LIB,Liberty Flames,0A254E,B72025
+cfb,2339,LNPA,Lincoln (PA) Lions,000000,
+cfb,203,LINF,Linfield Wildcats,46256A,D41E47
+cfb,209,LHU,Lock Haven Bald Eagles,000000,
+cfb,2341,LIU,Long Island University Sharks,,
+cfb,263,LOR,Loras Duhawks,452D7D,D2B888
+cfb,2347,LCHR,Louisiana Christian Wildcats,000000,
+cfb,309,UL,Louisiana Ragin' Cajuns,CE181E,000000
+cfb,2348,LT,Louisiana Tech Bulldogs,003087,CB333B
+cfb,97,LOU,Louisville Cardinals,C9001F,FFFFFF
+cfb,99,LSU,LSU Tigers,461D76,FDD023
+cfb,67,LUTH,Luther Norse,015A9C,A5BBDA
+cfb,2354,LYCO,Lycoming Warriors,15283F,EAA22E
+cfb,2359,MAC,Macalester Scots,000000,
+cfb,311,ME,Maine Black Bears,127DBE,
+cfb,274,UMMA,Maine Maritime Mariners,000000,
+cfb,2362,MNCH,Manchester Spartans,DDAC14,000000
+cfb,2365,MNFD,Mansfield Mountaineers,000000,
+cfb,2366,MUIN,Marian (IN) Knights,000000,
+cfb,317,MRTT,Marietta Pioneers,000000,
+cfb,2368,MRST,Marist Red Foxes,E53730,F0F0F0
+cfb,2369,MHU,Mars Hill Lions,004B8D,EFC814
+cfb,276,MRSH,Marshall Thundering Herd,00B140,000000
+cfb,446,MLC,Martin Luther Knights,000000,
+cfb,2371,MHB,Mary Hardin Baylor Crusaders,492F92,FECE1C
+cfb,120,MD,Maryland Terrapins,CE1126,FFFFFF
+cfb,2373,MCTN,Maryville (TN) Scots,000000,
+cfb,110,MMT,Mass Maritime Buccaneers,212C62,FED523
+cfb,113,MASS,Massachusetts Minutemen,881C1C,FFFFFF
+cfb,561,MYSU,Mayville State Comets,000000,
+cfb,241,MCM,McMurry War Hawks,98002E,000000
+cfb,2377,MCN,McNeese Cowboys,00529C,
+cfb,235,MEM,Memphis Tigers,004991,8E908F
+cfb,2382,MER,Mercer Bears,FF7F29,080808
+cfb,2383,MMA,Merchant Marine Mariners,000000,
+cfb,2385,MERC,Mercyhurst Lakers,000000,
+cfb,291,MU,Methodist Monarchs,000000,
+cfb,193,M-OH,Miami (OH) RedHawks,C41230,FFFFFF
+cfb,2390,MIA,Miami Hurricanes,F47423,035131
+cfb,127,MSU,Michigan State Spartans,173F35,FFFFFF
+cfb,2392,MTU,Michigan Tech Huskies,000000,
+cfb,130,MICH,Michigan Wolverines,00274C,FFCB05
+cfb,2393,MTSU,Middle Tennessee Blue Raiders,036EB7,FFFFFF
+cfb,2394,MIDB,Middlebury Panthers,365A8A,FFFFFF
+cfb,565,MIDL,Midland MIDLAND LUTHERAN,000000,
+cfb,2395,MWSU,Midwestern State Mustangs,000000,
+cfb,2396,MILE,Miles Golden Bears,000000,
+cfb,210,MILL,Millersville Marauders,000000,
+cfb,74,MILK,Millikin Big Blue,000000,
+cfb,2398,MLSP,Millsaps Majors,000000,
+cfb,134,UMD,Minnesota Duluth Bulldogs,000000,
+cfb,135,MINN,Minnesota Golden Gophers,5E0A2F,FAB41C
+cfb,2399,MNMO,Minnesota Morris Cougars,8D191B,E19C25
+cfb,2364,MNST,Minnesota State Mavericks,000000,
+cfb,568,MINS,Minot State Beavers,000000,
+cfb,344,MSST,Mississippi State Bulldogs,5D1725,C1C6C8
+cfb,2400,MVSU,Mississippi Valley State Delta Devils,005328,CF2D34
+cfb,2402,MS&T,Missouri S&T Miners,000000,
+cfb,2403,MSSU,Missouri Southern State Lions,000000,
+cfb,142,MIZ,Missouri Tigers,F1B82D,000000
+cfb,137,MOWE,Missouri Western Griffons,000000,
+cfb,109,MIT,MIT Engineers,000000,
+cfb,2405,MONM,Monmouth Hawks,051844,
+cfb,149,MONT,Montana Grizzlies,751D4A,666666
+cfb,147,MTST,Montana State Bobcats,00205C,BC955C
+cfb,323,MOR,Moravian Greyhounds,1F3361,A5A6A9
+cfb,2413,MORE,Morehead State Eagles,094FA3,FED91A
+cfb,60,MRHO,Morehouse Maroon Tigers,000000,
+cfb,2415,MORG,Morgan State Bears,014786,F47937
+cfb,2416,MNGS,Morningside Chiefs,000000,
+cfb,2419,MSJ,Mount St Joseph Lions,002D5D,F5CE3E
+cfb,426,UMU,Mount Union Purple Raiders,000000,
+cfb,2422,MUHL,Muhlenberg Mules,000000,
+cfb,93,MUR,Murray State Racers,002148,000E00
+cfb,332,MSK,Muskingum Fighting Muskies,000000,
+cfb,2426,NAVY,Navy Midshipmen,00225B,B5A67C
+cfb,152,NCSU,NC State Wolfpack,CC0000,FFFFFF
+cfb,158,NEB,Nebraska Cornhuskers,E31937,FFFFFF
+cfb,2438,NEBK,Nebraska Kearney Lopers,000000,
+cfb,2440,NEV,Nevada Wolf Pack,041E42,8A8D8F
+cfb,160,UNH,New Hampshire Wildcats,004990,C3C4C6
+cfb,2441,NHVN,New Haven Chargers,041E42,FFC425
+cfb,2424,NMHU,New Mexico Highlands Cowboys,000000,
+cfb,167,UNM,New Mexico Lobos,BA0C2F,A7A8AA
+cfb,166,NMSU,New Mexico State Aggies,7E141B,231F20
+cfb,2444,NBRY,Newberry Wolves,D02030,8A8C8F
+cfb,2447,NICH,Nicholls Colonels,C41230,F0F0F0
+cfb,2450,NORF,Norfolk State Spartans,0C8968,FDB813
+cfb,2453,UNA,North Alabama Lions,000000,
+cfb,2448,NCAT,North Carolina A&T Aggies,0505AA,004684
+cfb,2428,NCCU,North Carolina Central Eagles,880023,C2C3C0
+cfb,153,UNC,North Carolina Tar Heels,7BAFD4,13294B
+cfb,286,NCW,North Carolina Wesleyan Battling Bishops,000000,
+cfb,155,UND,North Dakota Fighting Hawks,00A26B,C2C3C0
+cfb,2449,NDSU,North Dakota State Bison,01402A,FFFFFF
+cfb,75,NPU,North Park Vikings,000000,
+cfb,249,UNT,North Texas Mean Green,068F33,FFFFFF
+cfb,196,NESU,Northeastern State RiverHawks,000000,
+cfb,2464,NAU,Northern Arizona Lumberjacks,003976,1B3069
+cfb,2458,UNCO,Northern Colorado Bears,13558D,FFC533
+cfb,2459,NIU,Northern Illinois Huskies,C8102E,000000
+cfb,2460,UNI,Northern Iowa Panthers,473282,FFFFFF
+cfb,128,NMI,Northern Michigan Wildcats,000000,
+cfb,425,NSU,Northern State Wolves,000000,
+cfb,138,MWMO,Northwest Missouri State Bearcats,000000,
+cfb,583,UNW,Northwestern (MN) Eagles,000000,
+cfb,2466,NWST,Northwestern State Demons,492F91,ED6118
+cfb,77,NU,Northwestern Wildcats,492F92,FFFFFF
+cfb,2467,NWCH,Norwich Cadets,000000,
+cfb,87,ND,Notre Dame Fighting Irish,062340,C99700
+cfb,391,OBE,Oberlin Yeomen,000000,
+cfb,195,OHIO,Ohio Bobcats,154734,FFFFFF
+cfb,2477,OHDU,Ohio Dominican Panthers,000000,
+cfb,427,OHNU,Ohio Northern Polar Bears,000000,
+cfb,194,OSU,Ohio State Buckeyes,BA0C2F,A8ADB4
+cfb,319,OKBU,Oklahoma Baptist Bison,,
+cfb,201,OU,Oklahoma Sooners,990000,FFFFFF
+cfb,197,OKST,Oklahoma State Cowboys,FE5C00,000000
+cfb,295,ODU,Old Dominion Monarchs,003768,A1D2F1
+cfb,145,MISS,Ole Miss Rebels,13294B,CF142B
+cfb,354,UOO,Olivet Comets,000000,
+cfb,2483,ORE,Oregon Ducks,00934B,FFF41B
+cfb,204,ORST,Oregon State Beavers,DC4405,000000
+cfb,359,OTTB,Otterbein Cardinals,000000,
+cfb,2487,PACE,Pace Setters,000000,
+cfb,205,PCOR,Pacific (OR) Boxers,B4183A,FFFFFF
+cfb,2486,PCLT,Pacific Lutheran Lutes,FFC423,000000
+cfb,213,PSU,Penn State Nittany Lions,061440,FFFFFF
+cfb,219,PENN,Pennsylvania Quakers,082A74,A6163D
+cfb,95,PIKEV,Pikeville Bears,,
+cfb,90,PTSU,Pittsburg State Gorillas,000000,
+cfb,221,PITT,Pittsburgh Panthers,003594,FFB81C
+cfb,2502,PRST,Portland State Vikings,00311E,EBEBEB
+cfb,163,PRIN,Princeton Tigers,000000,FF6000
+cfb,29,REDL,Redlands Bulldogs,751708,FFFFFF
+cfb,227,URI,Rhode Island Rams,091F3F,5AB3E8
+cfb,242,RICE,Rice Owls,00205B,C1C6C8
+cfb,257,RICH,Richmond Spiders,9E0712,B90B2E
+cfb,184,URNY,Rochester (NY) Yellow Jackets,000000,
+cfb,599,RSVT,Roosevelt Lakers,000000,
+cfb,86,RHIT,Rose Hulman Fightin' Engineers,800000,B3B2B1
+cfb,164,RUTG,Rutgers Scarlet Knights,CE0E2D,FFFFFF
+cfb,16,SAC,Sacramento State Hornets,00573C,CDB97D
+cfb,129,SVSU,Saginaw Valley State Cardinals,000000,
+cfb,21,SDSU,San Diego State Aztecs,A6192E,000000
+cfb,301,USD,San Diego Toreros,2F99D4,2F99D4
+cfb,23,SJSU,San José State Spartans,0038A8,FFB81A
+cfb,611,SEHI,Seton Hill Griffins,000000,
+cfb,215,SRU,Slippery Rock The Rock,000000,
+cfb,6,USA,South Alabama Jaguars,00205B,BF0D3E
+cfb,233,SDAK,South Dakota Coyotes,CD1241,F0F0F0
+cfb,613,SDMT,South Dakota Mines Hardrockers,000000,
+cfb,58,USF,South Florida Bulls,006747,CFC493
+cfb,267,SEU,Southeastern Fires,007DC3,FFC423
+cfb,199,SEOK,Southeastern Oklahoma State Savage Storm,000000,
+cfb,79,SIU,Southern Illinois Salukis,85283D,C2C3C0
+cfb,200,SNU,Southern Nazarene Crimson Storm,000000,
+cfb,253,SUU,Southern Utah Thunderbirds,C72026,000000
+cfb,616,SWKS,Southwestern (KS) Moundbuilders,000000,
+cfb,81,SPR,Springfield Pride,000000,
+cfb,374,STJF,St. John Fisher Cardinals,000000,
+cfb,133,OLAF,St. Olaf Oles,000000,D18C29
+cfb,375,CSS,St. Scholastica Saints,000000,
+cfb,24,STAN,Stanford Cardinal,8C1515,FFFFFF
+cfb,618,STLG,Sterling STERLING KS,000000,
+cfb,56,STET,Stetson Hatters,0A5640,56854E
+cfb,471,STVS,Stevenson Mustangs,005747,000000
+cfb,284,STO,Stonehill Skyhawks,000000,
+cfb,216,SUSQ,Susquehanna River Hawks,6B1A31,FD6B0D
+cfb,183,SYR,Syracuse Orange,000E54,FF431B
+cfb,620,TLRU,Taylor Trojans,000000,
+cfb,218,TEM,Temple Owls,A41E35,FFFFFF
+cfb,245,TA&M,Texas A&M Aggies,500000,FFFFFF
+cfb,251,TEX,Texas Longhorns,AF5C37,FFFFFF
+cfb,326,TXST,Texas State Bobcats,501214,6A5638
+cfb,2442,TCNJ,The College of New Jersey Lions,154C7D,FBBC20
+cfb,119,TOW,Towson Tigers,FFC229,
+cfb,386,TUTX,Trinity (TX) Tigers,000000,
+cfb,112,TUFT,Tufts Jumbos,3E8EDE,C6BEB6
+cfb,202,TLSA,Tulsa Golden Hurricane,003595,D0B787
+cfb,5,UAB,UAB Blazers,1A5632,FDB913
+cfb,399,UALB,UAlbany Great Danes,3D2777,FFFFFF
+cfb,302,UCD,UC Davis Aggies,002855,C3C4C6
+cfb,2116,UCF,UCF Knights,000000,B4A169
+cfb,26,UCLA,UCLA Bruins,2774AE,F2A900
+cfb,41,CONN,UConn Huskies,0C2340,A2AAAD
+cfb,2433,ULM,UL Monroe Warhawks,840029,FDB913
+cfb,379,MDAR,UMass Dartmouth Corsairs,000000,
+cfb,237,UNNY,Union Garnet Chargers,762334,000000
+cfb,559,MARY,University of Mary Marauders,000000,
+cfb,2439,UNLV,UNLV Rebels,CF0A2C,CAC8C8
+cfb,389,UIU,Upper Iowa Peacocks,000000,
+cfb,30,USC,USC Trojans,9D2235,FFC72C
+cfb,328,USU,Utah State Aggies,0F2439,FFFFFF
+cfb,254,UTAH,Utah Utes,BE0000,FFFFFF
+cfb,390,UTIC,Utica Pioneers,000000,
+cfb,628,VCSU,Valley City State Vikings,000000,
+cfb,238,VAN,Vanderbilt Commodores,000000,CFAE70
+cfb,293,VTSC,Vermont State Castleton Spartans,000000,
+cfb,222,VILL,Villanova Wildcats,00205B,13B5EA
+cfb,258,UVA,Virginia Cavaliers,232D4B,F84C1E
+cfb,2355,VUL,Virginia Lynchburg Dragons,,
+cfb,330,VSU,Virginia State Trojans,000000,
+cfb,259,VT,Virginia Tech Hokies,6A2C3E,CF4520
+cfb,89,WAB,Wabash Little Giants,000000,
+cfb,154,WAKE,Wake Forest Demon Deacons,CEB888,2C2A29
+cfb,264,WASH,Washington Huskies,33006F,E8D3A2
+cfb,143,WUMO,Washington St. Louis Bears,000000,
+cfb,265,WSU,Washington State Cougars,A60F2D,4D4D4D
+cfb,630,WYBU,Wayland Baptist Pioneers,,
+cfb,131,WSMI,Wayne State (MI) Warriors,000000,
+cfb,336,WSCT,Wesleyan (CT) Cardinals,D72121,000000
+cfb,223,WCHT,West Chester Golden Rams,000000,
+cfb,277,WVU,West Virginia Mountaineers,EAAA00,002855
+cfb,455,WVWC,West Virginia Wesleyan Bobcats,000000,
+cfb,98,WKU,Western Kentucky Hilltoppers,E13A3E,FFFFFF
+cfb,433,WCMO,Westminster (MO) Blue Jays,06496F,FFFFFF
+cfb,396,WCIL,Wheaton (IL) Thunder,000000,
+cfb,398,WILK,Wilkes Colonels,002856,FFCD00
+cfb,351,WINU,Wingate Bulldogs,182441,C1B585
+cfb,275,WIS,Wisconsin Badgers,A00000,FFFFFF
+cfb,271,UWO,Wisconsin Oshkosh Titans,000000,
+cfb,272,UWP,Wisconsin Platteville Pioneers,000000,
+cfb,402,WORC,Worcester State Lancers,004B8E,FFC629
+cfb,43,YALE,Yale Bulldogs,004A81,286DC0
+cfb,2790,ALBI,Albion Britons,000000,
+cfb,3162,AFST,Alfred State Pioneers,000000,
+cfb,2800,ALMA,Alma Scots,000000,
+cfb,111674,ALVR,Alvernia Golden Wolves,,
+cfb,129469,ANSC,Anderson (SC) Trojans,,
+cfb,134002,ANDR,Andrew Fighting Tigers,,
+cfb,3111,APPRE,Apprentice School Builders,000000,
+cfb,108358,AZCH,Arizona Christian Firestorm,,
+cfb,124386,ARBA,Arkansas Baptist Buffaloes,,
+cfb,3178,AVE M,Ave Maria University Gyrenes,000000,
+cfb,122666,BART,Barton Bulldogs,000000,
+cfb,16111,BENC,Benedictine College Ravens,,
+cfb,2757,BERR,Berry Vikings,00205B,A2AAAD
+cfb,2802,BUMN,Bethel (MN) Royals,002D62,B59859
+cfb,124180,BLUS,Bluefield State Big Blue,,
+cfb,2913,BRE,Brevard Tornados,000000,
+cfb,2781,BRO,Brockport Golden Eagles,000000,
+cfb,2803,BRY,Bryant Bulldogs,000000,9F8343
+cfb,2570,CSUP,CSU Pueblo ThunderWolves,000000,
+cfb,2858,CAPA,California (PA) Vulcans,000000,
+cfb,129738,CALU,Calvin Knights,000000,
+cfb,2963,CWRU,Case Western Reserve Spartans,000000,
+cfb,101442,CTLA,Centenary (LA) Gentlemen,000000,
+cfb,2964,CNTC,Central College Dutch,EA0029,C8C8C8
+cfb,2860,CDF,Central Methodist Eagles,000000,
+cfb,3253,COLLE,Charlotte Saints,,
+cfb,2804,CWAN,Chowan Hawks,000000,
+cfb,3112,CNU,Christopher Newport Captains,000000,
+cfb,2805,CKGA,Clark Atlanta Panthers,000000,
+cfb,2557,USCG,Coast Guard Bears,000000,
+cfb,3210,COLE,Cole College Jaguars,,
+cfb,108382,COI,College of Idaho Yotes,,
+cfb,3066,CSP,Concordia St. Paul Golden Bears,000000,
+cfb,2985,CONCMI,Concordia-Michigan Cardinals,000000,
+cfb,110254,DVPT,Davenport Panthers,,
+cfb,110438,DEAN,Dean Bulldogs,,
+cfb,2808,DVU,Delaware Valley Aggies,004C23,E6B71B
+cfb,2837,ETAM,East Texas A&M Lions,000000,
+cfb,127954,EU,Eastern Eagles,,
+cfb,122775,JUDSO,Elgin Eagles,,
+cfb,101784,ERSK,Erskine Flying Fleet,000000,
+cfb,2865,EVA,Evangel University Crusaders,,
+cfb,2986,FMSU,Fairmont State Falcons,000000,
+cfb,125762,FMU,Florida Memorial Lions,,
+cfb,2967,FRSU,Framingham State Rams,000000,
+cfb,112334,FP,Franklin Pierce Ravens,,
+cfb,2755,GRAM,Grambling Tigers,EE8601,FFD10A
+cfb,2968,GAC,Gustavus Adolphus Golden Gusties,000000,EBB700
+cfb,2810,HSU,Hardin Simmons Cowboys,5B2D83,FEC52F
+cfb,125974,HLBT,Hilbert Hawks,,
+cfb,108354,HOL,Holland College Hurricanes,,
+cfb,2812,HOPE,Hope Flying Dutchmen,000000,
+cfb,2758,HWPU,Howard Payne Yellow Jackets,02215B,B5985B
+cfb,2938,HNTC,Huntingdon Hawks,000000,
+cfb,2916,UIW,Incarnate Word Cardinals,000000,080808
+cfb,111756,INWESL,Indiana Wesleyan Wildcats,,
+cfb,2939,UJ,Jamestown Jimmies,000000,
+cfb,2871,KEAN,Kean Cougars,092F56,FFFFFF
+cfb,126110,KEISER,Keiser University Keiser,,
+cfb,3077,KYCHR,Kentucky Christian Knights,000000,
+cfb,122774,KYSN,Keystone Giants,,
+cfb,6353,LKLD,Lakeland Muskies,,
+cfb,124179,LNCA,Lincoln (CA) Oaklanders,,
+cfb,2876,LNMO,Lincoln (MO) Blue Tigers,000000,
+cfb,3209,LINB,Lindenwood Belleville Lynx,,
+cfb,2815,LIN,Lindenwood Lions,000000,
+cfb,2877,LWU,Lindsey Wilson LINDSEY,,
+cfb,2940,LIV,Livingstone Blue Bears,000000,
+cfb,101161,LYON,Lyon Scots,000000,
+cfb,2770,MB,MANITOBA,000000,
+cfb,126146,MDNN,Madonna Crusaders,,
+cfb,2700,MCD,McDaniel Green Terror,00674D,F5CC2E
+cfb,2816,MCK,McKendree Bearcats,000000,
+cfb,2771,MRMK,Merrimack Warriors,000000,
+cfb,2817,MSUM,Minnesota St Moorhead Dragons,000000,
+cfb,2969,MISE,Misericordia Cougars,000000,
+cfb,2880,MOBU,Missouri Baptist Spartans,,
+cfb,2623,MOST,Missouri State Bears,5E0009,FFFFFF
+cfb,2919,MNIL,Monmouth (IL) Fighting Scots,000000,
+cfb,134001,MONR,Monroe (NY) Mustangs,,
+cfb,2701,UMW,Montana Western Bulldogs,000000,
+cfb,2818,MCST,Montclair State Red Hawks,C20F2F,53585A
+cfb,3100,MITE,Monterrey Tech Borregos,000000,
+cfb,6845,NWU,Nebraska Wesleyan Prairie Wolves,,
+cfb,2904,NEL,Nelson (TX) Lions,000000,
+cfb,111675,UNE,New England Nor'easters,,
+cfb,2884,NICC,Nichols Bison,007B5F,000000
+cfb,123086,NAMU,North American Stallions,,
+cfb,3071,NCC,North Central (IL) Cardinals,000000,
+cfb,2822,NGU,North Greenville Trailblazers,D91E39,000000
+cfb,2823,NWOK,Northwestern (OK) Rangers,000000,
+cfb,2886,NWD,Northwood Timberwolves,000000,
+cfb,3161,OSU,Ohio State Newark Titans,000000,
+cfb,2980,OWU,Ohio Wesleyan Battling Bishops,000000,
+cfb,2824,OPSU,Oklahoma Panhandle Aggies,000000,
+cfb,2888,OBU,Ouachita Baptist Tigers,000000,
+cfb,2972,PLYM,Plymouth State Panthers,054E39,000000
+cfb,3179,POINT,Point University Skyhawks,,
+cfb,2923,POPI,Pomona Pitzer Sagehens,00549A,F7941E
+cfb,126086,POST,Post Eagles,,
+cfb,2504,PV,Prairie View A&M Panthers,582C83,EAAA00
+cfb,2506,PRES,Presbyterian Blue Hose,194896,990134
+cfb,2508,PUG,Puget Sound Loggers,680001,FFFFFF
+cfb,2509,PUR,Purdue Boilermakers,CEB888,000000
+cfb,2825,QUI,Quincy Hawks,000000,
+cfb,2516,RMC,Randolph Macon Yellow Jackets,FCDF12,000000
+cfb,2890,RHDT,Reinhardt Eagles,,
+cfb,2528,RPI,Rensselaer Engineers,000000,
+cfb,2519,RHDS,Rhodes Lynx,000000,
+cfb,2891,RIP,Ripon Red Hawks,000000,
+cfb,2523,RMU,Robert Morris Colonials,00214D,A21D2B
+cfb,2524,RFU,Rockford Regents,5A3F99,C4C6C8
+cfb,127991,RSVT,Roosevelt Lakers,000000,
+cfb,2827,ROW,Rowan Profs,571B04,FFCF06
+cfb,2545,SELA,SE Louisiana Lions,215732,FFC72C
+cfb,2567,SMU,SMU Mustangs,A80000,0033A1
+cfb,2782,NYCL,SUNY Cortland Red Dragons,000000,
+cfb,3236,NYER,SUNY Erie Kats,,
+cfb,2951,NYMT,SUNY Maritime Privateers,000000,
+cfb,3110,NYMS,SUNY Morrisville Mustangs,000000,
+cfb,2529,SHU,Sacred Heart Pioneers,A40012,C29472
+cfb,2830,SANS,Saint Anselm Hawks,000000,
+cfb,2831,SFIN,Saint Francis (IN) Cougars,000000,
+cfb,2598,SFPA,Saint Francis Red Flash,A20012,
+cfb,2600,STJM,Saint John's (MN) Johnnies,CE153E,7BAED5
+cfb,2614,SVC,Saint Vincent Bearcats,000000,
+cfb,2615,STX,Saint Xavier Cougars,000000,
+cfb,2532,SAL,Salisbury Sea Gulls,8B0E04,FDB913
+cfb,2776,SALV,Salve Regina Seahawks,000000,
+cfb,2534,SHSU,Sam Houston Bearkats,F56423,FFFFFF
+cfb,2535,SAM,Samford Bulldogs,005485,BC0023
+cfb,2542,SAV,Savannah State Tigers,280298,F78F1E
+cfb,2553,SEWA,Sewanee Tigers,000000,
+cfb,2551,SHAW,Shaw Bears,000000,
+cfb,2828,SHEN,Shenandoah Hornets,000000,
+cfb,2974,SHEP,Shepherd Rams,000000,
+cfb,2559,SHIP,Shippensburg Raiders,000000,
+cfb,2560,SHOU,Shorter Hawks,000000,
+cfb,2562,SHTU,Siena Heights Saints,000000,
+cfb,129758,SUCA,Simpson (CA) Red Hawks,,
+cfb,2564,SCIA,Simpson (IA) Storm,B20838,F0B310
+cfb,2894,SFU,Sioux Falls Cougars,000000,
+cfb,2579,SC,South Carolina Gamecocks,73000A,000000
+cfb,2569,SCST,South Carolina State Bulldogs,7D1315,104897
+cfb,2571,SDST,South Dakota State Jackrabbits,0033A0,FFD100
+cfb,2546,SEMO,Southeast Missouri State Redhawks,C8102E,000000
+cfb,2568,SAR,Southern Arkansas Muleriders,000000,
+cfb,2583,SCTS,Southern Connecticut State Owls,000000,
+cfb,2582,SOU,Southern Jaguars,004B97,FFC82D
+cfb,2572,USM,Southern Miss Golden Eagles,FFC72C,231F20
+cfb,2584,SOR,Southern Oregon Raiders,,
+cfb,2896,SOVA,Southern Virginia Knights,000000,
+cfb,2586,SWBU,Southwest Baptist Bearcats,000000,
+cfb,2587,SWMS,Southwest Minnesota State Mustangs,000000,
+cfb,2927,SOSU,Southwestern Oklahoma State Bulldogs,000000,
+cfb,2588,SWU,Southwestern U Pirates,000000,FFCD00
+cfb,2591,STAM,St. Ambrose Fighting Bees,000000,
+cfb,111610,STAU,St. Andrews Knights,,
+cfb,2595,SFIL,St. Francis (IL) Fighting Saints,000000,
+cfb,2779,USL,St. Lawrence Saints,000000,
+cfb,2832,STNC,St. Norbert Green Knights,000000,
+cfb,3254,UFFL,St. Petersburg Glory Eagles,,
+cfb,2900,STMN,St. Thomas Tommies,000000,
+cfb,2617,SFA,Stephen F. Austin Lumberjacks,393996,BEC0C2
+cfb,2619,STBK,Stony Brook Seawolves,990000,
+cfb,2834,SRST,Sul Ross State Lobos,000000,
+cfb,2628,TCU,TCU Horned Frogs,4D1979,FFFFFF
+cfb,2627,TAR,Tarleton State Texans,000000,
+cfb,2634,TNST,Tennessee State Tigers,171796,F0F0F0
+cfb,2635,TNTC,Tennessee Tech Golden Eagles,5A4099,FFDE00
+cfb,2633,TENN,Tennessee Volunteers,FF8200,FFFFFF
+cfb,2658,TAMK,Texas A&M-Kingsville Javelinas,000000,
+cfb,2637,TXCL,Texas College Steers,,
+cfb,2639,TXLU,Texas Lutheran Bulldogs,FDBE10,000000
+cfb,2640,TXSO,Texas Southern Tigers,860038,FFFFFF
+cfb,2641,TTU,Texas Tech Red Raiders,DA291C,000000
+cfb,2643,CIT,The Citadel Bulldogs,7BADD3,002856
+cfb,2644,THI,Thiel Tomcats,000000,
+cfb,2646,TMOR,Thomas More Saints,000000,
+cfb,134000,THO,Thomas Night Hawks,,
+cfb,2838,TIFF,Tiffin Dragons,000000,
+cfb,2649,TOL,Toledo Rockets,0B2240,FFCD00
+cfb,2651,TRNE,Trine Thunder,000000,
+cfb,2977,TCCT,Trinity (CT) Bantams,032D58,FECD01
+cfb,3214,TBIB,Trinity Bible Lions,,
+cfb,2653,TROY,Troy Trojans,862633,B1B1B1
+cfb,3237,HVCC,Troy Vikings,,
+cfb,2654,TRST,Truman State Bulldogs,000000,
+cfb,2655,TULN,Tulane Green Wave,006747,418FDE
+cfb,2839,TUSC,Tusculum Pioneers,F2682A,000000
+cfb,2657,TUSK,Tuskegee Golden Tigers,000000,
+cfb,2882,UNCP,UNC Pembroke Braves,000000,
+cfb,2630,UTM,UT Martin Skyhawks,FF6700,102A5C
+cfb,110243,UTPB,UT Permian Basin Falcons,,
+cfb,2638,UTEP,UTEP Miners,FF8200,041E42
+cfb,2636,UTSA,UTSA Roadrunners,0C2340,F15A22
+cfb,2842,UVAW,UVA Wise Cavaliers,E30000,000000
+cfb,3212,UNAM,University of Mexico MEXICO U,,
+cfb,2667,URSN,Ursinus Bears,98012E,FCB034
+cfb,3101,UTU,Utah Tech Trailblazers,000000,
+cfb,2678,VMI,VMI Keydets,AE122A,000000
+cfb,2673,VALD,Valdosta State Blazers,DD1A32,000000
+cfb,2674,VAL,Valparaiso Beacons,794500,
+cfb,2676,VUU,Virginia Union Panthers,000000,
+cfb,2749,WPI,WPI Engineers,000000,
+cfb,2706,WVUT,WVU Tech Golden Bears,000000,
+cfb,2681,WAG,Wagner Seahawks,00483A,FFFFFF
+cfb,3080,WLDF,Waldorf Warriors,000000,
+cfb,2682,WLSH,Walsh Cavaliers,000000,
+cfb,2683,WRNR,Warner Royals,,
+cfb,2685,WTBG,Wartburg Knights,F5822B,000000
+cfb,2687,WSBN,Washburn Ichabods,000000,
+cfb,2686,W&J,Washington & Jefferson Presidents,000000,
+cfb,2688,W&L,Washington and Lee Generals,000399,D8D8D8
+cfb,2844,WSNE,Wayne State (NE) Wildcats,000000,
+cfb,2845,WAYN,Waynesburg Yellow Jackets,000000,
+cfb,2691,WINT,Webber International Warriors,BF2F38,909090
+cfb,2692,WEB,Weber State Wildcats,18005A,EBEBEB
+cfb,2695,UWA,West Alabama Tigers,D31D33,FFFFFF
+cfb,110242,UWF,West Florida Argonauts,,
+cfb,2698,WGA,West Georgia Wolves,0033A1,DB1A21
+cfb,2699,WLU,West Liberty Hilltoppers,000000,
+cfb,3211,FAI,West Memphis Crusaders,,
+cfb,2704,WTAM,West Texas A&M Buffaloes,000000,
+cfb,2707,WVSU,West Virginia State Yellow Jackets,000000,
+cfb,2717,WCU,Western Carolina Catamounts,492F91,BF9E70
+cfb,2714,WCOL,Western Colorado Mountaineers,000000,
+cfb,2843,WCSU,Western Connecticut State Wolves,002857,FFFFFF
+cfb,2710,WIU,Western Illinois Leathernecks,4E1E8A,FFC90A
+cfb,2711,WMU,Western Michigan Broncos,532E1F,F1C500
+cfb,2702,WNE,Western New England Golden Bears,000000,
+cfb,2703,WNMU,Western New Mexico Mustangs,000000,
+cfb,2848,WORU,Western Oregon Wolves,000000,
+cfb,2909,WFST,Westfield State Owls,1B509E,000000
+cfb,134087,WGCU,Westgate Christian Ravens,,
+cfb,2849,WCPA,Westminster (PA) Titans,000000,
+cfb,112335,WHLG,Wheeling Cardinals,,
+cfb,2850,WHTR,Whittier Poets,4A217B,B29547
+cfb,2721,WHIW,Whitworth Pirates,930036,000000
+cfb,2725,WIDE,Widener Pride,0056BA,FDC743
+cfb,2930,WLMT,Willamette Bearcats,960A2C,AB9E76
+cfb,2729,W&M,William & Mary Tribe,115740,F0B323
+cfb,2911,WJC,William Jewell Cardinals,000000,
+cfb,2970,WPU,William Paterson Pioneers,000000,F57B21
+cfb,2912,WPEN,William Penn Statesmen,000000,
+cfb,129741,WLWD,William Woods Owls,,
+cfb,2731,WLM,Williams Ephs,500082,FFBE0A
+cfb,3130,WMSN,Williamson Mechanics,000000,
+cfb,2733,WCOH,Wilmington (OH) Fightin' Quakers,000000,
+cfb,2851,WNST,Winona State Warriors,000000,
+cfb,2736,WSSU,Winston-Salem State Rams,BB0100,
+cfb,2738,UWEC,Wisconsin Eau Claire Blugolds,000000,
+cfb,2740,UWL,Wisconsin La Crosse Eagles,000000,
+cfb,2741,WLC,Wisconsin Lutheran Warriors,006241,000000
+cfb,2723,UWRF,Wisconsin River Falls Falcons,000000,
+cfb,2743,UWSP,Wisconsin Stevens Point Pointers,000000,
+cfb,2744,UWST,Wisconsin Stout Blue Devils,000000,
+cfb,2745,UWW,Wisconsin Whitewater Warhawks,000000,
+cfb,2746,WITT,Wittenberg Tigers,000000,
+cfb,2747,WOF,Wofford Terriers,533B23,F0F0F0
+cfb,2748,WOO,Wooster Fighting Scots,000000,
+cfb,2751,WYO,Wyoming Cowboys,492F24,FFC425
+cfb,2754,YSU,Youngstown State Penguins,E51936,690717
+cbb,2000,ACU,Abilene Christian Wildcats,592D82,B1B3B3
+cbb,2005,AF,Air Force Falcons,003594,FFFFFF
+cbb,2006,AKR,Akron Zips,041E42,C5B783
+cbb,2010,AAMU,Alabama A&M Bulldogs,790000,FFFFFF
+cbb,333,ALA,Alabama Crimson Tide,9E1B32,FFFFFF
+cbb,2011,ALST,Alabama State Hornets,E9A900,0A0A0A
+cbb,2016,ALCN,Alcorn State Braves,4B0058,46166A
+cbb,44,AMER,American University Eagles,C41130,C8102E
+cbb,2026,APP,App State Mountaineers,000000,FFCD00
+cbb,9,ASU,Arizona State Sun Devils,FFC627,8C1D40
+cbb,12,ARIZ,Arizona Wildcats,CC0033,003366
+cbb,8,ARK,Arkansas Razorbacks,A32136,FFFFFF
+cbb,2032,ARST,Arkansas State Red Wolves,CC092F,000000
+cbb,2029,UAPB,Arkansas-Pine Bluff Golden Lions,E0AA0F,EAAA00
+cbb,349,ARMY,Army Black Knights,000000,D3BC8D
+cbb,2,AUB,Auburn Tigers,002B5C,F26522
+cbb,2046,APSU,Austin Peay Governors,8E0B0B,
+cbb,2050,BALL,Ball State Cardinals,BA0C2F,FFFFFF
+cbb,239,BAY,Baylor Bears,154734,FFB81C
+cbb,91,BELL,Bellarmine Knights,000000,
+cbb,2057,BEL,Belmont Bruins,182142,C9262D
+cbb,2065,BCU,Bethune-Cookman Wildcats,7B1831,E9AA12
+cbb,2066,BING,Binghamton Bearcats,00614A,F0F0F0
+cbb,68,BOIS,Boise State Broncos,0033A0,D64309
+cbb,103,BC,Boston College Eagles,8C2232,DBCCA6
+cbb,104,BU,Boston University Terriers,CC0000,FFFFFF
+cbb,189,BGSU,Bowling Green Falcons,FD5000,4F2C1D
+cbb,71,BRAD,Bradley Braves,B70002,C0C0C0
+cbb,225,BRWN,Brown Bears,411E09,949300
+cbb,2803,BRY,Bryant Bulldogs,000000,9F8343
+cbb,2083,BUCK,Bucknell Bison,000060,00316E
+cbb,2084,BUF,Buffalo Bulls,005BBB,FFFFFF
+cbb,2086,BTLR,Butler Bulldogs,0D1361,00A3E0
+cbb,252,BYU,BYU Cougars,0047BA,002E5D
+cbb,13,CP,Cal Poly Mustangs,1E4D2B,EED897
+cbb,2934,CSUB,Cal State Bakersfield Roadrunners,003BAB,
+cbb,2239,CSUF,Cal State Fullerton Titans,003767,FF8300
+cbb,2463,CSUN,Cal State Northridge Matadors,B50000,
+cbb,2856,CBU,California Baptist Lancers,000080,
+cbb,25,CAL,California Golden Bears,041E42,FFC72C
+cbb,2097,CAM,Campbell Fighting Camels,000000,
+cbb,2099,CAN,Canisius Golden Griffins,004A81,DDA50F
+cbb,2110,CARK,Central Arkansas Bears,A7A9AC,8E959A
+cbb,2115,CCSU,Central Connecticut Blue Devils,1B49A2,D1D5D8
+cbb,2117,CMU,Central Michigan Chippewas,4C0027,FBAB18
+cbb,232,COFC,Charleston Cougars,7A2531,9E8959
+cbb,2127,CHSO,Charleston Southern Buccaneers,2E3192,DED090
+cbb,2429,CLT,Charlotte 49ers,005035,A49665
+cbb,236,UTC,Chattanooga Mocs,00386B,DCA71D
+cbb,2130,CHST,Chicago State Cougars,006700,
+cbb,2132,CIN,Cincinnati Bearcats,000000,E00122
+cbb,228,CLEM,Clemson Tigers,F56600,FFFFFF
+cbb,325,CLE,Cleveland State Vikings,006633,231F20
+cbb,324,CCU,Coastal Carolina Chanticleers,006F71,A27752
+cbb,2142,COLG,Colgate Raiders,821019,FFFFFF
+cbb,38,COLO,Colorado Buffaloes,CFB87C,000000
+cbb,36,CSU,Colorado State Rams,004C23,C8C372
+cbb,171,COLU,Columbia Lions,7BA4DB,183863
+cbb,2154,COPP,Coppin State Eagles,2E3192,FFD204
+cbb,172,COR,Cornell Big Red,B31B1B,FFFFFF
+cbb,156,CREI,Creighton Bluejays,005CA9,6CADDE
+cbb,159,DART,Dartmouth Big Green,005730,000000
+cbb,2166,DAV,Davidson Wildcats,000000,E51837
+cbb,2168,DAY,Dayton Flyers,004B8D,FFFFFF
+cbb,48,DEL,Delaware Blue Hens,00539F,FFD200
+cbb,2169,DSU,Delaware State Hornets,009CDB,D51C28
+cbb,2172,DEN,Denver Pioneers,98002E,A8996E
+cbb,305,DEP,DePaul Blue Demons,2D649C,CE1125
+cbb,2174,DETM,Detroit Mercy Titans,165B9E,D31733
+cbb,2181,DRKE,Drake Bulldogs,005596,BEC0C2
+cbb,2182,DREX,Drexel Dragons,020260,FFD65A
+cbb,150,DUKE,Duke Blue Devils,00539B,FFFFFF
+cbb,2184,DUQ,Duquesne Dukes,002D62,B90B2E
+cbb,151,ECU,East Carolina Pirates,582C83,FFC72C
+cbb,2193,ETSU,East Tennessee State Buccaneers,002D61,FFC423
+cbb,2837,ETAM,East Texas A&M Lions,000000,
+cbb,2197,EIU,Eastern Illinois Panthers,000000,BEBAB9
+cbb,2198,EKU,Eastern Kentucky Colonels,660819,F0F0F0
+cbb,2199,EMU,Eastern Michigan Eagles,006938,FFFFFF
+cbb,331,EWU,Eastern Washington Eagles,A10022,ABB4BC
+cbb,2210,ELON,Elon Phoenix,020303,B59A57
+cbb,339,EVAN,Evansville Purple Aces,663399,EF6F00
+cbb,2217,FAIR,Fairfield Stags,000000,EBEBEB
+cbb,161,FDU,Fairleigh Dickinson Knights,72293C,28334A
+cbb,50,FAMU,Florida A&M Rattlers,F89728,00843D
+cbb,2226,FAU,Florida Atlantic Owls,003366,CC0000
+cbb,57,FLA,Florida Gators,0021A5,FA4616
+cbb,526,FGCU,Florida Gulf Coast Eagles,00885A,076C3B
+cbb,2229,FIU,Florida International Panthers,091F3F,C3993F
+cbb,52,FSU,Florida State Seminoles,782F40,CEB888
+cbb,2230,FOR,Fordham Rams,830032,909090
+cbb,278,FRES,Fresno State Bulldogs,B1102B,13284C
+cbb,231,FUR,Furman Paladins,582C83,FFFFFF
+cbb,2241,GWEB,Gardner-Webb Runnin' Bulldogs,C12535,909090
+cbb,2244,GMU,George Mason Patriots,016600,ECB010
+cbb,45,GW,George Washington Revolutionaries,002843,E8D2A1
+cbb,46,GTWN,Georgetown Hoyas,110E42,001C58
+cbb,61,UGA,Georgia Bulldogs,BA0C2F,2C2A29
+cbb,290,GASO,Georgia Southern Eagles,041E42,A3AAAE
+cbb,2247,GAST,Georgia State Panthers,0039A6,FFFFFF
+cbb,59,GT,Georgia Tech Yellow Jackets,B3A369,FFFFFF
+cbb,2250,GONZ,Gonzaga Bulldogs,041E42,C8102E
+cbb,2755,GRAM,Grambling Tigers,EE8601,FFD10A
+cbb,2253,GCU,Grand Canyon Lopes,522398,FFFFFF
+cbb,2739,GB,Green Bay Phoenix,006633,FFFFFF
+cbb,2261,HAMP,Hampton Pirates,0067AC,
+cbb,108,HARV,Harvard Crimson,990000,DBDBDB
+cbb,62,HAW,Hawai'i Rainbow Warriors,005737,000000
+cbb,2272,HPU,High Point Panthers,330072,FFFFFF
+cbb,2275,HOF,Hofstra Pride,003594,FFC72C
+cbb,107,HC,Holy Cross Crusaders,582C83,FFFFFF
+cbb,2277,HCU,Houston Christian Huskies,00539C,
+cbb,248,HOU,Houston Cougars,C8102E,FFFFFF
+cbb,47,HOW,Howard Bison,003A63,E51937
+cbb,304,IDST,Idaho State Bengals,EF8C00,E9A126
+cbb,70,IDHO,Idaho Vandals,000000,8C6E4A
+cbb,356,ILL,Illinois Fighting Illini,FF5F05,13294B
+cbb,2287,ILST,Illinois State Redbirds,CE1126,FFE716
+cbb,2916,UIW,Incarnate Word Cardinals,000000,080808
+cbb,84,IU,Indiana Hoosiers,970310,FFFFFF
+cbb,282,INST,Indiana State Sycamores,00669A,F0F0F0
+cbb,314,IONA,Iona Gaels,6F2C3E,F0AB00
+cbb,2294,IOWA,Iowa Hawkeyes,231F20,FCD116
+cbb,66,ISU,Iowa State Cyclones,AE192D,FFC72A
+cbb,85,IUIN,IU Indianapolis Jaguars,A81F30,D59F0F
+cbb,2296,JKST,Jackson State Tigers,123297,B5B7BA
+cbb,294,JAX,Jacksonville Dolphins,00523E,
+cbb,55,JXST,Jacksonville State Gamecocks,CC0000,000000
+cbb,256,JMU,James Madison Dukes,450084,CBB677
+cbb,140,KC,Kansas City Roos,004B87,FFC72C
+cbb,2305,KU,Kansas Jayhawks,0051BA,E8000D
+cbb,2306,KSU,Kansas State Wildcats,330A57,E2E3E4
+cbb,338,KENN,Kennesaw State Owls,FDBB30,0B1315
+cbb,2309,KENT,Kent State Golden Flashes,002664,EAAB00
+cbb,96,UK,Kentucky Wildcats,0033A0,FFFFFF
+cbb,2325,LAS,La Salle Explorers,003356,FFCE00
+cbb,322,LAF,Lafayette Leopards,790000,A59474
+cbb,2320,LAM,Lamar Cardinals,000000,EBEBEB
+cbb,2330,LEM,Le Moyne Dolphins,,
+cbb,2329,LEH,Lehigh Mountain Hawks,6C2B2A,B69E70
+cbb,2335,LIB,Liberty Flames,0A254E,B72025
+cbb,2815,LIN,Lindenwood Lions,000000,
+cbb,288,LIP,Lipscomb Bisons,20366C,F6B734
+cbb,2031,LR,Little Rock Trojans,AD0000,898D8F
+cbb,299,LBSU,Long Beach State Beach,000000,F1F2F3
+cbb,112358,LIU,Long Island University Sharks,50C9F7,FFBF00
+cbb,2344,LONG,Longwood Lancers,003273,9EA2A3
+cbb,309,UL,Louisiana Ragin' Cajuns,CE181E,000000
+cbb,2348,LT,Louisiana Tech Bulldogs,003087,CB333B
+cbb,97,LOU,Louisville Cardinals,C9001F,FFFFFF
+cbb,2350,LUC,Loyola Chicago Ramblers,9D1244,
+cbb,2352,L-MD,Loyola Maryland Greyhounds,76A7A0,C9CBCA
+cbb,2351,LMU,Loyola Marymount Lions,880029,00345B
+cbb,2443,NOLA,LSU New Orleans Privateers,461D7C,FDD023
+cbb,99,LSU,LSU Tigers,461D76,FDD023
+cbb,311,ME,Maine Black Bears,127DBE,
+cbb,2363,MAN,Manhattan Jaspers,4F8537,B5B7BA
+cbb,2368,MRST,Marist Red Foxes,E53730,F0F0F0
+cbb,269,MARQ,Marquette Golden Eagles,003366,FFCC00
+cbb,276,MRSH,Marshall Thundering Herd,00B140,000000
+cbb,2379,UMES,Maryland Eastern Shore Hawks,5C2301,B5B7BA
+cbb,120,MD,Maryland Terrapins,CE1126,FFFFFF
+cbb,113,MASS,Massachusetts Minutemen,881C1C,FFFFFF
+cbb,2377,MCN,McNeese Cowboys,00529C,FFD204
+cbb,235,MEM,Memphis Tigers,004991,8E908F
+cbb,2382,MER,Mercer Bears,FF7F29,080808
+cbb,2385,MERC,Mercyhurst Lakers,000000,
+cbb,2771,MRMK,Merrimack Warriors,2F4F93,E8C535
+cbb,193,M-OH,Miami (OH) RedHawks,C41230,FFFFFF
+cbb,2390,MIA,Miami Hurricanes,F47423,035131
+cbb,127,MSU,Michigan State Spartans,173F35,FFFFFF
+cbb,130,MICH,Michigan Wolverines,00274C,FFCB05
+cbb,2393,MTSU,Middle Tennessee Blue Raiders,036EB7,FFFFFF
+cbb,270,MILW,Milwaukee Panthers,000000,FFC20E
+cbb,135,MINN,Minnesota Golden Gophers,5E0A2F,FAB41C
+cbb,344,MSST,Mississippi State Bulldogs,5D1725,C1C6C8
+cbb,2400,MVSU,Mississippi Valley State Delta Devils,005328,CF2D34
+cbb,2623,MOST,Missouri State Bears,5E0009,FFFFFF
+cbb,142,MIZ,Missouri Tigers,F1B82D,000000
+cbb,2405,MONM,Monmouth Hawks,051844,
+cbb,149,MONT,Montana Grizzlies,751D4A,666666
+cbb,147,MTST,Montana State Bobcats,00205C,BC955C
+cbb,2413,MORE,Morehead State Eagles,094FA3,FED91A
+cbb,2415,MORG,Morgan State Bears,014786,F47937
+cbb,116,MSM,Mount St. Mary's Mountaineers,005596,EBEBEB
+cbb,93,MUR,Murray State Racers,002148,000E00
+cbb,2426,NAVY,Navy Midshipmen,00225B,B5A67C
+cbb,152,NCSU,NC State Wolfpack,CC0000,FFFFFF
+cbb,158,NEB,Nebraska Cornhuskers,E31937,FFFFFF
+cbb,2440,NEV,Nevada Wolf Pack,041E42,8A8D8F
+cbb,160,UNH,New Hampshire Wildcats,004990,C3C4C6
+cbb,2441,NHVN,New Haven Chargers,041E42,FFC425
+cbb,167,UNM,New Mexico Lobos,BA0C2F,A7A8AA
+cbb,166,NMSU,New Mexico State Aggies,7E141B,231F20
+cbb,315,NIA,Niagara Purple Eagles,69207E,F0F0F0
+cbb,2447,NICH,Nicholls Colonels,C41230,F0F0F0
+cbb,2885,NJIT,NJIT Highlanders,EE3024,DF3E2E
+cbb,2450,NORF,Norfolk State Spartans,0C8968,FDB813
+cbb,2453,UNA,North Alabama Lions,663399,
+cbb,2448,NCAT,North Carolina A&T Aggies,0505AA,004684
+cbb,2428,NCCU,North Carolina Central Eagles,880023,C2C3C0
+cbb,153,UNC,North Carolina Tar Heels,7BAFD4,13294B
+cbb,155,UND,North Dakota Fighting Hawks,00A26B,C2C3C0
+cbb,2449,NDSU,North Dakota State Bison,01402A,FFFFFF
+cbb,2454,UNF,North Florida Ospreys,004B8D,BABCBE
+cbb,249,UNT,North Texas Mean Green,068F33,FFFFFF
+cbb,111,NE,Northeastern Huskies,CC0001,C2C3C0
+cbb,2464,NAU,Northern Arizona Lumberjacks,003976,1B3069
+cbb,2458,UNCO,Northern Colorado Bears,13558D,FFC533
+cbb,2459,NIU,Northern Illinois Huskies,C8102E,000000
+cbb,2460,UNI,Northern Iowa Panthers,473282,FFFFFF
+cbb,94,NKU,Northern Kentucky Norse,FFC82E,000000
+cbb,2466,NWST,Northwestern State Demons,492F91,ED6118
+cbb,77,NU,Northwestern Wildcats,492F92,FFFFFF
+cbb,87,ND,Notre Dame Fighting Irish,062340,C99700
+cbb,2473,OAK,Oakland Golden Grizzlies,04091C,BC955C
+cbb,195,OHIO,Ohio Bobcats,154734,FFFFFF
+cbb,194,OSU,Ohio State Buckeyes,BA0C2F,A8ADB4
+cbb,201,OU,Oklahoma Sooners,990000,FFFFFF
+cbb,197,OKST,Oklahoma State Cowboys,FE5C00,000000
+cbb,295,ODU,Old Dominion Monarchs,003768,A1D2F1
+cbb,145,MISS,Ole Miss Rebels,13294B,CF142B
+cbb,2437,OMA,Omaha Mavericks,E3193E,474648
+cbb,198,ORU,Oral Roberts Golden Eagles,002462,DAC792
+cbb,2483,ORE,Oregon Ducks,00934B,FFF41B
+cbb,204,ORST,Oregon State Beavers,DC4405,000000
+cbb,279,PAC,Pacific Tigers,F47820,C2C3C0
+cbb,213,PSU,Penn State Nittany Lions,061440,FFFFFF
+cbb,219,PENN,Pennsylvania Quakers,082A74,A6163D
+cbb,2492,PEPP,Pepperdine Waves,003A72,DC762F
+cbb,221,PITT,Pittsburgh Panthers,003594,FFB81C
+cbb,2501,PORT,Portland Pilots,330072,A8B3BA
+cbb,2502,PRST,Portland State Vikings,00311E,EBEBEB
+cbb,2504,PV,Prairie View A&M Panthers,582C83,EAAA00
+cbb,2506,PRES,Presbyterian Blue Hose,194896,990134
+cbb,163,PRIN,Princeton Tigers,000000,FF6000
+cbb,2507,PROV,Providence Friars,000000,A3A19E
+cbb,2509,PUR,Purdue Boilermakers,CEB888,000000
+cbb,2870,PFW,Purdue Fort Wayne Mastodons,CFB991,000000
+cbb,2511,QUC,Queens University Royals,192C66,857040
+cbb,2514,QUIN,Quinnipiac Bobcats,041B43,
+cbb,2515,RAD,Radford Highlanders,BC1515,C2C3C0
+cbb,227,URI,Rhode Island Rams,091F3F,5AB3E8
+cbb,242,RICE,Rice Owls,00205B,C1C6C8
+cbb,257,RICH,Richmond Spiders,9E0712,B90B2E
+cbb,2520,RID,Rider Broncs,A80532,EBEBEB
+cbb,2523,RMU,Robert Morris Colonials,00214D,A21D2B
+cbb,164,RUTG,Rutgers Scarlet Knights,CE0E2D,FFFFFF
+cbb,16,SAC,Sacramento State Hornets,00573C,CDB97D
+cbb,2529,SHU,Sacred Heart Pioneers,A40012,C29472
+cbb,2603,JOES,Saint Joseph's Hawks,9E1B32,6C6F70
+cbb,139,SLU,Saint Louis Billikens,00539C,EBEBEB
+cbb,2608,SMC,Saint Mary's Gaels,D80024,003057
+cbb,2612,SPU,Saint Peter's Peacocks,004CC2,
+cbb,2534,SHSU,Sam Houston Bearkats,F56423,FFFFFF
+cbb,2535,SAM,Samford Bulldogs,005485,BC0023
+cbb,21,SDSU,San Diego State Aztecs,A6192E,000000
+cbb,301,USD,San Diego Toreros,2F99D4,2F99D4
+cbb,2539,SF,San Francisco Dons,005A36,FFFFFF
+cbb,23,SJSU,San José State Spartans,0038A8,FFB81A
+cbb,2541,SCU,Santa Clara Broncos,690B0B,101010
+cbb,2545,SELA,SE Louisiana Lions,215732,FFC72C
+cbb,2547,SEA,Seattle U Redhawks,BF2E1A,C2C3C0
+cbb,2550,HALL,Seton Hall Pirates,0857B1,8A8D8F
+cbb,2561,SIE,Siena Saints,037961,EEA60F
+cbb,2565,SIUE,SIU Edwardsville Cougars,EB1C23,080808
+cbb,2567,SMU,SMU Mustangs,A80000,0033A1
+cbb,6,USA,South Alabama Jaguars,00205B,BF0D3E
+cbb,2579,SC,South Carolina Gamecocks,73000A,000000
+cbb,2569,SCST,South Carolina State Bulldogs,7D1315,104897
+cbb,2908,UPST,South Carolina Upstate Spartans,008545,000000
+cbb,233,SDAK,South Dakota Coyotes,CD1241,F0F0F0
+cbb,2571,SDST,South Dakota State Jackrabbits,0033A0,FFD100
+cbb,58,USF,South Florida Bulls,006747,CFC493
+cbb,2546,SEMO,Southeast Missouri State Redhawks,C8102E,000000
+cbb,79,SIU,Southern Illinois Salukis,85283D,C2C3C0
+cbb,88,USI,Southern Indiana Screaming Eagles,,
+cbb,2582,SOU,Southern Jaguars,004B97,FFC82D
+cbb,2572,USM,Southern Miss Golden Eagles,FFC72C,231F20
+cbb,253,SUU,Southern Utah Thunderbirds,C72026,000000
+cbb,179,SBU,St. Bonaventure Bonnies,70261D,
+cbb,2599,SJU,St. John's Red Storm,D10000,101010
+cbb,2900,STMN,St. Thomas Tommies,000000,
+cbb,24,STAN,Stanford Cardinal,8C1515,FFFFFF
+cbb,2617,SFA,Stephen F. Austin Lumberjacks,393996,BEC0C2
+cbb,56,STET,Stetson Hatters,0A5640,56854E
+cbb,284,STO,Stonehill Skyhawks,000000,
+cbb,2619,STBK,Stony Brook Seawolves,990000,
+cbb,183,SYR,Syracuse Orange,000E54,FF431B
+cbb,2627,TAR,Tarleton State Texans,000000,
+cbb,2628,TCU,TCU Horned Frogs,4D1979,FFFFFF
+cbb,218,TEM,Temple Owls,A41E35,FFFFFF
+cbb,2634,TNST,Tennessee State Tigers,171796,F0F0F0
+cbb,2635,TNTC,Tennessee Tech Golden Eagles,5A4099,FFDE00
+cbb,2633,TENN,Tennessee Volunteers,FF8200,FFFFFF
+cbb,245,TA&M,Texas A&M Aggies,500000,FFFFFF
+cbb,357,AMCC,Texas A&M-Corpus Christi Islanders,0067C5,007F3E
+cbb,251,TEX,Texas Longhorns,AF5C37,FFFFFF
+cbb,2640,TXSO,Texas Southern Tigers,860038,FFFFFF
+cbb,326,TXST,Texas State Bobcats,501214,6A5638
+cbb,2641,TTU,Texas Tech Red Raiders,DA291C,000000
+cbb,2643,CIT,The Citadel Bulldogs,7BADD3,002856
+cbb,2649,TOL,Toledo Rockets,0B2240,FFCD00
+cbb,119,TOW,Towson Tigers,FFC229,
+cbb,2653,TROY,Troy Trojans,862633,B1B1B1
+cbb,2655,TULN,Tulane Green Wave,006747,418FDE
+cbb,202,TLSA,Tulsa Golden Hurricane,003595,D0B787
+cbb,5,UAB,UAB Blazers,1A5632,FDB913
+cbb,399,UALB,UAlbany Great Danes,3D2777,FFFFFF
+cbb,302,UCD,UC Davis Aggies,002855,C3C4C6
+cbb,300,UCI,UC Irvine Anteaters,002B5C,FEC52E
+cbb,27,UCR,UC Riverside Highlanders,14234F,
+cbb,28,UCSD,UC San Diego Tritons,000000,FFCD00
+cbb,2540,UCSB,UC Santa Barbara Gauchos,1E1840,FEBC11
+cbb,2116,UCF,UCF Knights,000000,B4A169
+cbb,26,UCLA,UCLA Bruins,2774AE,F2A900
+cbb,41,CONN,UConn Huskies,0C2340,A2AAAD
+cbb,82,UIC,UIC Flames,001E62,D50032
+cbb,2433,ULM,UL Monroe Warhawks,840029,FDB913
+cbb,2349,UML,UMass Lowell River Hawks,00529C,CF1F2F
+cbb,2378,UMBC,UMBC Retrievers,000000,AD860A
+cbb,2427,UNCA,UNC Asheville Bulldogs,003DA5,FFFFFF
+cbb,2430,UNCG,UNC Greensboro Spartans,003559,FFD90A
+cbb,350,UNCW,UNC Wilmington Seahawks,00665E,FFDA00
+cbb,2439,UNLV,UNLV Rebels,CF0A2C,CAC8C8
+cbb,30,USC,USC Trojans,9D2235,FFC72C
+cbb,250,UTA,UT Arlington Mavericks,004B7C,F58024
+cbb,2630,UTM,UT Martin Skyhawks,FF6700,102A5C
+cbb,292,RGV,UT Rio Grande Valley Vaqueros,DC6000,E1732D
+cbb,328,USU,Utah State Aggies,0F2439,FFFFFF
+cbb,3101,UTU,Utah Tech Trailblazers,000000,
+cbb,254,UTAH,Utah Utes,BE0000,FFFFFF
+cbb,3084,UVU,Utah Valley Wolverines,004812,E1C736
+cbb,2638,UTEP,UTEP Miners,FF8200,041E42
+cbb,2636,UTSA,UTSA Roadrunners,0C2340,F15A22
+cbb,2674,VAL,Valparaiso Beacons,794500,
+cbb,238,VAN,Vanderbilt Commodores,000000,CFAE70
+cbb,2670,VCU,VCU Rams,FFAF00,000000
+cbb,261,UVM,Vermont Catamounts,154734,FFC72C
+cbb,222,VILL,Villanova Wildcats,00205B,13B5EA
+cbb,258,UVA,Virginia Cavaliers,232D4B,F84C1E
+cbb,259,VT,Virginia Tech Hokies,6A2C3E,CF4520
+cbb,2678,VMI,VMI Keydets,AE122A,000000
+cbb,2681,WAG,Wagner Seahawks,00483A,FFFFFF
+cbb,154,WAKE,Wake Forest Demon Deacons,CEB888,2C2A29
+cbb,264,WASH,Washington Huskies,33006F,E8D3A2
+cbb,265,WSU,Washington State Cougars,A60F2D,4D4D4D
+cbb,2692,WEB,Weber State Wildcats,18005A,EBEBEB
+cbb,2697,UWF,West Florida Argonauts,087DC2,03B186
+cbb,2698,WGA,West Georgia Wolves,0033A1,DB1A21
+cbb,277,WVU,West Virginia Mountaineers,EAAA00,002855
+cbb,2717,WCU,Western Carolina Catamounts,492F91,BF9E70
+cbb,2710,WIU,Western Illinois Leathernecks,4E1E8A,FFC90A
+cbb,98,WKU,Western Kentucky Hilltoppers,E13A3E,FFFFFF
+cbb,2711,WMU,Western Michigan Broncos,532E1F,F1C500
+cbb,2724,WICH,Wichita State Shockers,FFCD00,27251F
+cbb,2729,W&M,William & Mary Tribe,115740,F0B323
+cbb,2737,WIN,Winthrop Eagles,9E0B0E,FDB41E
+cbb,275,WIS,Wisconsin Badgers,A00000,FFFFFF
+cbb,2747,WOF,Wofford Terriers,533B22,F0F0F0
+cbb,2750,WRST,Wright State Raiders,CBA052,CBA052
+cbb,2751,WYO,Wyoming Cowboys,492F24,FFC425
+cbb,2752,XAV,Xavier Musketeers,21304E,A5A7A8
+cbb,43,YALE,Yale Bulldogs,004A81,286DC0
+cbb,2754,YSU,Youngstown State Penguins,E51935,690717
+wcbb,2000,ACU,Abilene Christian Wildcats,592D82,B1B3B3
+wcbb,2005,AF,Air Force Falcons,003594,FFFFFF
+wcbb,2006,AKR,Akron Zips,041E42,C5B783
+wcbb,2010,AAMU,Alabama A&M Bulldogs,790000,FFFFFF
+wcbb,333,ALA,Alabama Crimson Tide,9E1B32,FFFFFF
+wcbb,2011,ALST,Alabama State Lady Hornets,E9A900,0A0A0A
+wcbb,2016,ALCN,Alcorn State Lady Braves,4B0058,46166A
+wcbb,44,AMER,American University Eagles,C41130,C8102E
+wcbb,2026,APP,App State Mountaineers,000000,FFCD00
+wcbb,9,ASU,Arizona State Sun Devils,FFC627,8C1D40
+wcbb,12,ARIZ,Arizona Wildcats,CC0033,003366
+wcbb,8,ARK,Arkansas Razorbacks,A32136,FFFFFF
+wcbb,2032,ARST,Arkansas State Red Wolves,CC092F,000000
+wcbb,2029,UAPB,Arkansas-Pine Bluff Golden Lions,E0AA0F,EAAA00
+wcbb,349,ARMY,Army Black Knights,000000,D3BC8D
+wcbb,2,AUB,Auburn Tigers,002B5C,F26522
+wcbb,2046,APSU,Austin Peay Governors,8E0B0B,
+wcbb,2050,BALL,Ball State Cardinals,BA0C2F,FFFFFF
+wcbb,239,BAY,Baylor Bears,154734,FFB81C
+wcbb,91,BELL,Bellarmine Knights,000000,
+wcbb,2057,BEL,Belmont Bruins,182142,C9262D
+wcbb,2065,BCU,Bethune-Cookman Wildcats,7B1831,E9AA12
+wcbb,2066,BING,Binghamton Bearcats,00614A,F0F0F0
+wcbb,68,BOIS,Boise State Broncos,0033A0,D64309
+wcbb,103,BC,Boston College Eagles,8C2232,DBCCA6
+wcbb,104,BU,Boston University Terriers,CC0000,FFFFFF
+wcbb,189,BGSU,Bowling Green Falcons,FD5000,4F2C1D
+wcbb,71,BRAD,Bradley Braves,B70002,C0C0C0
+wcbb,225,BRWN,Brown Bears,411E09,949300
+wcbb,2803,BRY,Bryant Bulldogs,000000,9F8343
+wcbb,2083,BUCK,Bucknell Bison,000060,00316E
+wcbb,2084,BUF,Buffalo Bulls,005BBB,FFFFFF
+wcbb,2086,BTLR,Butler Bulldogs,0D1361,00A3E0
+wcbb,252,BYU,BYU Cougars,0047BA,002E5D
+wcbb,13,CP,Cal Poly Mustangs,1E4D2B,EED897
+wcbb,2934,CSUB,Cal State Bakersfield Roadrunners,003BAB,
+wcbb,2239,CSUF,Cal State Fullerton Titans,003767,FF8300
+wcbb,2463,CSUN,Cal State Northridge Matadors,B50000,
+wcbb,2856,CBU,California Baptist Lancers,000000,
+wcbb,25,CAL,California Golden Bears,041E42,FFC72C
+wcbb,2097,CAM,Campbell Fighting Camels,000000,
+wcbb,2099,CAN,Canisius Golden Griffins,004A81,DDA50F
+wcbb,2110,CARK,Central Arkansas Sugar Bears,A7A9AC,8E959A
+wcbb,2115,CCSU,Central Connecticut Blue Devils,1B49A2,D1D5D8
+wcbb,2117,CMU,Central Michigan Chippewas,4C0027,FBAB18
+wcbb,232,COFC,Charleston Cougars,7A2531,9E8959
+wcbb,2127,CHSO,Charleston Southern Buccaneers,2E3192,DED090
+wcbb,2429,CLT,Charlotte 49ers,005035,A49665
+wcbb,236,UTC,Chattanooga Mocs,00386B,DCA71D
+wcbb,2130,CHST,Chicago State Cougars,006700,
+wcbb,2132,CIN,Cincinnati Bearcats,000000,E00122
+wcbb,228,CLEM,Clemson Tigers,F56600,FFFFFF
+wcbb,325,CLE,Cleveland State Vikings,006633,231F20
+wcbb,324,CCU,Coastal Carolina Chanticleers,006F71,A27752
+wcbb,2142,COLG,Colgate Raiders,821019,FFFFFF
+wcbb,38,COLO,Colorado Buffaloes,CFB87C,000000
+wcbb,36,CSU,Colorado State Rams,004C23,C8C372
+wcbb,171,COLU,Columbia Lions,7BA4DB,183863
+wcbb,2154,COPP,Coppin State Eagles,2E3192,FFD204
+wcbb,172,COR,Cornell Big Red,B31B1B,FFFFFF
+wcbb,156,CREI,Creighton Bluejays,005CA9,6CADDE
+wcbb,159,DART,Dartmouth Big Green,005730,000000
+wcbb,2166,DAV,Davidson Wildcats,000000,E51837
+wcbb,2168,DAY,Dayton Flyers,004B8D,FFFFFF
+wcbb,48,DEL,Delaware Blue Hens,00539F,FFD200
+wcbb,2169,DSU,Delaware State Hornets,009CDB,D51C28
+wcbb,2172,DEN,Denver Pioneers,98002E,A8996E
+wcbb,305,DEP,DePaul Blue Demons,2D649C,CE1125
+wcbb,2174,DETM,Detroit Mercy Titans,165B9E,D31733
+wcbb,2181,DRKE,Drake Bulldogs,005596,BEC0C2
+wcbb,2182,DREX,Drexel Dragons,020260,FFD65A
+wcbb,150,DUKE,Duke Blue Devils,00539B,FFFFFF
+wcbb,2184,DUQ,Duquesne Dukes,002D62,B90B2E
+wcbb,151,ECU,East Carolina Pirates,582C83,FFC72C
+wcbb,2193,ETSU,East Tennessee State Buccaneers,002D61,FFC423
+wcbb,2837,ETAM,East Texas A&M Lions,000000,
+wcbb,2197,EIU,Eastern Illinois Panthers,000000,BEBAB9
+wcbb,2198,EKU,Eastern Kentucky Colonels,660819,F0F0F0
+wcbb,2199,EMU,Eastern Michigan Eagles,006938,FFFFFF
+wcbb,331,EWU,Eastern Washington Eagles,A10022,ABB4BC
+wcbb,2210,ELON,Elon Phoenix,020303,B59A57
+wcbb,339,EVAN,Evansville Purple Aces,663399,EF6F00
+wcbb,2217,FAIR,Fairfield Stags,000000,EBEBEB
+wcbb,161,FDU,Fairleigh Dickinson Knights,72293C,28334A
+wcbb,50,FAMU,Florida A&M Rattlers,F89728,00843D
+wcbb,2226,FAU,Florida Atlantic Owls,003366,CC0000
+wcbb,57,FLA,Florida Gators,0021A5,FA4616
+wcbb,526,FGCU,Florida Gulf Coast Eagles,00885A,076C3B
+wcbb,2229,FIU,Florida International Panthers,091F3F,C3993F
+wcbb,52,FSU,Florida State Seminoles,782F40,CEB888
+wcbb,2230,FOR,Fordham Rams,830032,909090
+wcbb,278,FRES,Fresno State Bulldogs,B1102B,13284C
+wcbb,231,FUR,Furman Paladins,582C83,FFFFFF
+wcbb,2241,GWEB,Gardner-Webb Runnin' Bulldogs,C12535,909090
+wcbb,2244,GMU,George Mason Patriots,016600,ECB010
+wcbb,45,GW,George Washington Revolutionaries,002843,E8D2A1
+wcbb,46,GTWN,Georgetown Hoyas,110E42,001C58
+wcbb,61,UGA,Georgia Lady Bulldogs,BA0C2F,2C2A29
+wcbb,290,GASO,Georgia Southern Eagles,041E42,A3AAAE
+wcbb,2247,GAST,Georgia State Panthers,0039A6,FFFFFF
+wcbb,59,GT,Georgia Tech Yellow Jackets,B3A369,FFFFFF
+wcbb,2250,GONZ,Gonzaga Bulldogs,041E42,C8102E
+wcbb,2755,GRAM,Grambling Lady Tigers,EE8601,FFD10A
+wcbb,2253,GCU,Grand Canyon Lopes,522398,FFFFFF
+wcbb,2739,GB,Green Bay Phoenix,006633,FFFFFF
+wcbb,2261,HAMP,Hampton Lady Pirates,0067AC,
+wcbb,108,HARV,Harvard Crimson,990000,DBDBDB
+wcbb,62,HAW,Hawai'i Rainbow Wahine,005737,000000
+wcbb,2272,HPU,High Point Panthers,330072,FFFFFF
+wcbb,2275,HOF,Hofstra Pride,003594,FFC72C
+wcbb,107,HC,Holy Cross Crusaders,582C83,FFFFFF
+wcbb,2277,HCU,Houston Christian Huskies,00539C,
+wcbb,248,HOU,Houston Cougars,C8102E,FFFFFF
+wcbb,47,HOW,Howard Bison,003A63,E51937
+wcbb,304,IDST,Idaho State Bengals,EF8C00,E9A126
+wcbb,70,IDHO,Idaho Vandals,000000,8C6E4A
+wcbb,356,ILL,Illinois Fighting Illini,FF5F05,13294B
+wcbb,2287,ILST,Illinois State Redbirds,CE1126,FFE716
+wcbb,2916,UIW,Incarnate Word Cardinals,000000,080808
+wcbb,84,IU,Indiana Hoosiers,970310,FFFFFF
+wcbb,282,INST,Indiana State Sycamores,00669A,F0F0F0
+wcbb,314,IONA,Iona Gaels,6F2C3E,F0AB00
+wcbb,2294,IOWA,Iowa Hawkeyes,231F20,FCD116
+wcbb,66,ISU,Iowa State Cyclones,AE192D,FFC72A
+wcbb,85,IUIN,IU Indianapolis Jaguars,A81F30,D59F0F
+wcbb,2296,JKST,Jackson State Lady Tigers,123297,B5B7BA
+wcbb,294,JAX,Jacksonville Dolphins,00523E,
+wcbb,55,JXST,Jacksonville State Gamecocks,CC0000,000000
+wcbb,256,JMU,James Madison Dukes,450084,CBB677
+wcbb,140,KC,Kansas City Roos,004B87,FFC72C
+wcbb,2305,KU,Kansas Jayhawks,0051BA,E8000D
+wcbb,2306,KSU,Kansas State Wildcats,330A57,E2E3E4
+wcbb,338,KENN,Kennesaw State Owls,FDBB30,0B1315
+wcbb,2309,KENT,Kent State Golden Flashes,002664,EAAB00
+wcbb,96,UK,Kentucky Wildcats,0033A0,FFFFFF
+wcbb,2325,LAS,La Salle Explorers,003356,FFCE00
+wcbb,322,LAF,Lafayette Leopards,790000,A59474
+wcbb,2320,LAM,Lamar Cardinals,000000,EBEBEB
+wcbb,2330,LEM,Le Moyne Dolphins,000000,
+wcbb,2329,LEH,Lehigh Mountain Hawks,6C2B2A,B69E70
+wcbb,2335,LIB,Liberty Flames,0A254E,B72025
+wcbb,2815,LIN,Lindenwood Lions,000000,
+wcbb,288,LIP,Lipscomb Bisons,20366C,F6B734
+wcbb,2031,LR,Little Rock Trojans,AD0000,898D8F
+wcbb,299,LBSU,Long Beach State Beach,000000,F1F2F3
+wcbb,112358,LIU,Long Island University Sharks,50C9F7,FFBF00
+wcbb,2344,LONG,Longwood Lancers,003273,9EA2A3
+wcbb,309,UL,Louisiana Ragin' Cajuns,CE181E,000000
+wcbb,2348,LT,Louisiana Tech Lady Techsters,003087,CB333B
+wcbb,97,LOU,Louisville Cardinals,C9001F,FFFFFF
+wcbb,2350,LUC,Loyola Chicago Ramblers,9D1244,
+wcbb,2352,L-MD,Loyola Maryland Greyhounds,76A7A0,C9CBCA
+wcbb,2351,LMU,Loyola Marymount Lions,880029,00345B
+wcbb,2443,NOLA,LSU New Orleans Privateers,461D7C,FDD023
+wcbb,99,LSU,LSU Tigers,461D76,FDD023
+wcbb,311,ME,Maine Black Bears,127DBE,
+wcbb,2363,MAN,Manhattan Jaspers,4F8537,B5B7BA
+wcbb,2368,MRST,Marist Red Foxes,E53730,F0F0F0
+wcbb,269,MARQ,Marquette Golden Eagles,003366,FFCC00
+wcbb,276,MRSH,Marshall Thundering Herd,00B140,000000
+wcbb,2379,UMES,Maryland Eastern Shore Hawks,5C2301,B5B7BA
+wcbb,120,MD,Maryland Terrapins,CE1126,FFFFFF
+wcbb,113,MASS,Massachusetts Minutewomen,881C1C,FFFFFF
+wcbb,2377,MCN,McNeese Cowgirls,00529C,FFD204
+wcbb,235,MEM,Memphis Tigers,004991,8E908F
+wcbb,2382,MER,Mercer Bears,FF7F29,080808
+wcbb,2385,MERC,Mercyhurst Lakers,000000,
+wcbb,2771,MRMK,Merrimack Warriors,2F4F93,E8C535
+wcbb,193,M-OH,Miami (OH) RedHawks,C41230,FFFFFF
+wcbb,2390,MIA,Miami Hurricanes,F47423,035131
+wcbb,127,MSU,Michigan State Spartans,173F35,FFFFFF
+wcbb,130,MICH,Michigan Wolverines,00274C,FFCB05
+wcbb,2393,MTSU,Middle Tennessee Blue Raiders,036EB7,FFFFFF
+wcbb,270,MILW,Milwaukee Panthers,000000,FFC20E
+wcbb,135,MINN,Minnesota Golden Gophers,5E0A2F,FAB41C
+wcbb,344,MSST,Mississippi State Bulldogs,5D1725,C1C6C8
+wcbb,2400,MVSU,Mississippi Valley State Devilettes,005328,CF2D34
+wcbb,2623,MOST,Missouri State Lady Bears,5E0009,FFFFFF
+wcbb,142,MIZ,Missouri Tigers,F1B82D,000000
+wcbb,2405,MONM,Monmouth Hawks,051844,
+wcbb,149,MONT,Montana Lady Griz,751D4A,666666
+wcbb,147,MTST,Montana State Bobcats,00205C,BC955C
+wcbb,2413,MORE,Morehead State Eagles,094FA3,FED91A
+wcbb,2415,MORG,Morgan State Lady Bears,014786,F47937
+wcbb,116,MSM,Mount St. Mary's Mountaineers,005596,EBEBEB
+wcbb,93,MUR,Murray State Racers,002148,000E00
+wcbb,2426,NAVY,Navy Midshipmen,00225B,B5A67C
+wcbb,152,NCSU,NC State Wolfpack,CC0000,FFFFFF
+wcbb,158,NEB,Nebraska Cornhuskers,E31937,FFFFFF
+wcbb,2440,NEV,Nevada Wolf Pack,041E42,8A8D8F
+wcbb,160,UNH,New Hampshire Wildcats,004990,C3C4C6
+wcbb,2441,NHVN,New Haven Chargers,041E42,FFC425
+wcbb,167,UNM,New Mexico Lobos,BA0C2F,A7A8AA
+wcbb,166,NMSU,New Mexico State Aggies,7E141B,231F20
+wcbb,315,NIA,Niagara Purple Eagles,69207E,F0F0F0
+wcbb,2447,NICH,Nicholls Colonels,C41230,F0F0F0
+wcbb,2885,NJIT,NJIT Highlanders,EE3024,DF3E2E
+wcbb,2450,NORF,Norfolk State Spartans,0C8968,FDB813
+wcbb,2453,UNA,North Alabama Lions,000000,
+wcbb,2448,NCAT,North Carolina A&T Aggies,0505AA,004684
+wcbb,2428,NCCU,North Carolina Central Eagles,880023,C2C3C0
+wcbb,153,UNC,North Carolina Tar Heels,7BAFD4,13294B
+wcbb,155,UND,North Dakota Fighting Hawks,00A26B,C2C3C0
+wcbb,2449,NDSU,North Dakota State Bison,01402A,FFFFFF
+wcbb,2454,UNF,North Florida Ospreys,004B8D,BABCBE
+wcbb,249,UNT,North Texas Mean Green,068F33,FFFFFF
+wcbb,111,NE,Northeastern Huskies,CC0001,C2C3C0
+wcbb,2464,NAU,Northern Arizona Lumberjacks,003976,1B3069
+wcbb,2458,UNCO,Northern Colorado Bears,13558D,FFC533
+wcbb,2459,NIU,Northern Illinois Huskies,C8102E,000000
+wcbb,2460,UNI,Northern Iowa Panthers,473282,FFFFFF
+wcbb,94,NKU,Northern Kentucky Norse,FFC82E,000000
+wcbb,2466,NWST,Northwestern State Lady Demons,492F91,ED6118
+wcbb,77,NU,Northwestern Wildcats,492F92,FFFFFF
+wcbb,87,ND,Notre Dame Fighting Irish,062340,C99700
+wcbb,2473,OAK,Oakland Golden Grizzlies,04091C,BC955C
+wcbb,195,OHIO,Ohio Bobcats,154734,FFFFFF
+wcbb,194,OSU,Ohio State Buckeyes,BA0C2F,A8ADB4
+wcbb,201,OU,Oklahoma Sooners,990000,FFFFFF
+wcbb,197,OKST,Oklahoma State Cowgirls,FE5C00,000000
+wcbb,295,ODU,Old Dominion Monarchs,003768,A1D2F1
+wcbb,145,MISS,Ole Miss Rebels,13294B,CF142B
+wcbb,2437,OMA,Omaha Mavericks,E3193E,474648
+wcbb,198,ORU,Oral Roberts Golden Eagles,002462,DAC792
+wcbb,2483,ORE,Oregon Ducks,00934B,FFF41B
+wcbb,204,ORST,Oregon State Beavers,DC4405,000000
+wcbb,279,PAC,Pacific Tigers,F47820,C2C3C0
+wcbb,213,PSU,Penn State Lady Lions,061440,FFFFFF
+wcbb,219,PENN,Pennsylvania Quakers,082A74,A6163D
+wcbb,2492,PEPP,Pepperdine Waves,003A72,DC762F
+wcbb,221,PITT,Pittsburgh Panthers,003594,FFB81C
+wcbb,2501,PORT,Portland Pilots,330072,A8B3BA
+wcbb,2502,PRST,Portland State Vikings,00311E,EBEBEB
+wcbb,2504,PV,Prairie View A&M Lady Panthers,582C83,EAAA00
+wcbb,2506,PRES,Presbyterian Blue Hose,194896,990134
+wcbb,163,PRIN,Princeton Tigers,000000,FF6000
+wcbb,2507,PROV,Providence Friars,000000,A3A19E
+wcbb,2509,PUR,Purdue Boilermakers,CEB888,000000
+wcbb,2870,PFW,Purdue Fort Wayne Mastodons,CFB991,000000
+wcbb,2511,QUC,Queens University Royals,192C66,857040
+wcbb,2514,QUIN,Quinnipiac Bobcats,041B43,
+wcbb,2515,RAD,Radford Highlanders,BC1515,C2C3C0
+wcbb,227,URI,Rhode Island Rams,091F3F,5AB3E8
+wcbb,242,RICE,Rice Owls,00205B,C1C6C8
+wcbb,257,RICH,Richmond Spiders,9E0712,B90B2E
+wcbb,2520,RID,Rider Broncs,A80532,EBEBEB
+wcbb,2523,RMU,Robert Morris Colonials,00214D,A21D2B
+wcbb,164,RUTG,Rutgers Scarlet Knights,CE0E2D,FFFFFF
+wcbb,16,SAC,Sacramento State Hornets,00573C,CDB97D
+wcbb,2529,SHU,Sacred Heart Pioneers,A40012,C29472
+wcbb,2603,JOES,Saint Joseph's Hawks,9E1B32,6C6F70
+wcbb,139,SLU,Saint Louis Billikens,00539C,EBEBEB
+wcbb,2608,SMC,Saint Mary's Gaels,D80024,003057
+wcbb,2612,SPU,Saint Peter's Peacocks,004CC2,
+wcbb,2534,SHSU,Sam Houston Bearkats,F56423,FFFFFF
+wcbb,2535,SAM,Samford Bulldogs,005485,BC0023
+wcbb,21,SDSU,San Diego State Aztecs,A6192E,000000
+wcbb,301,USD,San Diego Toreros,2F99D4,2F99D4
+wcbb,2539,SF,San Francisco Dons,005A36,FFFFFF
+wcbb,23,SJSU,San José State Spartans,0038A8,FFB81A
+wcbb,2541,SCU,Santa Clara Broncos,690B0B,101010
+wcbb,2545,SELA,SE Louisiana Lady Lions,215732,FFC72C
+wcbb,2547,SEA,Seattle U Redhawks,BF2E1A,C2C3C0
+wcbb,2550,HALL,Seton Hall Pirates,0857B1,8A8D8F
+wcbb,2561,SIE,Siena Saints,037961,EEA60F
+wcbb,2565,SIUE,SIU Edwardsville Cougars,EB1C23,080808
+wcbb,2567,SMU,SMU Mustangs,A80000,0033A1
+wcbb,6,USA,South Alabama Jaguars,00205B,BF0D3E
+wcbb,2579,SC,South Carolina Gamecocks,73000A,000000
+wcbb,2569,SCST,South Carolina State Lady Bulldogs,7D1315,104897
+wcbb,2908,UPST,South Carolina Upstate Spartans,008545,000000
+wcbb,233,SDAK,South Dakota Coyotes,CD1241,F0F0F0
+wcbb,2571,SDST,South Dakota State Jackrabbits,0033A0,FFD100
+wcbb,58,USF,South Florida Bulls,006747,CFC493
+wcbb,2546,SEMO,Southeast Missouri State Redhawks,C8102E,000000
+wcbb,79,SIU,Southern Illinois Salukis,85283D,C2C3C0
+wcbb,88,USI,Southern Indiana Screaming Eagles,000000,
+wcbb,2582,SOU,Southern Jaguars,004B97,FFC82D
+wcbb,2572,USM,Southern Miss Lady Eagles,FFC72C,231F20
+wcbb,253,SUU,Southern Utah Thunderbirds,C72026,000000
+wcbb,179,SBU,St. Bonaventure Bonnies,70261D,
+wcbb,2599,SJU,St. John's Red Storm,D10000,101010
+wcbb,2900,STMN,St. Thomas Tommies,000000,
+wcbb,24,STAN,Stanford Cardinal,8C1515,FFFFFF
+wcbb,2617,SFA,Stephen F. Austin Ladyjacks,393996,BEC0C2
+wcbb,56,STET,Stetson Hatters,0A5640,56854E
+wcbb,284,STO,Stonehill Skyhawks,000000,
+wcbb,2619,STBK,Stony Brook Seawolves,990000,
+wcbb,183,SYR,Syracuse Orange,000E54,FF431B
+wcbb,2627,TAR,Tarleton State Texans,000000,
+wcbb,2628,TCU,TCU Horned Frogs,4D1979,FFFFFF
+wcbb,218,TEM,Temple Owls,A41E35,FFFFFF
+wcbb,2633,TENN,Tennessee Lady Volunteers,FF8200,FFFFFF
+wcbb,2634,TNST,Tennessee State Lady Tigers,171796,F0F0F0
+wcbb,2635,TNTC,Tennessee Tech Golden Eagles,5A4099,FFDE00
+wcbb,245,TA&M,Texas A&M Aggies,500000,FFFFFF
+wcbb,357,AMCC,Texas A&M-Corpus Christi Islanders,0067C5,007F3E
+wcbb,251,TEX,Texas Longhorns,AF5C37,FFFFFF
+wcbb,2640,TXSO,Texas Southern Tigers,860038,FFFFFF
+wcbb,326,TXST,Texas State Bobcats,501214,6A5638
+wcbb,2641,TTU,Texas Tech Lady Raiders,DA291C,000000
+wcbb,2649,TOL,Toledo Rockets,0B2240,FFCD00
+wcbb,119,TOW,Towson Tigers,FFC229,
+wcbb,2653,TROY,Troy Trojans,862633,B1B1B1
+wcbb,2655,TULN,Tulane Green Wave,006747,418FDE
+wcbb,202,TLSA,Tulsa Golden Hurricane,003595,D0B787
+wcbb,5,UAB,UAB Blazers,1A5632,FDB913
+wcbb,399,UALB,UAlbany Great Danes,3D2777,FFFFFF
+wcbb,302,UCD,UC Davis Aggies,002855,C3C4C6
+wcbb,300,UCI,UC Irvine Anteaters,002B5C,FEC52E
+wcbb,27,UCR,UC Riverside Highlanders,14234F,
+wcbb,28,UCSD,UC San Diego Tritons,000000,FFCD00
+wcbb,2540,UCSB,UC Santa Barbara Gauchos,1E1840,FEBC11
+wcbb,2116,UCF,UCF Knights,000000,B4A169
+wcbb,26,UCLA,UCLA Bruins,2774AE,F2A900
+wcbb,41,CONN,UConn Huskies,0C2340,A2AAAD
+wcbb,82,UIC,UIC Flames,001E62,D50032
+wcbb,2433,ULM,UL Monroe Warhawks,840029,FDB913
+wcbb,2349,UML,UMass Lowell River Hawks,000000,CF1F2F
+wcbb,2378,UMBC,UMBC Retrievers,000000,AD860A
+wcbb,2427,UNCA,UNC Asheville Bulldogs,003DA5,FFFFFF
+wcbb,2430,UNCG,UNC Greensboro Spartans,003559,FFD90A
+wcbb,350,UNCW,UNC Wilmington Seahawks,00665E,FFDA00
+wcbb,2439,UNLV,UNLV Lady Rebels,CF0A2C,CAC8C8
+wcbb,30,USC,USC Trojans,9D2235,FFC72C
+wcbb,250,UTA,UT Arlington Mavericks,004B7C,F58024
+wcbb,2630,UTM,UT Martin Skyhawks,FF6700,102A5C
+wcbb,292,RGV,UT Rio Grande Valley Vaqueros,DC6000,E1732D
+wcbb,328,USU,Utah State Aggies,0F2439,FFFFFF
+wcbb,3101,UTU,Utah Tech Trailblazers,000000,
+wcbb,254,UTAH,Utah Utes,BE0000,FFFFFF
+wcbb,3084,UVU,Utah Valley Wolverines,004812,E1C736
+wcbb,2638,UTEP,UTEP Miners,FF8200,041E42
+wcbb,2636,UTSA,UTSA Roadrunners,0C2340,F15A22
+wcbb,2674,VAL,Valparaiso Beacons,794500,
+wcbb,238,VAN,Vanderbilt Commodores,000000,CFAE70
+wcbb,2670,VCU,VCU Rams,FFAF00,000000
+wcbb,261,UVM,Vermont Catamounts,154734,FFC72C
+wcbb,222,VILL,Villanova Wildcats,00205B,13B5EA
+wcbb,258,UVA,Virginia Cavaliers,232D4B,F84C1E
+wcbb,259,VT,Virginia Tech Hokies,6A2C3E,CF4520
+wcbb,2681,WAG,Wagner Seahawks,00483A,FFFFFF
+wcbb,154,WAKE,Wake Forest Demon Deacons,CEB888,2C2A29
+wcbb,264,WASH,Washington Huskies,33006F,E8D3A2
+wcbb,265,WSU,Washington State Cougars,A60F2D,4D4D4D
+wcbb,2692,WEB,Weber State Wildcats,18005A,EBEBEB
+wcbb,2697,UWF,West Florida Argonauts,087DC2,03B186
+wcbb,2698,WGA,West Georgia Wolves,0033A1,DB1A21
+wcbb,277,WVU,West Virginia Mountaineers,EAAA00,002855
+wcbb,2717,WCU,Western Carolina Catamounts,492F91,BF9E70
+wcbb,2710,WIU,Western Illinois Leathernecks,4E1E8A,FFC90A
+wcbb,98,WKU,Western Kentucky Lady Toppers,E13A3E,FFFFFF
+wcbb,2711,WMU,Western Michigan Broncos,532E1F,F1C500
+wcbb,2724,WICH,Wichita State Shockers,FFCD00,27251F
+wcbb,2729,W&M,William & Mary Tribe,115740,F0B323
+wcbb,2737,WIN,Winthrop Eagles,9E0B0E,FDB41E
+wcbb,275,WIS,Wisconsin Badgers,A00000,FFFFFF
+wcbb,2747,WOF,Wofford Terriers,533B24,F0F0F0
+wcbb,2750,WRST,Wright State Raiders,CBA052,CBA052
+wcbb,2751,WYO,Wyoming Cowgirls,492F24,FFC425
+wcbb,2752,XAV,Xavier Musketeers,21304E,A5A7A8
+wcbb,43,YALE,Yale Bulldogs,004A81,286DC0
+wcbb,2754,YSU,Youngstown State Penguins,E51937,690717
+wnba,20,ATL,Atlanta Dream,E31837,5091CC
+wnba,19,CHI,Chicago Sky,5091CD,FFD520
+wnba,3,DAL,Dallas Wings,002B5C,C4D600
+wnba,129689,GS,Golden State Valkyries,B38FCF,000000
+wnba,5,IND,Indiana Fever,002D62,E03A3E
+wnba,17,LV,Las Vegas Aces,A7A8AA,000000
+wnba,6,LA,Los Angeles Sparks,552583,FDB927
+wnba,8,MIN,Minnesota Lynx,266092,79BC43
+wnba,9,NY,New York Liberty,86CEBC,000000
+wnba,11,PHX,Phoenix Mercury,3C286E,FA4B0A
+wnba,132052,POR,Portland Fire,CEE5EB,000000
+wnba,14,SEA,Seattle Storm,2C5235,FEE11A
+wnba,131935,TOR,Toronto Tempo,33476D,7B1B38
+wnba,16,WSH,Washington Mystics,E03A3E,002B5C
+wnba,4,HOU,Houston Comets,CE0E2D,0C2340
+mlb,29,ARI,Arizona Diamondbacks,AA182C,000000
+mlb,11,ATH,Athletics,003831,EFB21E
+mlb,15,ATL,Atlanta Braves,0C2340,BA0C2F
+mlb,1,BAL,Baltimore Orioles,DF4601,000000
+mlb,2,BOS,Boston Red Sox,0D2B56,BD3039
+mlb,16,CHC,Chicago Cubs,0E3386,CC3433
+mlb,4,CHW,Chicago White Sox,000000,C4CED4
+mlb,17,CIN,Cincinnati Reds,C6011F,FFFFFF
+mlb,5,CLE,Cleveland Guardians,002B5C,E31937
+mlb,27,COL,Colorado Rockies,33006F,000000
+mlb,6,DET,Detroit Tigers,0A2240,FF4713
+mlb,18,HOU,Houston Astros,002D62,EB6E1F
+mlb,7,KC,Kansas City Royals,004687,7AB2DD
+mlb,3,LAA,Los Angeles Angels,BA0021,C4CED4
+mlb,19,LAD,Los Angeles Dodgers,005A9C,FFFFFF
+mlb,28,MIA,Miami Marlins,00A3E0,000000
+mlb,8,MIL,Milwaukee Brewers,13294B,FFC72C
+mlb,9,MIN,Minnesota Twins,031F40,E20E32
+mlb,21,NYM,New York Mets,002D72,FF5910
+mlb,10,NYY,New York Yankees,132448,C4CED4
+mlb,22,PHI,Philadelphia Phillies,E81828,003278
+mlb,23,PIT,Pittsburgh Pirates,000000,FDB827
+mlb,25,SD,San Diego Padres,2F241D,FFC425
+mlb,26,SF,San Francisco Giants,000000,FD5A1E
+mlb,12,SEA,Seattle Mariners,005C5C,0C2C56
+mlb,24,STL,St. Louis Cardinals,BE0A14,001541
+mlb,30,TB,Tampa Bay Rays,092C5C,8FBCE6
+mlb,13,TEX,Texas Rangers,003278,C0111F
+mlb,14,TOR,Toronto Blue Jays,134A8E,6CACE5
+mlb,20,WSH,Washington Nationals,AB0003,11225B
+nba,1,ATL,Atlanta Hawks,C8102E,FDB927
+nba,2,BOS,Boston Celtics,008348,FFFFFF
+nba,17,BKN,Brooklyn Nets,000000,FFFFFF
+nba,30,CHA,Charlotte Hornets,008CA8,1D1060
+nba,4,CHI,Chicago Bulls,CE1141,000000
+nba,5,CLE,Cleveland Cavaliers,860038,BC945C
+nba,6,DAL,Dallas Mavericks,0064B1,BBC4CA
+nba,7,DEN,Denver Nuggets,0E2240,FEC524
+nba,8,DET,Detroit Pistons,1D428A,C8102E
+nba,9,GS,Golden State Warriors,FDB927,1D428A
+nba,10,HOU,Houston Rockets,CE0E2D,000000
+nba,11,IND,Indiana Pacers,0C2340,FFD520
+nba,12,LAC,LA Clippers,12173F,C8102E
+nba,13,LAL,Los Angeles Lakers,552583,FDB927
+nba,29,MEM,Memphis Grizzlies,5D76A9,12173F
+nba,14,MIA,Miami Heat,98002E,000000
+nba,15,MIL,Milwaukee Bucks,00471B,EEE1C6
+nba,16,MIN,Minnesota Timberwolves,266092,79BC43
+nba,3,NO,New Orleans Pelicans,0A2240,B4975A
+nba,18,NY,New York Knicks,1D428A,F58426
+nba,25,OKC,Oklahoma City Thunder,007AC1,EF3B24
+nba,19,ORL,Orlando Magic,0150B5,9CA0A3
+nba,20,PHI,Philadelphia 76ers,1D428A,E01234
+nba,21,PHX,Phoenix Suns,29127A,E56020
+nba,22,POR,Portland Trail Blazers,E03A3E,000000
+nba,23,SAC,Sacramento Kings,5A2D81,6A7A82
+nba,24,SA,San Antonio Spurs,000000,C4CED4
+nba,28,TOR,Toronto Raptors,D91244,000000
+nba,26,UTAH,Utah Jazz,4E008E,79A3DC
+nba,27,WSH,Washington Wizards,E31837,002B5C
+nhl,25,ANA,Anaheim Ducks,FC4C02,000000
+nhl,1,BOS,Boston Bruins,231F20,FDB71A
+nhl,2,BUF,Buffalo Sabres,00468B,FDB71A
+nhl,3,CGY,Calgary Flames,DD1A32,000000
+nhl,7,CAR,Carolina Hurricanes,E30426,000000
+nhl,4,CHI,Chicago Blackhawks,E31937,000000
+nhl,17,COL,Colorado Avalanche,860038,005EA3
+nhl,29,CBJ,Columbus Blue Jackets,002D62,E31937
+nhl,9,DAL,Dallas Stars,20864C,000000
+nhl,5,DET,Detroit Red Wings,E30526,FFFFFF
+nhl,6,EDM,Edmonton Oilers,00205B,FF4C00
+nhl,26,FLA,Florida Panthers,E51937,002D62
+nhl,8,LA,Los Angeles Kings,121212,A2AAAD
+nhl,30,MIN,Minnesota Wild,124734,AE122A
+nhl,10,MTL,Montreal Canadiens,C41230,013A81
+nhl,27,NSH,Nashville Predators,FDBA31,002D62
+nhl,11,NJ,New Jersey Devils,E30B2B,000000
+nhl,12,NYI,New York Islanders,00529B,F47D31
+nhl,13,NYR,New York Rangers,0056AE,E51937
+nhl,14,OTT,Ottawa Senators,DD1A32,B79257
+nhl,15,PHI,Philadelphia Flyers,FE5823,000000
+nhl,16,PIT,Pittsburgh Penguins,000000,FDB71A
+nhl,18,SJ,San Jose Sharks,00788A,070707
+nhl,124292,SEA,Seattle Kraken,000D33,A3DCE4
+nhl,19,STL,St. Louis Blues,0070B9,FDB71A
+nhl,20,TB,Tampa Bay Lightning,003E7E,FFFFFF
+nhl,21,TOR,Toronto Maple Leafs,003E7E,FFFFFF
+nhl,129764,UTAH,Utah Mammoth,000000,7AB2E1
+nhl,22,VAN,Vancouver Canucks,003E7E,008752
+nhl,37,VGK,Vegas Golden Knights,344043,B4975A
+nhl,23,WSH,Washington Capitals,D71830,0B1F41
+nhl,28,WPG,Winnipeg Jets,002D62,C41230

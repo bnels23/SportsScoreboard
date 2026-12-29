@@ -7,6 +7,7 @@
 #define USE_HUB75 0
 #include "../include/Config.h"
 #include "../include/FrameBuffer.h"
+#include "../include/TeamColors.h"
 #include "../include/DisplayRenderer.h"
 #include "../include/RotationEngine.h"
 
@@ -559,39 +560,87 @@ static void testTieredPrioritiesAndLiveRegimes() {
   printf("[PASS] 4-tier idle, light/heavy regular live, fav/NFL/marquee splits, thriller peek & prev-day final clear\n");
 }
 
-static void testPrimaryLedColors() {
-  auto ch = [](uint32_t c, int& r, int& g, int& b) {
-    r = (c >> 16) & 255; g = (c >> 8) & 255; b = c & 255;
+static void testTeamStripes() {
+  auto uni = teamLedColors(L_CBB, "2460");
+  auto iowa = teamLedColors(L_WCBB, "2294", "231f20", "fcd116");
+  auto isu = teamLedColors(L_CFB, "66", "ae192d", "");
+  assert(uni.primary == 0x500778 && uni.secondary == 0xFFB500);
+  assert(iowa.primary == 0xFFCD00 && iowa.secondary == 0x404040);
+  assert(isu.primary == 0xC8102E && isu.secondary == 0xF1BE48);
+
+  FrameBuffer fb;
+  DisplayRenderer renderer(fb);
+  auto pixel = [&](int x, int y) -> uint32_t {
+    const auto* rgb = fb.px[y][x];
+    return (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
   };
-  int r, g, b;
-  // Florida Gators: stays Royal Blue (NOT swapped to orange!)
-  ch(boostLedColor("0021a5", "fa4616", "FLA", L_CBB), r, g, b);
-  assert(b > 200 && b > r + 150 && b > g + 80);
-  // Jacksonville Jaguars: true teal (green >= blue, NOT neon sky blue!)
-  ch(boostLedColor("007487", "d7a22a", "JAX", L_NFL), r, g, b);
-  assert(g >= b && g > 180 && b > 160 && r < 20);
-  // Philadelphia Eagles: midnight green-teal (green > blue, NOT baby blue!)
-  ch(boostLedColor("06424d", "000000", "PHI", L_NFL), r, g, b);
-  assert(g > b + 25 && g > 170 && r < 30);
-  // Packers & Michigan State: true green (green clearly dominates red & blue!)
-  ch(boostLedColor("204e32", "ffb612", "GB", L_NFL), r, g, b);
-  assert(g > 180 && g > b + 100 && g > r + 100);
-  ch(boostLedColor("173f35", "ffffff", "MSU", L_CBB), r, g, b);
-  assert(g > 170 && g > b + 70 && g > r + 100);
-  // Florida State: rich garnet/crimson (NOT hot pink!)
-  ch(boostLedColor("782f40", "ceb888", "FSU", L_CFB), r, g, b);
-  assert(r > 190 && g < 50 && b < 60);
-  // Ravens: vivid purple (blue & red strong, green low — NOT lavender!)
-  ch(boostLedColor("29126f", "000000", "BAL", L_NFL), r, g, b);
-  assert(b > 200 && r > 100 && g < 60);
-  // Near-black primaries cleanly fall back to alternateColor (Texans Red, Steelers Gold, Raiders Silver).
-  ch(boostLedColor("021018", "eb0028", "HOU", L_NFL), r, g, b);
-  assert(r > 200 && g < 30 && b < 60);
-  ch(boostLedColor("000000", "ffb612", "PIT", L_NFL), r, g, b);
-  assert(r > 220 && g > 160 && b < 40);
-  ch(boostLedColor("000000", "a5acaf", "LV", L_NFL), r, g, b);
-  assert(r > 170 && g > 170 && b > 170);
-  printf("[PASS] primary-first HSV LED color calibration (FLA, JAX, PHI, GB, MSU, FSU, BAL, HOU, PIT, LV)\n");
+  GameInfo g;
+  g.league = L_CFB;
+  strcpy(g.awayAbbr, "IOWA");
+  strcpy(g.homeAbbr, "ISU");
+  g.awayColor = iowa.primary; g.awaySecondary = iowa.secondary;
+  g.homeColor = isu.primary; g.homeSecondary = isu.secondary;
+  g.homeRank = 9;
+  g.awayScore = 17; g.homeScore = 24;
+  g.possessionSide = 1;
+  for (auto state : {GS_PRE, GS_LIVE, GS_BREAK, GS_FINAL}) {
+    g.state = state;
+    renderer.drawGame(g, 10000, 2000);
+    for (int y = 1; y <= 7; ++y) {
+      for (int x = 0; x < 6; ++x) {
+        assert(pixel(x,y) == (x < 2 ? 0xFFCD00 : x < 4 ? 0x404040 : 0));
+        assert(pixel(x,y+10) == (x < 2 ? 0xC8102E : x < 4 ? 0xF1BE48 : 0));
+      }
+    }
+    assert(pixel(6,1) != 0 && pixel(6,12) == 0x99A7BC);
+    if (state == GS_LIVE) assert(pixel(48,4) == 0xFFCC22);
+    if (state == GS_FINAL) assert(pixel(48,14) == 0x38EE7C);
+  }
+  g.state = GS_LIVE;
+  g.lastScoreChangeMs = 950; g.scoredSide = 1;
+  renderer.drawGame(g, 1000, 0);
+  assert(pixel(0,1) == DisplayRenderer::blend(iowa.primary,0xFFF4B8,0.65f));
+  assert(pixel(2,1) == 0x404040);
+  g.awayRank = 25; g.awayScore = 102;
+  strcpy(g.awayAbbr, "GRANDV");
+  renderer.drawGame(g, 10000, 0);
+  for (int y = 1; y <= 7; ++y) assert(pixel(45,y) == 0);
+  printf("[PASS] primary and secondary stripes, charcoal, rank and score clearance, game states and flash\n");
+}
+
+static void testPrimaryLedColors() {
+  for (auto league : {L_CFB, L_CBB, L_WCBB}) {
+    auto ill = teamLedColors(league, "356");
+    auto nd = teamLedColors(league, "87", "062340", "c99700");
+    assert(ill.primary == 0xFF5F05 && ill.secondary == 0x1E4278);
+    assert(nd.primary == 0x174278 && nd.secondary == 0xC99700);
+    assert(TeamColors::lookup(league, "87")->primary == 0x0C2340);
+  }
+  // These values distinguish navy, teal, brown, forest green, garnet and purple.
+  assert(teamLedColors(L_CBB, "57").primary == 0x003087);  // Florida
+  assert(teamLedColors(L_CBB, "127").primary == 0x2C7865);  // Michigan State
+  assert(teamLedColors(L_CFB, "52").primary == 0x782F40);  // Florida State
+  assert(teamLedColors(L_NFL, "5").primary == 0x784700);  // Cleveland
+  assert(teamLedColors(L_NFL, "9").primary == 0x46786B);  // Green Bay
+  assert(teamLedColors(L_NFL, "21").primary == 0x006D78);  // Philadelphia
+  assert(teamLedColors(L_NFL, "30").primary == 0x006778);  // Jacksonville
+  assert(teamLedColors(L_NFL, "33").primary == 0x261878);  // Baltimore
+  assert(teamLedColors(L_NFL, "34").primary == 0x0A5078);  // Houston
+  assert(teamLedColors(L_NFL, "23").primary == 0xFFB612);  // Pittsburgh
+  assert(teamLedColors(L_NFL, "13").primary == 0xA5ACAF);  // Las Vegas
+  auto fever = teamLedColors(L_WNBA, "5", "002d62", "e03a3e");
+  assert(fever.primary == 0xE03A3E && fever.secondary == 0x174278);
+  assert(teamLedColors(L_WNBA, "131935").primary != teamLedColors(L_NFL, "5").primary);
+  // Missing or malformed IDs must never alias a known team or invent a color.
+  for (const char* id : {"", "87x", "-87", "4294967383", "999999"}) {
+    auto c = teamLedColors(L_CFB, id, "000000", "ffb612");
+    assert(c.primary == 0xFFB612 && c.secondary == LED_CHARCOAL);
+    assert(teamLedColors(L_CFB, id).primary == 0xD0D0D0);
+    assert(teamLedColors(L_CFB, id, "FF5F05", "ff5f07").secondary == LED_CHARCOAL);
+    assert(teamLedColors(L_CFB, id, "FF5F05", "badhex").secondary == LED_CHARCOAL);
+    assert(teamLedColors(L_CFB, id, "", "C8102E").primary == 0xC8102E);
+  }
+  printf("[PASS] team IDs, brand colors, dark shades, charcoal and feed fallbacks\n");
 }
 
 static void testOtaTriggers() {
@@ -830,6 +879,7 @@ int main() {
   testFullBoardPass();
   testTieredPrioritiesAndLiveRegimes();
   testPrimaryLedColors();
+  testTeamStripes();
   testGenericDefaultsAndBrightness();
   testCopyStrAndLayoutWidths();
   testStaleRegressionGuard();

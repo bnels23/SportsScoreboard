@@ -17,7 +17,7 @@ An ESP32-powered live sports scoreboard for a **64×32 RGB HUB75 LED matrix** (w
   - Team search across all 8 leagues (backed by `remote/teams.json`) plus manual ESPN ID entry.
   - Per-board brightness, rotation dwell (`3–30s`), max games (`10–40`), time zone, **Dim mode**, **Quiet hours**, custom `.local` mDNS hostname, and WiFi setup.
   - Settings are stored locally per board in **ESP32 NVS** (persisted across reboots and firmware updates).
-- **LED-Calibrated Team Colors:** Primary-first HSV color engine tuned for 64×32 HUB75 panels so dark/navy/black/gold/teal team colors stay vivid and distinguishable from across the room.
+- **Team colors** — The two stripes use a [reviewed palette](docs/team-colors/audit.md) by league and team ID. Dark colors retain their hue, black displays as charcoal, and a final score keeps both teams’ colors intact.
 - **Recovery and OTA** — Watchdogs monitor both tasks. ESPN requests verify TLS certificates. GitHub firmware downloads use TLS and SHA-256, with confirmation deferred until local startup checks pass. Updates defer during known featured games.
 
 ---

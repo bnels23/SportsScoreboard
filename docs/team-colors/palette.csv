@@ -1,0 +1,995 @@
+group,id,team,primary,secondary,evidence,reference
+college,2,Auburn Tigers,03244D,F26522,official,https://auburntigers.com/traditions-about-auburn
+college,5,UAB Blazers,1A5632,FDB913,college,https://www.uab.edu/toolkit/uab-brand-refresh
+college,6,South Alabama Jaguars,00205B,BF0D3E,college,http://southalabama.edu/departments/publicrelations/brand/resources/usa_brand_guidelines.pdf
+college,7,Amherst Mammoths,3F1F69,FFFFFF,college,http://athletics.amherst.edu/information/department_information
+college,8,Arkansas Razorbacks,A32136,FFFFFF,college,https://storage.googleapis.com/arkansasrazorbacks-com-prod/2025/11/24-25-Arkansas-Razorbacks-Brand-Style-Guide.pdf#page=7
+college,9,Arizona State Sun Devils,FFC627,8C1D40,college,https://brandguide.asu.edu/elements-guidelines/design/color
+college,11,Colorado Mesa Mavericks,5D0022,FED103,college,http://www.cmumavericks.com/documents/2015/8/7/Athletics_Visual_Identity_Quick_Guide.pdf
+college,12,Arizona Wildcats,AB0520,0C234B,college,https://brand.arizona.edu/applying-the-brand/colors
+college,13,Cal Poly Mustangs,154734,F8E08E,college,https://s3.amazonaws.com/gopoly.com/documents/2021/2/9/CP_BrandGuidelines2020_21.pdf
+college,16,Sacramento State Hornets,043927,C4B581,college,https://www.csus.edu/brand/color-palettes.html
+college,17,Claremont Mudd Scripps Stags,862633,EAAA00,college,https://www.trucolor.net/portfolio/southern-california-intercollegiate-athletic-conference-1915-1916-through-present/#claremont-mckenna-college
+college,18,Bridgewater State Bears,A6192E,000000,college,https://www.trucolor.net/portfolio/massachusetts-state-collegiate-athletic-conference-1971-1972-through-present/#bridgewater-state-u
+college,21,San Diego State Aztecs,C41230,000000,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/goaztecs.com/documents/2021/10/19/Athletic_SDSU_Styleguide_2021_10_18_21_v4_1_.pdf#page=21
+college,23,San José State Spartans,0038A8,FFB81A,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/sjsuspartans.com/documents/2022/12/14/2023-SJSU-Athletics_Brand_StyleGuide.pdf
+college,24,Stanford Cardinal,8C1515,FFFFFF,college,https://identity.stanford.edu/overview/color
+college,25,California Golden Bears,041E42,FFC72C,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/calberk.sidearmsports.com/documents/2024/10/17/CAL-BRAND-GUIDELINES.pdf
+college,26,UCLA Bruins,2774AE,F2A900,college,https://uclabruins.com/documents/2021/7/7/UCLA_Nike_Jordan_Style_Guide_20212.pdf
+college,27,UC Riverside Highlanders,003DA5,FFB81C,college,https://brand.ucr.edu/ucr-colors
+college,28,UC San Diego Tritons,182B49,FFCD00,college,http://ucpa.ucsd.edu/images/uploads/UCSanDiego-BrandGuidelines-2016-07-06-comp.pdf
+college,29,Redlands Bulldogs,7A2426,666666,college,"https://sites.redlands.edu/globalassets/sites/university-communications/creative/ur-brand-identity-style-guide.pdf#:~:text=Developed%20to%20complement%20our%20primary,%2C%20grey%2C%20black%20and%20white."
+college,30,USC Trojans,9D2235,FFC72C,college,https://usctrojans.com/news/2016/4/15/USC_Athletics_Brand_And_Identity_System_Evolves.aspx
+college,32,Carroll (WI) Pioneers,E35205,FFFFFF,college,https://www.trucolor.net/portfolio/college-conference-of-illinois-and-wisconsin-1946-1947-through-present/#carroll-u-wi
+college,33,Colby White Mules,002878,E3D7D1,college,http://www.colby.edu/communicationsoffice/wp-content/uploads/sites/136/2015/12/14ColbyID_styleguide.pdf
+college,36,Colorado State Rams,1E4D2B,C8C372,college,https://s3.amazonaws.com/sidearm.sites/csurams.com/documents/2021/8/11/Colorado_State_Brand_Standards.pdf
+college,38,Colorado Buffaloes,CFB87C,000000,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/cubuffs.com/documents/2022/1/28/CU_NIL_Brand_Guidelines.pdf
+college,40,Curry Colonels,462C8D,FFFFFF,college,https://www.curry.edu/assets/Documents/Student-Life/handbook.pdf
+college,41,UConn Huskies,000E2F,FFFFFF,college,https://brand.uconn.edu/wp-content/uploads/sites/2820/2019/11/UCONN-Color-Guidelines.pdf
+college,43,Yale Bulldogs,0A2240,FFFFFF,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/yalebulldogs.com/documents/2021/12/1/Vision_of_Yale_Athletics_DEC_17_2019.pdf
+college,44,American University Eagles,C4122E,005099,college,http://www.american.edu/ucm/resources/creative-style-guide.cfm
+college,45,George Washington Revolutionaries,002D62,E4CF9F,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/gwsports.com/documents/2024/4/10/GW_Revolutionaries_Identity_Guidelines.pdf
+college,46,Georgetown Hoyas,041E42,AFA9A0,college,https://s3.amazonaws.com/guhoyas.com/documents/2019/9/18/Athletics_Brand_and_Visual_Identity.pdf#page=7
+college,47,Howard Bison,003A63,FFFFFF,college,https://hubison.com/documents/2020/6/3//Athletic_Identity_Guide_12_13_18.pdf?id=1884
+college,48,Delaware Blue Hens,00539F,FFD200,college,https://bluehens.com/news/2013/8/28/209242576.aspx
+college,49,Dubuque Spartans,002D72,FFFFFF,college,http://www.dbq.edu/media/campusportal/StyleGuide.pdf
+college,50,Florida A&M Rattlers,F4811F,008344,college,http://www.famuathletics.com/pdf9/4488310.pdf
+college,52,Florida State Seminoles,782F40,CEB888,official,https://seminoles.com/
+college,55,Jacksonville State Gamecocks,CA2026,FFFFFF,college,https://www.jsu.edu/marketingservices/styleguide/style_guide.pdf
+college,56,Stetson Hatters,006747,FFFFFF,college,http://www.gohatters.com/pdf1/134128.pdf?ATCLID=1523512&SPSID=61841&SPID=6741&DB_LANG=C&DB_OEM_ID=14600
+college,57,Florida Gators,003087,FA4616,official,https://floridagators.com/
+college,58,South Florida Bulls,006747,CFC493,college,https://s3.amazonaws.com/sidearm.sites/usf.sidearmsports.com/documents/2022/8/18/USF-ATHLETICS-BRAND-GUIDE.pdf
+college,59,Georgia Tech Yellow Jackets,B39051,FFFFFF,college,https://ramblinwreck.com/georgia-tech-athletics-brand-guidelines/
+college,60,Morehouse Maroon Tigers,891E31,FFFFFF,college,http://www.morehouse.edu/media/stemscholarshipinitiative/strategiccommunications/pdfs/House%20Brand%20Guide%20-%20Visual%20ID%20Only%20(Singles)[2].pdf
+college,61,Georgia Bulldogs,BA0C2F,000000,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/georgiadogs.com/documents/2025/5/22/25Georgia_logoguide.pdf?timestamp=20250522091414
+college,62,Hawai'i Rainbow Warriors,005838,000000,college,http://www.hawaii.edu/offices/communications/standards/graphics-standards/signatures/
+college,63,Buena Vista Beavers,FFCD00,0C2340,college,https://www.trucolor.net/portfolio/american-rivers-conference-1922-1923-through-present/#buena-vista-u
+college,65,Grinnell Pioneers,000000,DA291C,college,https://www.grinnell.edu/about/offices-services/communications/brand/visual-identity
+college,66,Iowa State Cyclones,C8102E,F1BE48,official,https://marcom.iastate.edu/color-palette
+college,67,Luther Norse,004C97,000000,college,https://www2.luther.edu/creative/assets/Luther_logo_guide_2021.pdf
+college,68,Boise State Broncos,0033A0,D64309,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/broncosports.com/documents/2023/8/22/Boise_State_Athletics_Brand_Standards_RGB.pdf
+college,70,Idaho Vandals,EAAB00,808080,college,https://content-hub.uidaho.edu/api/public/content/f7653cb1ea374db7a0b0a622dd63adaf?v=c953b50b
+college,71,Bradley Braves,A50000,FFFFFF,college,https://static.bradleybraves.com/custompages/pdf9/892784.pdf
+college,72,Elmhurst Bluejays,0C2340,FFFFFF,college,https://www.trucolor.net/portfolio/college-conference-of-illinois-and-wisconsin-1946-1947-through-present/#elmhurst-college
+college,74,Millikin Big Blue,113C61,FFFFFF,college,https://athletics.millikin.edu/
+college,75,North Park Vikings,0057A8,FCCE0D,college,https://athletics.northpark.edu/sports/2018/7/10/sports-information.aspx
+college,77,Northwestern Wildcats,582C83,FFFFFF,college,https://www.northwestern.edu/procurement/source-purchase/compliance/trademark-licensing/northwestern_03-02-26_.pdf
+college,79,Southern Illinois Salukis,72253D,FFFFFF,college,https://s3.amazonaws.com/sidearm.sites/mvc.sidearmsports.com/documents/2022/8/29/Style_Guide_Full_Version.pdf
+college,80,Chicago Maroons,800000,FFFFFF,college,https://news.uchicago.edu/sites/default/files/attachments/_uchicago.identity.guidelines.pdf
+college,81,Springfield Pride,862633,FFFFFF,college,http://springfield.edu/sites/default/files/inline-files/springfield-college-brand-guidelines.pdf
+college,82,UIC Flames,001E62,D50032,college,https://s3.amazonaws.com/sidearm.sites/uicflames.com/documents/2020/11/10/UIC_Brand_Guide_2020_1_.pdf
+college,83,DePauw Tigers,000000,FFCF01,college,http://www.depauw.edu/files/resources/dep_identitymanual-w-athletics.pdf
+college,84,Indiana Hoosiers,990000,EDEBEB,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/iuhoosiers.com/documents/2018/8/28/IUB_athletics_brandguide_TO_PRESS_8_2.pdf#page=46
+college,85,IU Indianapolis Jaguars,990000,F1BE48,college,http://brand.iu.edu/apply/color.shtml
+college,86,Rose Hulman Fightin' Engineers,741415,FFFFFF,college,https://athletics.rose-hulman.edu/sports/2020/6/11/information-sports-information.aspx
+college,87,Notre Dame Fighting Irish,0C2340,C99700,official,https://onmessage.nd.edu/athletics-branding/colors/
+college,88,Southern Indiana Screaming Eagles,002856,CF102D,college,https://www.usi.edu/media/4gnbxy3h/usi-athletic-manual-2022.pdf
+college,89,Wabash Little Giants,EC1C2C,FFFFFF,college,https://sports.wabash.edu/index.aspx
+college,90,Pittsburg State Gorillas,CC0C2F,FCD116,college,https://www.pittstate.edu/office/university-marketing/docs/psu-brand-guide.pdf
+college,91,Bellarmine Knights,660000,CCCCCC,college,https://s3.amazonaws.com/sidearm.sites/athletics.bellarmine.edu/documents/2016/8/12/Athletic_Branding_Draft.pdf
+college,93,Murray State Racers,002144,ECAC00,college,https://www.murraystate.edu/about/administration/advancement/branding-mkt-comm/toolkit/media/msu_guidelines_2022.pdf
+college,94,Northern Kentucky Norse,FFC82E,000000,college,https://s3.amazonaws.com/sidearm.sites/nkunorse.com/documents/2016/3/16/NKU_AthleticsStyleGuideFinal.pdf#page=7
+college,95,Pikeville Bears,FF4713,000000,college,https://upikebears.com/news/2020/11/20/general-upike-athletics-releases-comprehensive-brand-redesign.aspx
+college,96,Kentucky Wildcats,0033A0,FFFFFF,college,https://s3.amazonaws.com/ukathletics.com/documents/2016/2/5/56b4afd4e4b0df6d856076fa.pdf
+college,97,Louisville Cardinals,C9001F,000000,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/gocards.com/documents/2023/8/8/ATH2023_Brand_Guidelines_Update_072023.pdf
+college,98,Western Kentucky Hilltoppers,B01E24,FFFFFF,college,https://www.wku.edu/marketingandcommunications/documents/wku-communication-and-branding-manual-2018-digital.pdf
+college,99,LSU Tigers,461D7C,FDD023,college,https://lsuathletics.lingoapp.com/s/RJkgn1/?v=0
+college,101,Eureka Red Devils,862633,AC8400,college,https://www.trucolor.net/portfolio/st-louis-intercollegiate-athletic-conference-1989-1990-through-present/#eureka-college
+college,103,Boston College Eagles,8C2232,DBCCA6,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/bceagles.com/documents/2025/10/16/BC_Athletics_External_Style_Guide_2025.pdf#page=3
+college,104,Boston University Terriers,CC0000,FFFFFF,college,http://www.bu.edu/brand/logo/colors/
+college,107,Holy Cross Crusaders,602D89,FFFFFF,college,https://www.holycross.edu/college-marketing-and-communications/identity-style-guidelines/visual-identity-toolkit
+college,108,Harvard Crimson,A31F36,000000,college,https://s3.amazonaws.com/gocrimson.com/documents/2021/7/27/Harvard_Athletics_Brand_Identity_Guide.pdf#page=7
+college,109,MIT Engineers,A31F34,8A8B8C,college,http://web.mit.edu/graphicidentity/colors.html
+college,110,Mass Maritime Buccaneers,002066,FFD527,college,https://www.maritime.edu/colors
+college,111,Northeastern Huskies,D41B2C,000000,college,https://brand.northeastern.edu/guide/design-elements/colors/
+college,112,Tufts Jumbos,3E8EDE,512C1D,college,http://communications.tufts.edu/wp-content/uploads/Tufts_Branding_Guidelines.pdf
+college,113,Massachusetts Minutemen,881C1C,FFFFFF,college,https://www.umass.edu/brand/sites/default/files/UMass_Athletics_Style_Guide.pdf
+college,114,Fitchburg State Falcons,00563F,E9AF2F,college,https://www.fitchburgstate.edu/offices-services-directory/printservices/fsulogo/
+college,116,Mount St. Mary's Mountaineers,002F6C,FFFFFF,college,http://msmary.edu/presidents_office/university-marketing/style_guide.pdf
+college,118,Johns Hopkins Blue Jays,68ACE5,000000,college,https://hopkinssports.com/sports/2018/6/15/quick-facts.aspx
+college,119,Towson Tigers,FFBB00,000000,college,https://brand.towson.edu/visual-guidelines/color/
+college,120,Maryland Terrapins,CE1126,000000,college,https://umterps.com/sports/2024/10/10/maryland-athletics-brand-guidelines
+college,121,Bates Bobcats,B30838,C4C6C8,college,https://gobatesbobcats.com/documents/2025/7/7/Bates_Athletics_Brand_Identity_Guide.pdf
+college,124,Augsburg Auggies,75263B,747678,college,http://inside.augsburg.edu/marketing/style_guidelines/
+college,125,Grand Valley State Lakers,0033A0,000000,college,http://www.gvsulakers.com/documents/2015/1/23//GVSU_Guide.pdf?id=321
+college,126,Kalamazoo Hornets,EC6820,000000,college,https://hornets.kzoo.edu/landing/index
+college,127,Michigan State Spartans,173F35,FFFFFF,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/msuspartans.com/documents/2023/3/29/MSU_Branding_One_Sheet_1Apr23.pdf
+college,128,Northern Michigan Wildcats,095339,FFC425,college,https://www.nmu.edu/mc/sites/DrupalMC/files/UserFiles/Files/NMU_Academic_Identity_Manual_2016.pdf
+college,129,Saginaw Valley State Cardinals,AC162A,003663,college,http://www.svsu.edu/universitycommunications/brandingandlogos/
+college,130,Michigan Wolverines,00274C,FFCB05,official,https://brand.umich.edu/design-resources/colors/
+college,131,Wayne State (MI) Warriors,115E56,C79316,college,https://s3.amazonaws.com/wsuathletics.com/documents/2021/9/1/StyleGuide2021.pdf
+college,132,Bemidji State Beavers,004D44,FFFFFF,college,https://www.bemidjistate.edu/offices/communications_marketing/design/visual_identity_standards/visual_identity_standards.pdf
+college,133,St. Olaf Oles,000000,C7940D,college,https://pages.stolaf.edu/wp-content/uploads/sites/1119/2017/08/Identity-System.pdf
+college,134,Minnesota Duluth Bulldogs,7A0019,FFCC33,college,http://www.d.umn.edu/external-affairs/brand/umd.html
+college,135,Minnesota Golden Gophers,5E0A2F,FAB41C,college,https://gophersports.com/sports/2021/7/12/history-traditions
+college,137,Missouri Western Griffons,000000,FFC700,college,https://www.missouriwestern.edu/brand/brand-guide/
+college,138,Northwest Missouri State Bearcats,006A4E,FFFFFF,college,https://s3.amazonaws.com/sidearm.sites/nwmissouri.sidearmsports.com/documents/2018/2/8/BrandStandardsGuide_NorthwestMissouriState_UPDATED_SP18_.pdf
+college,139,Saint Louis Billikens,003DA5,FFFFFF,college,https://www.slu.edu/marcom/branding-and-identity/colors-fonts.php
+college,140,Kansas City Roos,004B87,FFC72C,college,https://www.umkc.edu/mcom/documents/KC-Roos-Identity-Guide.pdf
+college,142,Missouri Tigers,FDB719,000000,college,https://brand.missouri.edu/athletics-branding-toolkit/
+college,143,Washington St. Louis Bears,A51417,007360,college,http://publicaffairs.wustl.edu/assets/color-palettes/
+college,145,Ole Miss Rebels,14213D,CE1126,college,http://nacma.nacda.com/HigherLogic/System/DownloadDocumentFile.ashx?DocumentFileKey=e7216c0b-d753-a0e8-aa31-c40e57e23c6a
+college,146,Grove City Wolverines,DA291C,FFFFFF,college,https://www.trucolor.net/portfolio/presidents-athletic-conference-1955-1956-through-present/#grove-city-college
+college,147,Montana State Bobcats,00205B,BF995B,college,http://www.montana.edu/brandtoolkit/
+college,149,Montana Grizzlies,5E001D,6B6B6B,college,https://gogriz.com/sports/2015/3/3/GEN_2014010112.aspx
+college,150,Duke Blue Devils,013088,FFFFFF,college,https://goduke.com/sports/2019/9/5/duke-athletics-quick-facts.aspx
+college,151,East Carolina Pirates,582C83,FFC72C,college,https://s3.amazonaws.com/sidearm.sites/ecupirates.com/documents/2018/7/6/2018_ECU_Athletics_Brand_Guidelines_6_19_18.pdf
+college,152,NC State Wolfpack,CC0000,FFFFFF,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/gopack.com/documents/2023/1/11/NCSU_2023_Brand_Guidelines_.pdf
+college,153,North Carolina Tar Heels,7BAFD4,FFFFFF,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/unc.sidearmsports.com/documents/2015/4/20/CarolinaAthletics_BrandingGuidelines-Final.pdf?timestamp=20170523102810
+college,154,Wake Forest Demon Deacons,CEB888,000000,college,https://godeacs.com/sports/2019/11/24/logos-branding.aspx
+college,155,North Dakota Fighting Hawks,009A44,FFFFFF,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/undsports.com/documents/2023/4/10/Athletics_Brand_22_Media.pdf
+college,156,Creighton Bluejays,005CA9,00235D,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/creighton.sidearmsports.com/documents/2022/6/9/Creighton_Guide_Logos_Website_1_.pdf#page=6
+college,158,Nebraska Cornhuskers,D00000,F5F1E7,college,https://licensing.unl.edu/sites/unl.edu.university-communication.licensing/files/media/file/FINAL-23-Brand-Guide.pdf#page=13
+college,159,Dartmouth Big Green,00693E,FFFFFF,college,https://s3.amazonaws.com/dartmouthsports.com/documents/2019/3/13/Dartmouth_Athletics_Visual_Identity_Guidelines_2019.pdf#page=3
+college,160,New Hampshire Wildcats,041E42,BBBCBC,college,https://unh.app.box.com/s/lryiv9khm2qf2kv69epgnuwjd0taxkyw
+college,161,Fairleigh Dickinson Knights,72293C,28334A,college,https://fduknights.com/sports/2017/6/6/media-relations.aspx
+college,162,Hamline Pipers,95021E,BFB9B6,college,https://www.hamline.edu/uploadedFiles/Hamline_WWW/Offices_-_Admin/Marketing_Communications/Documents/hamline_brand_standards.pdf
+college,163,Princeton Tigers,000000,FF6000,college,https://communications.princeton.edu/guides-tools/logo-brand-assets
+college,164,Rutgers Scarlet Knights,CF102D,000000,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/scarletknights.com/documents/2026/9/30/RUA_Visual_Identity_2025_IVM.pdf#page=4
+college,166,New Mexico State Aggies,7E141B,FFFFFF,college,https://s3.amazonaws.com/sidearm.sites/conferenceusa.com/documents/2023/6/22/CUSA_Brand_ID_Guide_2023_6_22.pdf
+college,167,New Mexico Lobos,BA0C2F,A7A8AA,college,https://storage.googleapis.com/golobos-com/2022/04/925a3c8a-the-university-of-new-mexico-unm_athletics_art_sheet.pdf
+college,171,Columbia Lions,B9D9EB,FFFFFF,college,https://visualidentity.columbia.edu/branding
+college,172,Cornell Big Red,B31B1B,FFFFFF,college,https://brand.cornell.edu/design-center/colors/
+college,173,Hartwick Hawks,0033A1,FFFFFF,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,174,Hobart Statesmen,472663,FF6418,college,https://www.hws.edu/news/graphic-standards2015.pdf
+college,175,Ithaca Bombers,003B71,9C9C9C,college,https://www.ithaca.edu/college-relations-and-communications/create-and-promote/apply-identity/graphic-standards/color
+college,179,St. Bonaventure Bonnies,4E3227,FFFFFF,college,https://www.sbu.edu/docs/default-source/about-section/sbu_brandstyleguide.pdf?sfvrsn=2feab77_2
+college,183,Syracuse Orange,000E54,FF431B,college,https://cuse.com/sports/2016/2/24/FB_0224165615
+college,184,Rochester (NY) Yellow Jackets,001E5F,FFD82B,college,https://brand.rochester.edu/visual-identity/color-system/
+college,188,Baldwin Wallace Yellow Jackets,4E3629,F1C400,college,https://www.trucolor.net/portfolio/ohio-athletic-conference-1902-1903-through-present/#baldwin-wallace-u
+college,189,Bowling Green Falcons,FF7300,4F2C1D,college,https://bgsufalcons.com/sports/2022/5/16/athletic-brand-standards.aspx
+college,190,Defiance College Yellow Jackets,512D6D,F3DD6D,college,https://www.trucolor.net/portfolio/heartland-collegiate-athletic-conference-1987-1988-through-present/#defiance-college
+college,191,Heidelberg Student Princes,FA4616,C8102E,college,https://www.trucolor.net/portfolio/ohio-athletic-conference-1902-1903-through-present/#heidelberg-u
+college,193,Miami (OH) RedHawks,B61E2E,FFFFFF,college,http://miamioh.edu/ucm/miami-brand/colors/index.html
+college,194,Ohio State Buckeyes,BA0C2F,A7B1B7,college,https://bux.osu.edu/color/primary-colors/
+college,195,Ohio Bobcats,154734,FFFFFF,college,https://www.ohio.edu/ucm/ohio-brand/colors
+college,196,Northeastern State RiverHawks,008265,FFFFFF,college,https://www.nsuok.edu/_resources/documents/Graphic-Standards.pdf?_ga=2.249133199.949813561.1655002079-1494841343.1655002079
+college,197,Oklahoma State Cowboys,FE5C00,000000,college,https://brand.okstate.edu/site-files/documents/athletics-branding.pdf
+college,198,Oral Roberts Golden Eagles,002462,DAC792,college,https://s3.amazonaws.com/oruathletics.com/documents/2021/8/20/2021_22_ORU_Athletics_Style_Guide.pdf#page=4
+college,199,Southeastern Oklahoma State Savage Storm,0033A0,FFDD00,college,http://www.se.edu/dept/university-marketing/files/2015/11/Athletic-Graphic-Standards.pdf
+college,200,Southern Nazarene Crimson Storm,891717,FFFFFF,college,http://snu.edu/Websites/snuokc/images/university%20advancement/MST/New-VSG-2015.pdf
+college,201,Oklahoma Sooners,841617,F0EBC4,college,https://www.ou.edu/brand/creative-platform/design-system/colors
+college,202,Tulsa Golden Hurricane,003595,D0B787,college,https://tulsahurricane.com/documents/2022/2/1/Tulsa_StyleGuide_2022_copy.pdf
+college,203,Linfield Wildcats,470A68,D50032,college,https://inside.linfield.edu/strategic-communications/brand.html
+college,204,Oregon State Beavers,D73F09,000000,official,https://communications.oregonstate.edu/brand-guide/visual-identity/colors
+college,205,Pacific (OR) Boxers,B51217,000000,college,https://www.pacificu.edu/about/pacific-directory/offices-departments/university-advancement/marketing-communications/pacific-university-brand/colors
+college,209,Lock Haven Bald Eagles,7A0026,FFFFFF,college,http://www.golhu.com/sports/2013/9/5/GEN_0905133901.aspx
+college,210,Millersville Marauders,000000,EEB111,college,https://www.millersville.edu/ucm/files/mu-identity-guide.pdf
+college,213,Penn State Nittany Lions,001E44,FFFFFF,official,https://brand.psu.edu/design-toolkit/design-essentials
+college,215,Slippery Rock The Rock,006951,FFFFFF,college,http://www.sru.edu/offices/university-communication-and-public-affairs/licensing-trademarks-and-guidelines
+college,216,Susquehanna River Hawks,651C32,FF6A14,college,https://www.susqu.edu/live/files/778-suriverhawkbrandguide0323
+college,218,Temple Owls,990033,FFFFFF,college,https://www.temple.edu/sites/www/files/CLC_Art_Sheet_Update_-_May_2021.pdf
+college,219,Pennsylvania Quakers,011F5B,990000,college,https://branding.web-resources.upenn.edu/logos-and-branding/elements-penn-logo
+college,221,Pittsburgh Panthers,003594,FFB81C,college,https://www.brand.pitt.edu/sites/default/files/pitt_idmanual_21.pdf
+college,222,Villanova Wildcats,00205B,FFFFFF,college,https://villanova.com/documents/2014/2/4/_nova_genrel_2013_14_misc_non_event__standards-guide.pdf
+college,223,West Chester Golden Rams,540E69,FAAA20,college,http://www.wcupa.edu/communications/logoPolicies.aspx
+college,225,Brown Bears,4E3629,C00404,college,https://s3.amazonaws.com/sidearm.sites/brownuni.sidearmsports.com/documents/2022/6/17/BrownAthletics_StyleGuide_RGB_June_8_22.pdf
+college,227,Rhode Island Rams,041E42,68ABE8,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/gorhody.com/documents/2023/5/2/URI_2023_Branding_Guide_v2.0_-_Internal_Use__UPDATED_5-2-23_.pdf#page=4
+college,228,Clemson Tigers,F56600,522D80,college,http://www.clemsontigers.com/styleguide/
+college,231,Furman Paladins,582C83,FFFFFF,college,http://www.furman.edu/sites/marketingandpublicrelations/BrandStandards/Pages/graphic-design-guide.aspx
+college,232,Charleston Cougars,76232F,FFFFFF,college,https://www.trucolor.net/portfolio/colonial-athletic-association-1979-1980-through-present/#college-of-charleston-sc
+college,233,South Dakota Coyotes,AD0000,FFFFFF,college,http://www.usd.edu/~/media/files/marketing-and-university-relations/graphic-standards-and-editorial-guide.ashx
+college,235,Memphis Tigers,004991,8E908F,college,https://gotigersgo.com/sports/2022/4/29/athletic-brand-standards.aspx
+college,236,Chattanooga Mocs,00386B,E0AA0F,college,http://www.utc.edu/university-relations/graphic-guidelines/index.php
+college,237,Union Garnet Chargers,822433,FFFFFF,college,http://www.union.edu/offices/communications/policies/style-guide/colors/
+college,238,Vanderbilt Commodores,000000,CFAE70,college,https://brand.vanderbilt.edu/athletics/
+college,239,Baylor Bears,154734,FFB81C,college,https://docs.wixstatic.com/ugd/54302b_2002ee7fd6054b98aa70308b597a9b5a.pdf
+college,241,McMurry War Hawks,6F1830,000000,college,https://mcm.edu/brand-resources/#Athletics
+college,242,Rice Owls,00205B,C1C6C8,college,https://s3.amazonaws.com/riceowls.com/documents/2019/8/19/Rice_Athletics_Brand_Guide.pdf
+college,245,Texas A&M Aggies,500000,FFFFFF,college,https://marcomm.tamu.edu/creative-platform/visual-style/brand-colors/
+college,246,Juniata Eagles,1B365D,A89968,college,https://www.juniata.edu/offices/marketing/standards-guide/colors.php
+college,247,King's Monarchs,CC0033,FFCD00,college,https://www.kings.edu/non_cms/pdf/graphic-standards.pdf
+college,248,Houston Cougars,C92A39,FFFFFF,college,https://uhcougars.com/sports/2018/6/12/licensing-logos-html.aspx
+college,249,North Texas Mean Green,00853E,FFFFFF,college,https://identityguide.unt.edu/create-our-look/color
+college,250,UT Arlington Mavericks,0064B1,F58025,college,https://resources.uta.edu/advancement/identity/brand/colors.php
+college,251,Texas Longhorns,BF5700,FFFFFF,college,https://umac.utexas.edu/brand-center/colors/
+college,252,BYU Cougars,003DA5,FFFFFF,college,https://brand.byu.edu/colors
+college,253,Southern Utah Thunderbirds,E91D2D,FFFFFF,college,https://www.suu.edu/mc/brand/#brand-logo
+college,254,Utah Utes,BE0000,FFFFFF,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/utahutes.com/documents/2026/6/5/ATH_2024-25_Branding_Guide.pdf#page=13
+college,255,Knox Prairie Fire,5B2B82,F7A800,college,https://www.case.org/system/files/media/file/Knox%20_AwdNomineeDocs_KnoxCollege.PrairieFireVisualIdentitySystem.pdf
+college,256,James Madison Dukes,450084,B3A369,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/jmusports.com/documents/2023/7/12/JMU_AthIdentity_Guide.pdf#page=4
+college,257,Richmond Spiders,990000,000066,college,https://brand.richmond.edu/elements/color/palettes.html
+college,258,Virginia Cavaliers,232D4B,F84C1E,official,https://brand.virginia.edu/design-assets/athletics
+college,259,Virginia Tech Hokies,861F41,E87722,college,https://vt.edu/brand/licensing/university-trademarks.html
+college,261,Vermont Catamounts,005710,FFC20E,college,https://www.uvm.edu/sites/default/files/StyleGuideAthletics.pdf
+college,262,Lake Forest Foresters,C8102E,000000,college,https://www.lakeforest.edu/offices/communications/style/
+college,263,Loras Duhawks,442D7D,D1B888,college,https://myweb.loras.edu/Loras/IdentityStandardsManual.pdf
+college,264,Washington Huskies,33006F,E8D3A2,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/washington.sidearmsports.com/documents/2026/3/25/25_26_UW_ICA_Brand_Guidelines.pdf#page=5
+college,265,Washington State Cougars,981E32,53565A,college,http://wsu_ftp.sidearmsports.com/pdf9/2762604.pdf
+college,266,Beloit Buccaneers,003865,F2A900,college,https://www.beloit.edu/live/files/504-beloit-college-brand-identity-quick-guide
+college,267,Southeastern Fires,000000,E31B23,college,https://fire.seu.edu/sports/2015/6/22/GEN_SID.aspx
+college,268,Lawrence Vikings,003D6A,000000,college,https://www2.lawrence.edu/dept/communications/identity/Lawrence-University-Graphics-Standards-2015.pdf
+college,269,Marquette Golden Eagles,003366,FFCC00,college,https://gomarquette.com/sports/2018/5/21/communications
+college,270,Milwaukee Panthers,000000,FFB81C,college,https://static.mkepanthers.com/custompages/General/MKE_Style_Guide_19.pdf
+college,271,Wisconsin Oshkosh Titans,000000,FFCC00,college,https://uwosh.edu/umc/brand/brand-colors/
+college,272,Wisconsin Platteville Pioneers,FF5800,0047BA,college,https://www.yumpu.com/en/document/read/24197657/uw-platteville-graphic-standards-university-of-wisconsin-platteville
+college,274,Maine Maritime Mariners,005EAE,FEC925,college,https://mainemaritime.edu/about-mma/wp-content/uploads/sites/2/2022/04/Maine-Maritime-Academy_Brand-Guidelines.pdf
+college,275,Wisconsin Badgers,C5050C,FFFFFF,official,https://brand.wisc.edu/web/colors/
+college,276,Marshall Thundering Herd,00B140,FFFFFF,college,https://www.marshall.edu/brandservices/files/2023/08/Marshall_University_Brand_Guidelines-1.pdf
+college,277,West Virginia Mountaineers,EAAA00,002855,college,https://wvuni_ftp.sidearmsports.com/custompages/nike/assets/gig-idmanual.pdf#page=13
+college,278,Fresno State Bulldogs,C41230,13284C,college,https://advancement.fresnostate.edu/brand/visual-identity/athletics-brand-guidelines/color.html
+college,279,Pacific Tigers,F47920,000000,college,https://pacifictigers.com/documents/2017/10/18/Pacific_Artsheet.pdf?id=2253
+college,282,Indiana State Sycamores,224E92,FFFFFF,college,https://gosycamores.com/sports/2021/5/10/athletic-communications.aspx
+college,284,Stonehill Skyhawks,2F2975,FFFFFF,college,https://www.stonehillskyhawks.com/landing/index
+college,286,North Carolina Wesleyan Battling Bishops,0F4D76,EEC626,college,https://www.ncwcsports.com/recruiting_central/quick_facts
+college,288,Lipscomb Bisons,331E54,F4AA00,college,http://www.lipscomb.edu/uploads/28032.pdf
+college,290,Georgia Southern Eagles,041E42,FFFFFF,college,https://s3.amazonaws.com/sidearm.sites/georgiasouthern.sidearmsports.com/documents/2016/4/19/Branding.pdf
+college,291,Methodist Monarchs,034D36,FABF16,college,https://mumonarchs.com/sports/2014/10/8/Quick%20Facts
+college,292,UT Rio Grande Valley Vaqueros,F05023,646469,college,https://www.utrgv.edu/umc/creative-services/graphic-identity-guidelines/utrgv-color-palette/index.htm
+college,293,Vermont State Castleton Spartans,00563B,FFFFFF,college,http://www.castleton.edu/news-media/the-office-of-marketing-communications/brand-identity/athletics-brand-identity/athletic-treatments-colors/
+college,294,Jacksonville Dolphins,004E42,FFFFFF,college,https://www.ju.edu/brand/download/assets/dolphins-brandguide-2018.pdf#page=4
+college,295,Old Dominion Monarchs,003767,95999C,college,https://olddominion_ftp.sidearmsports.com/custompages/pdfs/ODU_Athletics_Logo_Identity-Guidelines.pdf
+college,297,Hampden Sydney Tigers,9D183D,B1B7BB,college,http://hscathletics.com/information/sports_information/index
+college,299,Long Beach State Beach,000000,ECAA00,college,https://s3.amazonaws.com/longbeachstate.com/documents/2021/6/21/atheltics_styleguide.pdf
+college,300,UC Irvine Anteaters,0C2340,FFC72C,college,http://www.trademarks.uci.edu/PDFs/UCi%20Art%20Sheet%2006012017.pdf
+college,301,San Diego Toreros,75BEE9,003B70,college,http://www.sandiego.edu/brand/visual-identity/colors/
+college,302,UC Davis Aggies,002855,B3A369,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/ucdavisaggies.com/documents/2020/2/7/UC_Davis_Athletics_Style_Guidelines_2023.pdf
+college,304,Idaho State Bengals,F47920,000000,college,https://www.isu.edu/brand/design/colors/
+college,305,DePaul Blue Demons,003DA5,CE112D,college,https://depaulbluedemons.com/feature/brand-guidelines
+college,306,Illinois Wesleyan Titans,006747,FFFFFF,college,https://www.iwu.edu/identity/athletics-branding-guide.pdf
+college,308,Ashland Eagles,5C068C,FFC72C,college,https://www.ashland.edu/administration/departments/communications-and-marketing/marketing/brand-guidelines
+college,309,Louisiana Ragin' Cajuns,CE181E,FFFFFF,college,http://ocm.louisiana.edu/sites/communicationsandmarketing/files/Brand_Culture_Guide_July2015.pdf
+college,311,Maine Black Bears,003263,B0D7FF,college,https://umaine.edu/brand/graphics/colors/
+college,314,Iona Gaels,661E2B,EAAF0F,college,http://www.icgaels.com/sports/2017/6/26/logo-library.aspx
+college,315,Niagara Purple Eagles,582C83,FFFFFF,college,http://www.purpleeagles.com/sports/2011/8/2/QuickFacts.aspx
+college,316,Dickinson State University Blue Hawks,002D72,C0C0C0,college,https://www.trucolor.net/portfolio/north-star-athletic-association-2013-2014-through-present/#dickinson-state-u
+college,317,Marietta Pioneers,00205B,8A8D8F,college,https://www.marietta.edu/sites/default/files/marietta_college_visual_identity_guidelines.pdf
+college,319,Oklahoma Baptist Bison,007934,F3CF45,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/okbu.sidearmsports.com/documents/2019/6/18/OBU_Art_Sheet_2019.pdf
+college,322,Lafayette Leopards,910029,FFFFFF,college,https://communications.lafayette.edu/wp-content/uploads/sites/10/2015/09/Standards-Guide-Lafayette-Athletics-Identity-LRG-2010.pdf
+college,323,Moravian Greyhounds,00267A,CCCCCC,college,https://www.moravian.edu/identity/visual/colors
+college,324,Coastal Carolina Chanticleers,006F71,A27752,college,https://www.coastal.edu/media/administration/women/other/itsnew/CCU%20Graphic%20Standards%20Guide%202014.pdf
+college,325,Cleveland State Vikings,006A4D,FFFFFF,college,https://www.csuohio.edu/marketing/color-palette
+college,326,Texas State Bobcats,501214,6A5638,college,https://txst.com/feature/TXSTBrandGuide
+college,328,Utah State Aggies,00263A,8A8D8F,college,https://www.usu.edu/brand/standards/logos/sub-brands/files/USU_Athletics_VIG.pdf
+college,330,Virginia State Trojans,1F3D7B,E05527,college,https://www.vsu.edu/files/docs/vsu-style-guide.pdf
+college,331,Eastern Washington Eagles,B7142E,FFFFFF,college,https://cdn.ewu.edu/wp-content/uploads/2021/02/EWU-Logo-Usage-Guide.pdf
+college,332,Muskingum Fighting Muskies,BF2037,000000,college,https://www.muskingum.edu/brand/athletics-logo
+college,333,Alabama Crimson Tide,B30838,FFFFFF,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/rolltide.com/documents/2018/6/28/alabama-logos.pdf?timestamp=20250211042507
+college,336,Wesleyan (CT) Cardinals,D72121,000000,college,https://www.wesleyan.edu/communications/styleguide/visualstyle.html
+college,338,Kennesaw State Owls,FDBB30,000000,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/ksuowls.com/documents/2022/12/9/AthleticsStyleGuide.pdf
+college,339,Evansville Purple Aces,470A68,ED8B00,college,https://s3.amazonaws.com/sidearm.sites/mvc.sidearmsports.com/documents/2022/8/29/Style_Guide_Full_Version.pdf
+college,340,Bowdoin Polar Bears,000000,FFFFFF,college,https://www.bowdoin.edu/communications/web-styleguide/color-and-typography.html
+college,341,Frostburg State Bobcats,BA0C2F,000000,college,https://www.trucolor.net/portfolio/mountain-east-conference-2012-2013-through-present/#frostburg-state-u
+college,344,Mississippi State Bulldogs,5D1725,FFFFFF,college,https://hailstate.com/sports/2024/1/25/BrandingPortal
+college,348,Hamilton Continentals,002F86,D6BA8B,college,https://www.hamilton.edu/styleguides/graphicidentity/college-colors
+college,349,Army Black Knights,000000,D3BC8D,college,https://www.dropbox.com/s/s2ktu0xn2mnad99/ArmyBrand_Guidelines_1819.pdf
+college,350,UNC Wilmington Seahawks,006666,FFD600,college,http://uncw.edu/licensing/documents/athletics_logo_StyleGuide.pdf
+college,351,Wingate Bulldogs,00205B,C5B783,college,https://www.wingate.edu/the-wingate-brand/brand-guidelines
+college,352,Kenyon Owls,4B2E84,FFFFFF,college,https://www.kenyon.edu/news/archive/introducing-the-kenyon-owls/
+college,354,Olivet Comets,BD0034,FFFFFF,college,https://www.olivetcollege.edu/about-olivet-college/fast-facts/
+college,356,Illinois Fighting Illini,FF5F05,13294B,official,https://brand.illinois.edu/visual-identity/color
+college,357,Texas A&M-Corpus Christi Islanders,0067C5,007F3E,college,http://designguide.tamucc.edu
+college,359,Otterbein Cardinals,E21B23,CA9E5A,college,https://otterbeincardinals.com/
+college,365,Alfred Saxons,550D8A,F5AA01,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,366,Ferrum Panthers,000000,998542,college,https://www.trucolor.net/portfolio/old-dominion-athletic-conference-1975-1976-through-present/#ferrum-college
+college,367,Gannon Golden Knights,960A2C,F9A72B,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,374,St. John Fisher Cardinals,993333,FFCC33,college,"https://www.sjf.edu/services/style-guide/colors-and-typography/#:~:text=Color%20Palette-,St.,are%20gold%20and%20cardinal%20red."
+college,375,St. Scholastica Saints,0033A0,F1BE48,college,http://www.css.edu/administration/marketing-and-communications/tools-and-resources/brand-guidelines.html
+college,379,UMass Dartmouth Corsairs,003764,FEC24D,college,https://www.umassd.edu/publications/logos/
+college,386,Trinity (TX) Tigers,723130,FFFFFF,college,https://dam.trinity.edu/bp/#/brandguidelines/180/section/1109
+college,388,Lebanon Valley Flying Dutchmen,00305C,FFFFFF,college,https://www.lvc.edu/offices-directories/marketing-communications/visual-style-guide/athletic-clothing-style-guide/
+college,389,Upper Iowa Peacocks,689CD3,FFFFFF,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,390,Utica Pioneers,0C223F,E75200,college,https://www.utica.edu/instadvance/marketingcomm/Utica_StyleGuide_FINAL.pdf
+college,391,Oberlin Yeomen,CF102D,FFC72C,college,https://www.oberlin.edu/sites/default/files/content/office/communications/documents/oc-visual-style-guide.pdf
+college,396,Wheaton (IL) Thunder,00447C,D15E14,college,https://www.wheaton.edu/media/marcomm/brand-2020/20CCA034WheatonBrandStyleGuide-(2).pdf
+college,398,Wilkes Colonels,002855,FFCD00,college,https://www.wilkes.edu/about-wilkes/offices-and-administration/marketing-communications/creative-services/_logos/WILKES_style_guide.pdf
+college,399,UAlbany Great Danes,46166B,EEB211,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/ualbanysports.com/documents/2023/1/30/2023_UAlbany_Athletics_Brand_Guide.pdf
+college,402,Worcester State Lancers,003896,F0E07D,college,https://www.worcester.edu/WorkArea/DownloadAsset.aspx?id=3423
+college,409,Concordia (WI) Falcons,005596,FAA634,college,https://www.cuw.edu/facultystaff/_assets/CUW_Style_Guide_071918.pdf
+college,411,Chapman Panthers,862633,A2AAAD,college,https://www.trucolor.net/portfolio/southern-california-intercollegiate-athletic-conference-1915-1916-through-present/#chapman-u
+college,415,George Fox Bruins,081E3F,BC9C16,college,https://www.georgefox.edu/offices/communications/creative_srv/visual_style_guide.pdf
+college,417,Gallaudet Bison,E8D4A2,00457C,college,https://storage.googleapis.com/gal-media/documents/University-Communications/Gallaudet_Visual_Identity_Guide.pdf
+college,418,Hendrix Warriors,000000,E87722,college,https://www.trucolor.net/portfolio/southern-athletic-association-2012-2013-through-present/#hendrix-college
+college,424,Capital Comets,330072,FFFFFF,college,https://www.trucolor.net/portfolio/ohio-athletic-conference-1902-1903-through-present/#capital-u
+college,425,Northern State Wolves,990033,FFCC66,college,http://www.northern.edu/about/Documents/ur/graphicstandards.pdf
+college,426,Mount Union Purple Raiders,661C78,FFFFFF,college,https://www.mountunion.edu/content/u/634553294250914E17.pdf
+college,427,Ohio Northern Polar Bears,FF6600,000000,college,https://www.onusports.com/general/didyouknow
+college,433,Westminster (MO) Blue Jays,002F56,6EB1DF,college,https://www.wcmo.edu/marketing/brand-standards/files/athletic-brand-standards.pdf
+college,437,Lake Erie Storm,113D2A,FFFFFF,college,http://www.lakeeriestorm.com/information/External_Relations/branding_guide14.pdf
+college,446,Martin Luther Knights,000000,C8102E,college,https://mlcknights.com/
+college,452,Endicott Gulls,00325B,007C5A,college,https://www.endicott.edu/about/key-offices-departments/communications-and-marketing/communications-and-marketing-policies-guidelines/branding-guidelines
+college,455,West Virginia Wesleyan Bobcats,FF4C00,000000,college,http://www2.wvwc.edu/MCEUploads/PDFs/WVWC%20Style%20Guide%2010.16.pdf
+college,471,Stevenson Mustangs,004E42,FFFFFF,college,https://www.trucolor.net/portfolio/mac-commonwealth-conference-1999-2000-through-present/#stevenson-u
+college,488,Baker University Baker,1E2D50,F4761D,college,https://www.bakeru.edu/mediakit/
+college,490,Benedict Tigers,4C145E,F9D616,college,http://www.benedict.edu/cms/?q=node/25
+college,492,Bethany (KS) Swedes,0035AD,FFD100,college,https://www.bethanylb.edu/press
+college,495,BLUEFIELD Ramblin' Rams,071D49,FF001F,college,https://www.bluefield.edu/wp-content/uploads/2023/06/Brand-Guidelines-v2.0-Bluefield-University.pdf
+college,507,Concordia University Nebraska Clippers,002855,FFFFFF,college,https://www.trucolor.net/portfolio/great-plains-athletic-conference-1969-1970-through-present/#concordia-u-ne
+college,509,Crown Polars,3C1053,75787B,college,https://www.trucolor.net/portfolio/upper-midwest-athletic-conference-1983-1984-through-present/#crown-college
+college,510,Culver-Stockton College Wildcats,003594,FFFFFF,college,https://www.trucolor.net/portfolio/heart-of-america-athletic-conference-1971-1972-through-present/#culver-stockton-college
+college,511,Cumberlands Indians,041E42,BA0C2F,college,https://www.trucolor.net/portfolio/mid-south-conference-1995-1996-through-present/#u-of-the-cumberlands
+college,512,Dakota State University Trojans,004165,00A9E0,college,https://dsu.edu/Marketing/brand-manual.html
+college,513,Dakota Wesleyan Tigers,004C97,FFFFFF,college,https://www.trucolor.net/portfolio/great-plains-athletic-conference-1969-1970-through-present/#dakota-wesleyan-u
+college,526,Florida Gulf Coast Eagles,00794C,004785,college,https://www.fgcu.edu/advancement/universitymarketing/resources/files/visual-identity-guidelines-2017-V10.pdf#page=11
+college,527,Friends University Friends,AB0635,444F51,college,http://www.kcacsports.com/d/2016-17/KCAC%20Style%20Guide2.pdf
+college,530,Graceland University Graceland,00275C,FFCB0B,college,https://my.graceland.edu/ICS/Resources/Communications/The_Graceland_Identity.jnz
+college,535,Haskell Indian Nations Univ Jayhawks,470A68,FFB81C,college,https://www.trucolor.net/portfolio/association-of-independent-institutions-1941-through-present/#haskell-indian-nations-u
+college,547,Kansas Wesleyan Ks Wesleyan,5A2A82,FEC524,college,https://www.kwu.edu/wp-content/uploads/KWU-style-guide-2022.pdf
+college,548,LaGrange Panthers,C4203C,000000,college,https://www.lagrange.edu/faculty-and-staff/communications/vip/color-palette.html
+college,559,University of Mary Marauders,00539B,F58426,college,http://www.umary.edu/_resources/pdfs/UMaryGraphicStandards.pdf
+college,561,Mayville State Comets,0033A0,FFFFFF,college,https://msucomets.com/
+college,565,Midland MIDLAND LUTHERAN,0C2340,E87722,college,https://www.midlandu.edu/brand/designresources/
+college,568,Minot State Beavers,006242,CF102D,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/minotstate.sidearmsports.com/documents/2023/1/24/2023_Athletics_Brand_Guide.pdf
+college,583,Northwestern (MN) Eagles,3D1A54,E0AD12,college,https://unweagles.com/sports/2013/3/14/gen_0314134051.aspx
+college,599,Roosevelt Lakers,008752,FFFFFF,college,https://www.rooseveltlakers.com/landing/index
+college,611,Seton Hill Griffins,BF0033,FCD06B,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,613,South Dakota Mines Hardrockers,071D49,B3A369,college,http://www.sdsmt.edu/Campus-Services/University-Relations-and-Media/Communications-Guidelines/
+college,616,Southwestern (KS) Moundbuilders,8031A7,FFFFFF,college,http://www.kcacsports.com/d/2016-17/KCAC%20Style%20Guide2.pdf
+college,618,Sterling STERLING KS,00275D,A9233E,college,http://www.kcacsports.com/d/2016-17/KCAC%20Style%20Guide2.pdf
+college,620,Taylor Trojans,522D72,B2B4BE,college,https://www.taylor.edu/brand/athletics#:~:text=Taylor's%20athletic%20colors%20are%20Taylor%20Purple%20and%20Iron%20Sharpening%20Gray.
+college,628,Valley City State Vikings,810027,000000,college,https://vcsuvikings.com/sports/2023/1/26/5777_133192469382452327.aspx
+college,630,Wayland Baptist Pioneers,004A8D,FFD200,college,https://www.wbu.edu/marketing/documents/WBU-Visual-Identity-Handbook-18.pdf
+college,2000,Abilene Christian Wildcats,4F2170,FFFFFF,college,https://acu.widen.net/s/xcwcxjh77c/acu_branding-and-editorial-style-guide
+college,2001,Adams State Grizzlies,124734,FFFFFF,college,https://www.adams.edu/administration/public-relations-marketing/logo-guidelines-and-download/
+college,2003,Adrian Bulldogs,000000,FFC72C,college,http://adrian.edu/uploads/files/Adrian_College_Brand_Guidelines_2014.pdf
+college,2005,Air Force Falcons,003594,B2B4B2,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/goairforcefalcons.com/documents/2024/3/21/AF_Athletics_Style_Guide.pdf#page=4
+college,2006,Akron Zips,041E42,A89968,college,https://s3.amazonaws.com/sidearm.sites/akron.sidearmsports.com/documents/2018/6/19/Brand_Guide_2018_digital.pdf
+college,2010,Alabama A&M Bulldogs,660000,FFFFFF,college,http://www.aamu.edu/administrativeoffices/marketing-communications-advancement/MPR/Documents/STYLEManual042011.pdf
+college,2011,Alabama State Hornets,C99700,000000,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,2013,Albany State Golden Rams,0039A6,EAAB00,college,https://s3.amazonaws.com/sidearm.sites/asugoldenrams.com/documents/2018/1/23/ASU_Abbrev_AthleticStyleGuide_78679.pdf
+college,2015,Albright Lions,BA0C2F,FFFFFF,college,https://www.trucolor.net/portfolio/mac-commonwealth-conference-1999-2000-through-present/#albright-college
+college,2016,Alcorn State Braves,512D6D,CC8A00,college,https://www.alcorn.edu/wp-content/uploads/2023/02/ASU_Graphic_Standards_Manual_122020-1.pdf
+college,2018,Allegheny Gators,0C2340,FFC72C,college,https://www.trucolor.net/portfolio/north-coast-athletic-conference-1984-1985-through-present/#allegheny-college
+college,2019,Allen Yellow Jackets,004C97,FFD100,college,https://www.trucolor.net/portfolio/appalachian-athletic-conference-2001-2002-through-present/#allen-u
+college,2022,American International Yellow Jackets,000000,FFB60F,college,http://www.aic.edu/aic3/downloads/athletics/AIC_YellowJacket_BSM.pdf
+college,2023,Anderson (IN) Ravens,FE5000,000000,college,https://www.trucolor.net/portfolio/heartland-collegiate-athletic-conference-1987-1988-through-present/#anderson-u-in
+college,2025,Angelo State Rams,245397,F0C33B,college,http://www.angelo.edu/services/communications_marketing/identity_guidelines/logos.php#colors
+college,2026,App State Mountaineers,000000,FFCC00,college,http://vt.uc.appstate.edu/style/colors
+college,2028,Arkansas Monticello Boll Weevils,00965E,FFFFFF,college,http://www.uamsports.com/sports/2010/10/18/GEN_1018103114.aspx
+college,2029,Arkansas-Pine Bluff Golden Lions,EEB310,000000,college,http://www.uapb.edu/sites/www/Uploads/Advancement/UAPB-Athletic%20Brand%20Identity%20Guidelines%20OCT-2014.pdf
+college,2031,Little Rock Trojans,6E2639,A7A9AC,college,https://ualr.edu/communications/trojan-athletics-marks/
+college,2032,Arkansas State Red Wolves,CC092F,000000,college,http://www.astate.edu/a/marketing/pcs/graphic-standards/logos-colors-fonts/university-colors/
+college,2033,Arkansas Tech Wonder Boys,115740,FFCD00,college,https://www.atu.edu/marcomm/logo/academic/atu_academic_brand_standards.pdf
+college,2038,Assumption Greyhounds,005B99,FFFFFF,college,http://www.assumptiongreyhounds.com/athletics/licensing/Official_Logo_Style_Guide_-_2016.pdf
+college,2042,Augustana (IL) Vikings,002F6C,FFD100,college,https://www.trucolor.net/portfolio/college-conference-of-illinois-and-wisconsin-1946-1947-through-present/#augustana-college-il
+college,2043,Augustana (SD) Vikings,002D62,FFDD00,college,http://www.goaugie.com/sports/2010/8/27/GEN_0827100944.aspx
+college,2044,Aurora Spartans,003591,FFFFFF,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,2045,Austin 'Roos,9D2235,C69214,college,https://www.trucolor.net/portfolio/southern-collegiate-athletic-conference-1962-1963-through-present/#austin-college
+college,2046,Austin Peay Governors,C41E3A,FFFFFF,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/apsugovernors.com/documents/2019/5/30/APSU_Governors_Brand_Identity.pdf
+college,2047,Averett Cougars,0C2340,FFB81C,college,https://www.trucolor.net/portfolio/usa-south-athletic-conference-1963-1964-through-present/#averett-u
+college,2048,Avila University Eagles,48176D,A29061,college,https://www.avilaathletics.com/Quick_Facts
+college,2049,Azusa Pacific Cougars,990000,000000,college,http://static.apu.edu/static/src/sites/universityrelations/downloads/graphics_standards_quick_guide.pdf
+college,2050,Ball State Cardinals,BA0C2F,FFFFFF,college,http://cms.bsu.edu/about/administrativeoffices/marketing-communications/brand-resources/colors
+college,2056,Belhaven Blazers,1D3C34,FFD100,college,https://www.belhaven.edu/about/contact/logos-branding.html
+college,2057,Belmont Bruins,00205B,C8102E,college,https://issuu.com/office.communications/docs/brand_book_final_1_16_19
+college,2060,Bentley Falcons,1B5FAA,FFFFFF,college,https://www.bentley.edu/files/pdf/Bentley_Athletic_Brand_Style_Guide-FINAL.pdf
+college,2062,Bethany (WV) Bison,115740,FFFFFF,college,https://www.trucolor.net/portfolio/presidents-athletic-conference-1955-1956-through-present/#bethany-college-wv
+college,2064,Bethel (TN) Wildcats,5F249F,F1C400,college,https://www.trucolor.net/portfolio/mid-south-conference-1995-1996-through-present/#bethel-u-tn
+college,2065,Bethune-Cookman Wildcats,6F263D,F2A900,college,https://spark.adobe.com/page/V8gHM/
+college,2066,Binghamton Bearcats,005A43,000000,college,https://www.binghamton.edu/communications-and-marketing/branding/athletics/athletics-colors.html
+college,2069,Black Hills State Yellow Jackets,006233,FFC726,college,https://www.bhsu.edu/Faculty-Staff/Marketing-and-Communications/Visual-Identity-Standards/Colors-and-Fonts
+college,2071,Bloomsburg Huskies,6E121E,FFDD00,college,http://www.bloomu.edu/documents/media/Graphics2.pdf
+college,2074,Bluffton Beavers,512D6D,FFFFFF,college,https://www.trucolor.net/portfolio/heartland-collegiate-athletic-conference-1987-1988-through-present/#bluffton-u
+college,2075,Bowie State Bulldogs,000000,FFCE00,college,https://bowiestate.edu/about/administration-and-governance/university-relations-and-marketing/brand-and-identity-standards/bsu-color-palette-2021.pdf
+college,2079,Bridgewater Eagles,9D2235,89734C,college,https://www.trucolor.net/portfolio/old-dominion-athletic-conference-1975-1976-through-present/#bridgewater-college
+college,2080,British Columbia British Col,002145,F2A900,college,http://assets.brand.ubc.ca/downloads/ubc_colour_guide.pdf
+college,2083,Bucknell Bison,003865,EF5B0C,college,https://www.bucknell.edu/about-bucknell/communications/by-way-of-bucknell/about-the-brand/color-palette
+college,2084,Buffalo Bulls,005BBB,FFFFFF,college,http://www.buffalo.edu/brand/creative/color/color-palette.html
+college,2085,Buffalo State Bengals,CC6600,000000,college,http://collegerelations.buffalostate.edu/web-palette
+college,2086,Butler Bulldogs,13294B,FFFFFF,college,https://s3.amazonaws.com/sidearm.sites/butler.sidearmsports.com/documents/2020/11/29/BUAthDeptBrandGuidelines.pdf
+college,2094,Cal Lutheran Kingsmen,2E1A47,F1C400,college,https://www.trucolor.net/portfolio/southern-california-intercollegiate-athletic-conference-1915-1916-through-present/#california-lutheran-u
+college,2097,Campbell Fighting Camels,000000,FB471F,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/campbell.sidearmsports.com/documents/2023/6/30/Campbell_StyleGuide.pdf
+college,2098,Campbellsville Tigers,862633,B1B3B3,college,https://www.trucolor.net/portfolio/mid-south-conference-1995-1996-through-present/#campbellsville-u
+college,2099,Canisius Golden Griffins,0E2756,FFBA00,college,http://issuu.com/canisius_college/docs/cc_styleguide2014
+college,2101,Carleton Knights,0B5091,F3B61D,college,https://apps.carleton.edu/creativeservices/assets/Carleton_Identity_StyleGuide_0709.pdf
+college,2102,Carnegie Mellon Tartans,990000,464646,college,http://www.cmu.edu/marcom/brand-guidelines/print-web-products/web/index.html
+college,2105,Carson Newman Eagles,FF671F,0C2340,college,https://www.cn.edu/style-guide/
+college,2106,Carthage Firebirds,D72316,000000,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/athletics.carthage.edu/documents/2021/11/15/Athletics_Brand_guidelines_2021_Final_1_.pdf
+college,2107,Catawba Indians,13294E,989AA5,college,https://catawba.edu/brandguide/
+college,2108,Catholic Cardinals,990000,000000,college,https://www.catholic.edu/styleguide/identity-standards2.html
+college,2110,Central Arkansas Bears,7C878E,582C83,college,https://s3.amazonaws.com/sidearm.sites/ucasports.com/documents/2021/9/28/Branding_Guideline_DIGITAL.pdf
+college,2115,Central Connecticut Blue Devils,1A4784,FFFFFF,college,http://www.ccsubluedevils.com/athletics/logos/CCSU_ID_MANUAL_May2011.pdf
+college,2116,UCF Knights,000000,B7A369,college,https://www.ucf.edu/brand/brand-assets/colors/
+college,2117,Central Michigan Chippewas,6A0032,FFC82E,college,https://www.cmich.edu/office_president/university_communications/Documents/CMU_Brand_Identity_2014_v1.pdf
+college,2118,Central Missouri Mules,CF202E,000000,college,https://www.ucmo.edu/offices/integrated-marketing-and-communications/internal-resources/fac-staff/ucm-branding/ucm-colors/index.php
+college,2119,Central State Marauders,71273D,FFCB00,college,http://www.centralstate.edu/services/public_relations/wp-content/uploads/2010/11/GRAPHIC-STANDARDS-WEB-GUIDE-.pdf
+college,2120,Central Washington Wildcats,AB0032,000000,college,http://www.cwu.edu/public-affairs/sites/cts.cwu.edu.public-affairs/files/documents/CWU%20Identity%20Standards%20Quick%20Guide2%20oct2013.pdf
+college,2121,Centre Colonels,FFCC00,FFFFFF,college,https://www.centre.edu/connect/communications/brand-standards/
+college,2122,Central Oklahoma Bronchos,003366,FFCC00,college,https://www.uco.edu/offices/ucomm/files/UCOBrandingGraphicStandardsGuide.pdf
+college,2123,Chadron State Eagles,660033,FFFFFF,college,http://www.csc.edu/collegerelations/identity.csc
+college,2127,Charleston Southern Buccaneers,002855,A89968,college,https://s3.amazonaws.com/csusports.com/documents/2022/4/28/Athletics_Style_Guide.pdf
+college,2128,Charleston (WV) Golden Eagles,992244,FFD200,college,http://www.ucwv.edu/uploadedFiles/University_of_Charleston/Faculty_and_Staff/Communications_and_Marketing/UCBrandingManual.pdf
+college,2130,Chicago State Cougars,006666,FFFFFF,college,https://www.csu.edu/marketingcommunications/documents/csu_brandstyleguide.pdf
+college,2132,Cincinnati Bearcats,000000,E00122,college,https://www.uc.edu/about/marketing-communications/brand-guide/visual-identity/color.html
+college,2134,Clarion Golden Eagles,003366,97824A,college,http://www.clarion.edu/about-clarion/offices-and-administration/public-affairs/marketing-and-communication/final-cu-brandmanual.pdf
+college,2141,Coe Kohawks,93282C,CBA052,college,https://www.trucolor.net/portfolio/american-rivers-conference-1922-1923-through-present/#coe-college
+college,2142,Colgate Raiders,821019,FFFFFF,college,https://s3.amazonaws.com/gocolgateraiders.com/documents/2020/10/14/Colgate_Guidelines_Final_LR.pdf
+college,2146,Colorado School of Mines Orediggers,21314D,B2B4B3,college,http://inside.mines.edu/UserFiles/File/pr/Mines-graphics-standards-guide.pdf
+college,2148,Concord Mountain Lions,862633,768692,college,https://www.trucolor.net/portfolio/mountain-east-conference-2012-2013-through-present/#concord-u
+college,2151,Concordia Chicago Cougars,9D2235,FFC72C,college,https://www.trucolor.net/portfolio/northern-athletics-collegiate-conference-2006-2007-through-present/#concordia-u-chicago
+college,2152,Concordia (MN) Cobbers,7D0042,FFCF46,college,https://concordia-www.s3.amazonaws.com/files/resources/coursecatalog1819.pdf
+college,2154,Coppin State Eagles,003056,FFC915,college,http://www.coppin.edu/download/downloads/id/444/visual_standards_manual
+college,2155,Cornell (IA) Rams,523178,FFFFFF,college,https://www.trucolor.net/portfolio/midwest-conference-1921-1922-through-present/#cornell-college-ia
+college,2161,Cumberland (TN) Bulldogs,98002E,FFFFFF,college,http://www.cumberland.edu/communications/sm_files/CU%20Graphic%20Standards%20Manual.pdf
+college,2166,Davidson Wildcats,D02139,000000,college,https://s3.amazonaws.com/sidearm.sites/davidsonwildcats.com/documents/2021/11/12/GeneralInfo.pdf
+college,2168,Dayton Flyers,002F87,D70036,college,https://udayton.edu/brand/colors.php
+college,2169,Delaware State Hornets,D51C28,004D74,college,https://www.desu.edu/sites/flagship/files/document/31/dsu_style_guide.pdf
+college,2170,Delta State Statesmen,00753E,FFFFFF,college,https://www.deltastate.edu/docs/univ_relations/delta_state_identity_standards.pdf
+college,2171,Denison Big Red,A6192E,FFFFFF,college,https://www.trucolor.net/portfolio/north-coast-athletic-conference-1984-1985-through-present/#denison-u
+college,2172,Denver Pioneers,BA0C2F,A89968,college,https://www.du.edu/brand/visual/colors
+college,2174,Detroit Mercy Titans,002D72,A6093D,college,http://www.detroittitans.com/documents/2016/9/15//New_2016_Detroit_Mercy_Brand_Standards_Guide.pdf
+college,2175,Dickinson Red Devils,E31837,000000,college,https://www.dickinson.edu/download/downloads/id/10641/graphic-identity_guidelines_pdf_082019.pdf
+college,2181,Drake Bulldogs,1B4677,FFFFFF,college,https://s3.amazonaws.com/sidearm.sites/mvc.sidearmsports.com/documents/2022/8/29/Style_Guide_Full_Version.pdf
+college,2182,Drexel Dragons,07294D,FFC600,college,http://www.drexel.edu/identity/web/colors/
+college,2184,Duquesne Dukes,041E42,BA0C2F,college,https://s3.amazonaws.com/goduquesne.com/documents/2019/10/18/DUQ_Guidelines_20190807.pdf
+college,2188,East Stroudsburg Warriors,DB0436,000000,college,http://static.esuwarriors.com/custompages/General/ESU_Athletics_Visual_Identity_Guide_092017.pdf
+college,2191,East Central Tigers,000000,FF5200,college,https://issuu.com/eastcentraluniversity/docs/identity_standards_2022s
+college,2193,East Tennessee State Buccaneers,00053E,FFC72C,college,https://issuu.com/easttnstate/docs/2023_brand_guidelines-a_1_
+college,2194,East Texas Baptist Tigers,081F2C,ECBC00,college,https://www.etbu.edu/etbu-now/brand-standard/website-design-standards
+college,2197,Eastern Illinois Panthers,004C97,75787B,college,https://www.eiu.edu/marcom/branding.php
+college,2198,Eastern Kentucky Colonels,861F41,FFFFFF,college,https://issuu.com/easternkentuckyu/docs/2023_brandguide/68
+college,2199,Eastern Michigan Eagles,046A38,FFFFFF,college,https://www.emich.edu/communications/brand-standards/logo-colors-type/colors.php
+college,2201,Eastern New Mexico Greyhounds,006633,A7A9AC,college,https://my.enmu.edu/c/document_library/get_file?uuid=e68089af-5455-48c3-9ddb-4e3a3cf638ea&groupId=3872218
+college,2202,Eastern Oregon,002855,B3A369,college,https://www.trucolor.net/portfolio/cascade-collegiate-conference-1988-1989-through-present/#eastern-oregon-u
+college,2205,Edinboro Fighting Scots,BB131A,FFFFFF,college,http://www.edinboro.edu/standardsmanual
+college,2206,Edward Waters Tigers,772583,E87722,college,https://www.trucolor.net/portfolio/gulf-coast-athletic-conference-1981-1982-through-present/#edward-waters-college
+college,2207,Elizabeth City State Vikings,0032A0,FFFFFF,college,https://www.trucolor.net/portfolio/central-intercollegiate-athletic-association-1912-1913-through-present/#elizabeth-city-state-u
+college,2210,Elon Phoenix,73000A,B59A57,college,http://www.elonphoenix.com/sports/2016/2/23/ATH_0223160210.aspx
+college,2213,Emory & Henry Wasps,1B3D75,D5AD28,college,http://www.gowasps.com/information/sid/index
+college,2214,Emporia State Hornets,000000,BB8D0A,college,https://www.emporia.edu/marketing-media-relations/logos-templates-downloads/
+college,2217,Fairfield Stags,E0143E,000000,college,https://www.fairfield.edu/hostedfiles/documents/mc_fairfieldu_visual_standard_manual.pdf
+college,2219,Faulkner University Eagles,0032A0,BBBCBC,college,https://www.trucolor.net/portfolio/southern-states-athletic-conference-2000-through-present/#faulkner-u
+college,2220,Fayetteville State Broncos,0067B1,B0B7BC,college,https://www.uncfsu.edu/Documents/Division%20of%20Institutional%20Advancement/FSU_Style_Guide.pdf
+college,2221,FDU Florham Devils,002F6C,9D2235,college,https://www.trucolor.net/portfolio/mac-freedom-conference-1999-2000-through-present/#fairleigh-dickinson-u-florham
+college,2222,Ferris State Bulldogs,BA0C2F,FFD043,college,https://ferris.edu/HTMLS/administration/advance/standards/color.htm
+college,2224,Findlay Oilers,000000,F47920,college,http://static.psbin.com/q/1/j99jg3b06su65l/Athletic_Style_Guide.pdf
+college,2226,Florida Atlantic Owls,003366,CC0000,college,https://www.fau.edu/public-affairs/branding/visual-standards/
+college,2229,Florida International Panthers,081E3F,B6862C,college,https://brand.fiu.edu/_assets/downloads/fiu_styleguide.pdf
+college,2230,Fordham Rams,72253D,FFFFFF,college,https://www.fordham.edu/university-marketing-and-communications/brand-guidelines/fordham-colors/
+college,2231,Fort Hays Tigers,000000,F6BE00,college,https://www.fhsu.edu/university-marketing/documents/brand-standards.pdf
+college,2232,Fort Valley State Wildcats,EAAA00,003087,college,http://www2.fvsu.edu/wp-content/uploads/2015/06/FVSU-Style-Guide-2012.pdf
+college,2233,Franklin Grizzlies,001E60,FFD100,college,https://www.trucolor.net/portfolio/heartland-collegiate-athletic-conference-1987-1988-through-present/#franklin-college-in
+college,2234,Franklin & Marshall Diplomats,0035AD,73CFFF,college,https://www.fandm.edu/uploads/files/992378552837085212-f-m-athletics-identity-guide.pdf
+college,2237,Fort Lewis Skyhawks,000066,FFCC33,college,https://www.fortlewis.edu/Portals/119/Docs/supclr.pdf
+college,2239,Cal State Fullerton Titans,00244E,FF7900,college,https://brand.fullerton.edu/colors/
+college,2241,Gardner-Webb Runnin' Bulldogs,BB0000,000000,college,https://gardner-webb.edu/about/offices-and-departments/marketing-and-communications/brand-guidelines/color/
+college,2242,Geneva Golden Tornadoes,89734C,000000,college,https://www.trucolor.net/portfolio/presidents-athletic-conference-1955-1956-through-present/#geneva-college
+college,2244,George Mason University Patriots,215732,FFC72C,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/georgemason.sidearmsports.com/documents/2024/4/25/2024_George_Mason_Athletics_BRAND_GUIDELINES_FINAL.pdf
+college,2245,Georgetown (KY) Tigers,000000,FF6600,college,http://www.georgetowncollege.edu/marketing/styleguide/color-font-usage/
+college,2247,Georgia State Panthers,0039A6,FFFFFF,college,https://georgiastatesports.com/sports/2006/9/18/610435.aspx
+college,2248,Gettysburg Bullets,E87722,002F6C,college,https://www.trucolor.net/portfolio/centennial-conference-1981-1982-through-present/#gettysburg-college
+college,2249,Glenville State Pioneers,003DA5,FFFFFF,college,https://www.trucolor.net/portfolio/mountain-east-conference-2012-2013-through-present/#glenville-state-college
+college,2250,Gonzaga Bulldogs,041E42,C8102E,college,https://docs.gonzaga.edu/Campus-Resources/Offices-and-Services-A-Z/MarketingandCommunications/brand/docs/AthleticLogoGuide-FINAL.pdf
+college,2253,Grand Canyon Lopes,522398,000000,college,https://gculopes.com/sports/2018/9/20/athletic-brand-standards.aspx
+college,2254,Des Moines Vikings,BA0C2F,FFFFFF,college,https://www.trucolor.net/portfolio/heart-of-america-athletic-conference-1971-1972-through-present/#grand-view-u
+college,2256,Greensboro Pride,007A53,FFFFFF,college,https://www.trucolor.net/portfolio/usa-south-athletic-conference-1963-1964-through-present/#greensboro-college
+college,2257,Greenville Panthers,E35205,000000,college,https://www.trucolor.net/portfolio/st-louis-intercollegiate-athletic-conference-1989-1990-through-present/#greenville-u
+college,2258,Guilford Quakers,862633,D9D9D9,college,https://www.trucolor.net/portfolio/old-dominion-athletic-conference-1975-1976-through-present/#guilford-college
+college,2261,Hampton Pirates,265198,FFFFFF,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,2262,Hanover Panthers,003087,A6192E,college,https://www.trucolor.net/portfolio/heartland-collegiate-athletic-conference-1987-1988-through-present/#hanover-college
+college,2264,Harding Bisons,000000,CBB778,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,2271,Henderson State Reddies,A91D36,7C7C81,college,http://hsu.today/visual-identity-and-style-guide/color/
+college,2272,High Point Panthers,330072,FFFFFF,college,http://www.highpoint.edu/ooc/colors/
+college,2273,Hillsdale Chargers,004678,FFFFFF,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,2274,Hiram Terriers,003A70,8A1538,college,https://www.trucolor.net/portfolio/north-coast-athletic-conference-1984-1985-through-present/#hiram-college
+college,2275,Hofstra Pride,003591,FDC82F,college,http://www.hofstra.edu/pdf/home/news/ur/licensing/licensing-standards-guide.pdf
+college,2277,Houston Christian Huskies,062F87,FA4D09,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/hbu.sidearmsports.com/documents/2023/4/18/HCU_Athletics_Style_Guide_2023.pdf
+college,2280,Husson Eagles,004C45,A89968,college,https://www.trucolor.net/portfolio/north-atlantic-conference-1996-1997-through-present/#husson-u
+college,2283,Benedictine (IL) Eagles,BA0C2F,FFFFFF,college,http://www.ben.edu/marcom/brand-guidelines/color.cfm
+college,2286,Illinois College Blueboys,004A77,FFFFFF,college,http://www.ic.edu/customized/uploads/illinois%20college%20standards%20manual%201.3_august%202010.pdf
+college,2287,Illinois State Redbirds,CE142B,FFFFFF,college,https://goredbirds.com/documents/2018/11/29/Athletics_Brand_Standards_Guide_2018.pdf
+college,2291,IU Pennsylvania Crimson Hawks,9E1B32,A2A5A4,college,http://www.iup.edu/communications/graphicstandards/elements-of-the-identity/colors/
+college,2292,Indianapolis Greyhounds,9D2136,C0BFBA,college,http://athletics.uindy.edu/documents/2016/10/3/1617_Media_Supplement.pdf#
+college,2294,Iowa Hawkeyes,FFCD00,000000,official,https://brand.uiowa.edu/color
+college,2296,Jackson State Tigers,002147,008ED6,college,http://www.jsums.edu/styleguide/jsu-color-scheme/
+college,2302,John Carroll Blue Streaks,28334A,B9975B,college,https://www.trucolor.net/portfolio/ohio-athletic-conference-1902-1903-through-present/#john-carroll-u
+college,2304,Johnson C. Smith Golden Bulls,002D56,FFCF01,college,http://www.jcsu.edu/uploads/80/4b/804b07af327d62bcf154cbfbb3e5eba8/BrandGuidelines2015-163.pdf
+college,2305,Kansas Jayhawks,0051BA,E8000D,official,https://brand.ku.edu/guidelines/color
+college,2306,Kansas State Wildcats,330A57,FFFFFF,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/kstate.sidearmsports.com/documents/2025/11/25/BrandingGuide-2025-26.pdf#page=2
+college,2309,Kent State Golden Flashes,002664,EFAB00,college,https://www.kent.edu/brand
+college,2310,Kentucky State Thorobreds,046A38,FFD100,college,http://kysu.edu/wp-content/uploads/2018/03/GraphicsManual17.pdf
+college,2315,Kutztown Golden Bears,782F40,A49473,college,https://www.kutztown.edu/colors
+college,2316,Kentucky Wesleyan Panthers,392082,A7A8AA,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/kwcpanthers.com/documents/2022/2/1/KWC_Athletics_Guidelines.pdf
+college,2318,La Verne Leopards,2C5234,FF8200,college,https://laverne.edu/identity/colors/
+college,2320,Lamar Cardinals,E31937,FFFFFF,college,https://www.lamar.edu/_files/documents/faculty_staff/policies/Athletics%20Visual%20Standards%20Manual.pdf
+college,2323,Lane College Dragons,000080,990000,college,https://www.lanecollege.edu/text/FactBook1415.pdf
+college,2324,Langston Lions,1B3668,F2682A,college,http://www.langston.edu/sites/default/files/basic-content-files/Brand%20Standards%20Guide-%20Revised%20%28small%29%20for%20web.pdf
+college,2325,La Salle Explorers,003057,F1C400,college,https://www.lasalle.edu/wp-content/uploads/sites/254/3429-Brand_Standards_Manual_072921.pdf
+college,2329,Lehigh Mountain Hawks,653819,FFFFFF,college,https://businessservices.lehigh.edu/sites/businessservices.lehigh.edu/files/Licensing/Documents/Lehigh%20University%20Art%20Sheet_May%202020.pdf
+college,2330,Le Moyne Dolphins,00452A,FFF30D,college,http://lemoynedolphins.com/documents/2014/5/16/lemoyneapprovedlogos.pdf?id=946
+college,2331,Lenoir Rhyne Bears,89192C,000000,college,https://www.lr.edu/marketing-and-communications/brand-style-guide
+college,2333,Lewis & Clark River Otters,F36F21,000000,college,"https://www.lclark.edu/offices/communications/learn-from-us/visual-identity-guide/colors/#:~:text=Primary%20Colors,black%20is%20the%20contrasting%20color."
+college,2335,Liberty Flames,0A254E,B72025,college,https://www.liberty.edu/marketing/wp-content/uploads/sites/114/1960553-Branding-Guide_digital.pdf#page=11
+college,2339,Lincoln (PA) Lions,003366,FF7F00,college,https://lulions.com/
+college,2341,Long Island University Sharks,69B3E7,FFC72C,college,https://s3.amazonaws.com/longislandu/documents/2019/7/25/LIU_Style_Guide.pdf
+college,2344,Longwood Lancers,002147,FFFFFF,college,http://www.longwood.edu/fileshare/marketing/Longwood_Visual_Brand_Guide_2021.pdf
+college,2347,Louisiana Christian Wildcats,0038A8,F74902,college,https://www.lcwildcats.net/documents/2015/7/16//LC_StyleGuide_2015.pdf?id=167
+college,2348,Louisiana Tech Bulldogs,003087,CB333B,college,https://brand.latech.edu/identity-standards/university-colors/
+college,2349,UMass Lowell River Hawks,0067B1,C8102E,college,https://goriverhawks.com/sports/2021/8/18/identity-standards
+college,2350,Loyola Chicago Ramblers,582931,FDB913,college,https://s3.amazonaws.com/sidearm.sites/loyolaramblers.com/documents/2019/7/23/Loyola_Chicago_Athletics_Style_Guide.pdf
+college,2351,Loyola Marymount Lions,AB0C2F,0076A5,college,https://brand.lmu.edu/identitystandards/colors/
+college,2352,Loyola Maryland Greyhounds,005A3C,D2D2D2,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/loyolagreyhounds.com/documents/2023/9/7/Athletics_ID_Guide_2023.pdf
+college,2354,Lycoming Warriors,00305C,E6B012,college,https://lycomingathletics.com/news/2013/8/13/GEN_0813134604.aspx
+college,2355,Virginia Lynchburg Dragons,56A1D3,2F3954,logo,https://a.espncdn.com/guid/dc48a172-86b5-806d-0fea-c23cb138123a/logos/default.png
+college,2359,Macalester Scots,01426A,D44420,college,https://www.macalester.edu/communications/visual-identity/colors/
+college,2362,Manchester Spartans,E0CC61,000000,college,"https://www.manchester.edu/docs/default-source/about-manchester-docs/marketing/mu_athletics_standards.pdf?sfvrsn=2#:~:text=Our%20two%20primary%20colors%20are,as%20accent%20or%20supporting%20colors."
+college,2363,Manhattan Jaspers,00703C,FFFFFF,college,http://manhattan.edu/sites/default/files/athletic_colors_0.pdf
+college,2364,Minnesota State Mavericks,480059,F7E400,college,http://www.mnsu.edu/standards/colors/
+college,2365,Mansfield Mountaineers,D3103E,000000,college,http://www.mansfield.edu/marketing/identity/graphic-standard.cfm
+college,2366,Marian (IN) Knights,031E51,FDB813,college,https://connect.marian.edu/organization/graduatestudentlife/documents/view/739654
+college,2368,Marist Red Foxes,C8102E,FFFFFF,college,https://www.marist.edu/publicaffairs/imc/pdfs/styleguide.pdf
+college,2369,Mars Hill Lions,002D72,90754D,college,https://www.mhu.edu/wp-content/uploads/2018/03/MHU-Graphic-Standards-2014-rev-web.pdf
+college,2371,Mary Hardin Baylor Crusaders,4F1F91,FFC726,college,https://cruathletics.com/
+college,2373,Maryville (TN) Scots,640A28,FF6600,college,https://www.maryville.edu/marketing/wp-content/uploads/sites/35/2019/03/18-MV-30915-Brand-Guidelines-Fall-2018-FIN.pdf
+college,2377,McNeese Cowboys,00529B,FFD204,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/mcneese.sidearmsports.com/documents/2017/1/17/McNeeseStyleGuide.pdf
+college,2378,UMBC Retrievers,000000,FDB515,college,https://styleguide.umbc.edu/umbc-colors/
+college,2379,Maryland Eastern Shore Hawks,651D32,888B8D,college,https://wwwcp.umes.edu/about/umes-visual-identity-program/
+college,2382,Mercer Bears,CB5307,000000,college,http://styleguide.mercer.edu/2-color/
+college,2383,Merchant Marine Mariners,093A88,6C6C6C,college,https://usmmasports.com/index.aspx
+college,2385,Mercyhurst Lakers,171E3A,0F4F44,college,https://static.psacsports.org/custompages/PSAClogos/PSAC_GuideV2.pdf
+college,2390,Miami Hurricanes,F05A00,005030,college,https://ucomm.miami.edu/_assets/pdf/tools-and-resources/umiami-visual-identity-guide.pdf#page=54
+college,2392,Michigan Tech Huskies,000000,FFCD00,college,http://www.mtu.edu/umc/resources/brand/brand-guide.pdf
+college,2393,Middle Tennessee Blue Raiders,0066CC,FFFFFF,college,https://goblueraiders.com/documents/2018/10/18//2018_mtsu_athletics_branding_guide.pdf?id=15817
+college,2394,Middlebury Panthers,003882,FFFFFF,college,http://www.middlebury.edu/system/files/media/Middlebury%20Identity%20Manual_Designers%20%26%20Vendors_FINAL030316.pdf
+college,2395,Midwestern State Mustangs,862633,EAAA00,college,http://www.mwsu.edu/branding-guide/athletic-spirit-marks/index
+college,2396,Miles Golden Bears,580D69,E2D000,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,2398,Millsaps Majors,330066,FFFFFF,college,http://gomajors.com/sports/2015/10/4/GEN_SportsInfo.aspx
+college,2399,Minnesota Morris Cougars,8C1919,E19B14,college,https://netfiles.umn.edu/umm/www/urelations/Morris_Graphic_Identity_Guidelines.pdf
+college,2400,Mississippi Valley State Delta Devils,046A38,FFFFFF,college,http://www.mvsu.edu/images/admin/spotedit/attach/484/MVSU%20StyleGuide.pdf
+college,2402,Missouri S&T Miners,154734,CEB888,college,http://brand.mst.edu/color/
+college,2403,Missouri Southern State Lions,006338,F6CF3F,college,https://www.mssu.edu/advancement/university-relations-marketing/MSSU_OfficialBrandGuide-June-2021.pdf
+college,2405,Monmouth Hawks,041E42,FFFFFF,college,http://www.monmouthhawks.com/ViewArticle.dbml?DB_LANG=C&DB_OEM_ID=14300&ATCLID=735100&SPID=6808&SPSID=69550
+college,2413,Morehead State Eagles,005EB8,FFCF00,college,https://moreheadstate.edu/about-msu/leadership/administration/communications-marketing/brand-style-guide/
+college,2415,Morgan State Bears,002D74,FF4E00,college,https://www.morgan.edu/toolkit/colors/
+college,2416,Morningside Chiefs,7C2629,FFFFFF,college,https://www.msidemustangs.com/gameday/quick-facts
+college,2419,Mount St Joseph Lions,003366,FFCC00,college,https://mymount.msj.edu/ICS/icsfs/MSJ_Brand_Icon_Standards_7_1_2022.pdf?target=ce9080d2-a119-4434-a042-c3318cd181fc
+college,2422,Muhlenberg Mules,A41D36,A2AAA4,college,"https://www.muhlenberg.edu/offices/communications/campusidentity/graphicidentityprogram/#:~:text=Colors%3A%20The%20official%20colors%20of,is%20Hex%20code%3A%23A41D36."
+college,2424,New Mexico Highlands Cowboys,502D7F,FFFFFF,college,https://s3.amazonaws.com/sidearm.sites/nmhucowboys.com/documents/2019/10/30/NMHU_ATHLETICS_STYLE_GUIDE_47110_REVISED.pdf
+college,2426,Navy Midshipmen,00225B,B5A67C,college,https://navysports.com/sports/2022/12/21/logos-style-sheet.aspx
+college,2427,UNC Asheville Bulldogs,003DA5,FFFFFF,college,https://communication.unca.edu/color-palette
+college,2428,North Carolina Central Eagles,862633,898D8D,college,http://static.nccueaglepride.com/custompages/Files/Athletics/NCCU_graphic_standards2.pdf
+college,2429,Charlotte 49ers,005035,FFFFFF,college,https://s3.amazonaws.com/sidearm.sites/uncc.sidearmsports.com/documents/2020/6/23/Niners_Style_Guide.pdf#page=15
+college,2430,UNC Greensboro Spartans,0F2044,FFB71B,college,https://uc.uncg.edu/university-colors/
+college,2433,UL Monroe Warhawks,840029,FDB913,college,https://webservices.ulm.edu/policies/sites/policies/files/policy_uploads/ULM%20Brand%20Guide%202022%20July%2019%2C%202022.pdf
+college,2437,Omaha Mavericks,D71920,000000,college,http://www.unomaha.edu/university-communications/brand/color-palette.php
+college,2438,Nebraska Kearney Lopers,004D86,E4A115,college,https://www.unk.edu/ccr/marketing-advertising/branding-and-identity-marks/color-specifications.php
+college,2439,UNLV Rebels,CF0A2C,CAC8C8,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/unlvrebels.com/documents/2018/9/12/UNLV_Art_Sheet.pdf
+college,2440,Nevada Wolf Pack,041E42,74767B,college,https://www.unr.edu/brand/visual-identity
+college,2441,New Haven Chargers,004B8D,FFC425,college,http://www.newhaven.edu/_resources/documents/about/departments/marketing-communications/unh-branding-guidelines.pdf
+college,2442,The College of New Jersey Lions,154A7C,FCBC15,college,https://brand.tcnj.edu/wp-content/uploads/sites/11/2019/10/TCNJ_GraphicStandardsGuide_v2.pdf
+college,2443,LSU New Orleans Privateers,461D7C,FDD023,college,https://www.lsuneworleans.edu/media/40316
+college,2444,Newberry Wolves,CE0E2D,898A8D,college,"https://newberrywolves.com/sports/2018/3/19/Inside_Athletics_Nickname_History_257.aspx_131659568974172028.aspx#:~:text=School%20Colors%3A%20Scarlet%20and%20Gray,to%20an%201899%20baseball%20team."
+college,2447,Nicholls Colonels,C41230,B2B2B2,college,http://www.nicholls.edu/branding/nicholls-colors/
+college,2448,North Carolina A&T Aggies,004684,FDB927,college,https://relations.ncat.edu/branding/color-palette.html
+college,2449,North Dakota State Bison,005643,FFC82E,college,http://sidearm.sites.s3.amazonaws.com/gobison.sidearmsports.com/documents/2013/5/23/NDSUBisonGraphicStandards.pdf
+college,2450,Norfolk State Spartans,007B5E,FAB80A,college,https://nsuspartans.com/documents/2021/5/19/Athletics_Quick_Facts.pdf
+college,2453,North Alabama Lions,592B8A,FFB92A,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/una.sidearmsports.com/documents/2023/2/1/UNA_Branding_Guide.pdf
+college,2454,North Florida Ospreys,00246B,D9D9D9,college,https://www.unf.edu/publicrelations/marketing_publications/visual_identity/Official_Athletic_Logos_and_Identifying_Marks.aspx
+college,2458,Northern Colorado Bears,013C65,F6B000,college,https://www.unco.edu/university-advancement/pdf/UNC-Style-Guide-2018.pdf
+college,2459,Northern Illinois Huskies,BA0C2F,000000,college,http://sidearm.sites.s3.amazonaws.com/niuhuskies.com/documents/2016/7/12/NIU_Licensing_Style_Guide_2016_.pdf?id=5541
+college,2460,Northern Iowa Panthers,500778,FFB500,official,https://ur.uni.edu/brand/visual-identity/colors
+college,2463,Cal State Northridge Matadors,CE1126,000000,college,https://www.csun.edu/sites/default/files/02_CSUN_Athletics%20Guide.pdf
+college,2464,Northern Arizona Lumberjacks,002454,FAC01A,college,https://nau.edu/visual-identity-guide/color/
+college,2466,Northwestern State Demons,492F92,F78426,college,http://www.nsudemons.com/custompages/Baseball/2017%20Baseball/17MediaGuideOnline.pdf
+college,2467,Norwich Cadets,87212E,907C4B,college,https://www.norwich.edu/logo/downloads/style_guide.pdf
+college,2473,Oakland Golden Grizzlies,000000,B59A57,college,https://goldengrizzlies.com/sports/2019/3/14/oakland-university-athletics-branding-guidelines.aspx
+college,2477,Ohio Dominican Panthers,000000,FFC72C,college,http://www.ohiodominican.edu/future-students/who-we-are/directories/offices/marketing-public-relations/ODUbrand
+college,2483,Oregon Ducks,007030,FEE11A,college,https://communications.uoregon.edu/uo-brand/visual-identity/colors
+college,2486,Pacific Lutheran Lutes,FBBA37,000000,college,https://www.plu.edu/brand/
+college,2487,Pace Setters,00337F,FFC61E,college,http://www.pace.edu/marketing-communications/sites/pace.edu.marketing-communications/files/StyleGuide_July%202015.pdf
+college,2492,Pepperdine Waves,00205C,EE7624,college,http://community.pepperdine.edu/imc/resources/style-guide/official-colors/
+college,2501,Portland Pilots,330072,FFFFFF,college,https://portlandpilots.com/news/2014/10/17/GEN_1017142052.aspx
+college,2502,Portland State Vikings,154734,A5ACAF,college,http://sidearm.sites.s3.amazonaws.com/pdx.sidearmsports.com/documents/2016/5/12/PSU_IDManual_2016.pdf
+college,2504,Prairie View A&M Panthers,4F2582,FEC325,college,http://www.pvamu.edu/marcomm/branding/colors/
+college,2506,Presbyterian Blue Hose,0060A9,9D2235,college,https://www.presby.edu/doc/communications/BrandStandardsGuide.pdf
+college,2507,Providence Friars,000000,8A8D8F,college,https://friars.com/sports/2018/6/15/genrel-091202aaa-html
+college,2508,Puget Sound Loggers,660000,FFFFFF,college,https://www.purchasecollegeathletics.com/news/2023/4/3/purchase-college-athletics-unveils-new-logo.aspx
+college,2509,Purdue Boilermakers,CFB991,000000,college,https://marcom.purdue.edu/our-brand/visual-identity/
+college,2511,Queens University Royals,00205B,A89968,college,https://queensathletics.com/documents/2022/4/29/Athletic_Guidelines_Updated_4_29_22.pdf
+college,2514,Quinnipiac Bobcats,0A2240,FFB819,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,2515,Radford Highlanders,C2011B,D1D3D4,college,https://www.radford.edu/content/dam/departments/administrative/university-relations/radford-brand-guide.pdf
+college,2516,Randolph Macon Yellow Jackets,F9DC30,000000,college,http://www.rmc.edu/docs/default-source/marketing-communications/(pdf).pdf?sfvrsn=3687e500_2
+college,2519,Rhodes Lynx,C4022B,000000,college,https://www.rhodes.edu/sites/default/files/RHODES_Brand_Standards_2020.pdf
+college,2520,Rider Broncs,981E32,6C6F70,college,http://www.rider.edu/sites/default/files/docs/news-graphic_standards_manual.pdf
+college,2523,Robert Morris Colonials,001E41,AA182C,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/rmu.sidearmsports.com/documents/2023/3/15/RMU_Brand_style_guide__1_.pdf
+college,2524,Rockford Regents,522E91,FFCE51,college,https://www.rockford.edu/community/marketing-communications/creativeservices/
+college,2528,Rensselaer Engineers,E2231B,FFFFFF,college,http://www.rpi.edu/dept/scer/resources/BrandGuidelines_06_12_15.pdf
+college,2529,Sacred Heart Pioneers,CD1041,FFFFFF,college,http://static.psbin.com/8/r/9ktpcaknm3ajua/SHU_StyleGuide_BrandingLogos-07.eps
+college,2532,Salisbury Sea Gulls,8A0000,FFC420,college,https://www.salisbury.edu/brand/_files/SU_Brand_Graphics_Standards_Manual-REV.pdf
+college,2534,Sam Houston Bearkats,F56423,FFFFFF,college,https://www.shsu.edu/dept/marketing/athletic-branding
+college,2535,Samford Bulldogs,0C2340,BA0C2F,college,https://www.samford.edu/departments/files/Marketing/Samford-Brand-Standards.pdf
+college,2539,San Francisco Dons,00543C,FDBB30,college,https://myusf.usfca.edu/marketing-communications/resources/graphics-resources
+college,2540,UC Santa Barbara Gauchos,003660,FEBC11,college,https://brand.ucsb.edu/visual-identity/color
+college,2541,Santa Clara Broncos,862633,FFFFFF,college,https://www.scu.edu/umc/brand-visual-style/visual-identity-elements/scu-color-palette/
+college,2542,Savannah State Tigers,002294,F24D17,college,http://ssuathletics.com/sports/2014/5/20/FB_0520142808.aspx?path=football
+college,2545,SE Louisiana Lions,215732,FFC72C,college,https://lionsports.net/sports/2021/7/27/slu-athletics-branding.aspx
+college,2546,Southeast Missouri State Redhawks,CE1126,000000,college,https://s3.amazonaws.com/sidearm.sites/ovcsports.com/documents/2022/6/20/OVC_Style_Guide.pdf
+college,2547,Seattle U Redhawks,AA0000,FFFFFF,college,http://www.goseattleu.com/fls/18200/logos/Seattle-U-Athletics-Style-Guide.pdf
+college,2550,Seton Hall Pirates,0060A9,FFFFFF,college,https://shupirates.com/sports/2016/7/10/school-bio-seha-athletics-communications-html.aspx
+college,2551,Shaw Bears,671333,F5B544,college,https://theciaa.com/news/2019/3/22/general-release-shaw-athletics-unveils-new-logo.aspx
+college,2553,Sewanee Tigers,582C83,CEB888,college,https://www.sewanee.edu/media/offices/marketing--communications/019_15_athletics-brand-identity-guide_v4-(2).pdf
+college,2557,Coast Guard Bears,2554C7,F47F24,college,https://www.uscgasports.com/General/2012-13/newlogopress
+college,2559,Shippensburg Raiders,001541,EE373D,college,https://www.ship.edu/globalassets/marketing/su_identityguide.pdf
+college,2560,Shorter Hawks,0068B3,FFFFFF,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,2561,Siena Saints,006B54,FCC917,college,https://www.siena.edu/offices/marketing-and-communications/brand/design-center/colors/
+college,2562,Siena Heights Saints,004B85,FFD51E,college,https://sites.sienaheights.edu/marketing/documents/branding/
+college,2564,Simpson (IA) Storm,931A29,EFB402,college,https://issuu.com/simpsoncollege/docs/simpson_id_guidelines
+college,2565,SIU Edwardsville Cougars,D81E05,FFFFFF,college,https://s3.amazonaws.com/sidearm.sites/ovcsports.com/documents/2022/6/20/OVC_Style_Guide.pdf
+college,2567,SMU Mustangs,CC0035,354CA1,college,https://smumustangs.com/sports/2016/6/8/ot-smu-licensing-html.aspx
+college,2568,Southern Arkansas Muleriders,003DA5,FFD100,college,https://web.saumag.edu/communications/web/web-style-guide/colors/
+college,2569,South Carolina State Bulldogs,900028,084897,college,https://www2.scsu.edu/files/SCState2011StyleManual.pdf
+college,2570,CSU Pueblo ThunderWolves,00396A,AD123A,college,https://www.csupueblo.edu/marketing-communications-and-community-relations/branding-and-graphics/standards.html
+college,2571,South Dakota State Jackrabbits,0032A0,FFD100,college,https://gojacks.com/sports/2017/7/17/pressroom.aspx
+college,2572,Southern Miss Golden Eagles,FFD046,000000,college,https://www.usm.edu/university-communications/files/usm_graphic_standards_september2020.pdf
+college,2579,South Carolina Gamecocks,73000A,000000,college,https://sc.edu/about/offices_and_divisions/communications/toolbox/colors/
+college,2582,Southern Jaguars,FFC72C,69B3E7,college,http://www.subr.edu/assets/MediaRelations/SUvisualstyleguide_5.pdf
+college,2583,Southern Connecticut State Owls,001489,FFFFFF,college,https://s3.amazonaws.com/sidearm.sites/southernctowls.com/documents/2017/10/15/Southern_Conn_SG_OL_FINAL.pdf
+college,2584,Southern Oregon Raiders,C8102E,000000,college,https://inside.sou.edu/assets/marketing/docs/SOU-Brand-ID-Standards-Booklet-2016.pdf
+college,2586,Southwest Baptist Bearcats,4A217E,FFFFFF,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,2587,Southwest Minnesota State Mustangs,3A1807,BCAA71,college,https://www.smsu.edu/resources/webspaces/administration/communicationsmarketing/brand/smsu_brandguide_may2020.pdf
+college,2588,Southwestern U Pirates,000000,FFCC33,college,http://www.southwestern.edu/offices/web/styleguide/
+college,2591,St. Ambrose Fighting Bees,1E3D7D,FFFFFF,college,"https://www.sau.edu/about-sau/history-of-sau/traditions#:~:text=Ambrose%20colors%20are%20blue%20and,somewhere%20between%20royal%20and%20navy."
+college,2595,St. Francis (IL) Fighting Saints,503412,FFD400,college,https://gofightingsaints.com/documents/2021/6/15/USF_Student_Athlete_Handbook.pdf
+college,2598,Saint Francis Red Flash,BD1F25,FFFFFF,college,http://www.sfuathletics.com/documents/2012/5/11/Athletics_Style_Guide.pdf?id=297
+college,2599,St. John's Red Storm,C3002F,FFFFFF,college,https://redstormsports.com/documents/2018/6/21//brand_guide.pdf?id=4425
+college,2600,Saint John's (MN) Johnnies,BE0F34,5A7E92,college,https://www.csbsju.edu/marketing-communications/brand-guide/colors
+college,2603,Saint Joseph's Hawks,9E1B32,6C6F70,college,https://s3.amazonaws.com/sjuhawks.com/documents/2021/11/18/Updated_Athletics_Brand_Book_V3_8_18.pdf
+college,2608,Saint Mary's Gaels,D80024,06315B,college,https://www.stmarys-ca.edu/sites/default/files/attachments/files/Style%20Guide_3.pdf#page=50
+college,2612,Saint Peter's Peacocks,003C71,FFFFFF,college,https://s3.amazonaws.com/sidearm.sites/saintpete.sidearmsports.com/documents/2020/12/30/Saint_Peter_s_Athletics_Visual_Identity_Guidelines_122020.pdf#page=37
+college,2614,Saint Vincent Bearcats,1E5632,DAAC28,college,https://athletics.stvincent.edu/sports/2010/10/10/GEN_1010103003.aspx
+college,2615,Saint Xavier Cougars,B20838,919295,college,https://www.sxu.edu/about/offices/university-relations/docs/athletic-style-guide.pdf
+college,2617,Stephen F. Austin Lumberjacks,5F259F,FFFFFF,college,http://www.sfasu.edu/pubaffairs/sfa-official-university-identity-standards-manual.pdf
+college,2619,Stony Brook Seawolves,990000,16243E,college,http://www.stonybrook.edu/brand/design-visual-identity/colors/
+college,2623,Missouri State Bears,5E0009,FFFFFF,college,http://www.missouristate.edu/identity/colors.htm
+college,2627,Tarleton State Texans,4F2D7F,FFFFFF,college,https://tarletonsports.com/sports/2014/8/13/GEN_0813145204.aspx
+college,2628,TCU Horned Frogs,4D1979,FFFFFF,college,https://tcu-athletics.lingoapp.com/s/Colors-P3z4pK?v=0
+college,2630,UT Martin Skyhawks,F58220,0D223F,college,https://utmsports.com/documents/2022/3/10/UT_Martin_Artsheet.pdf
+college,2633,Tennessee Volunteers,FF8200,FFFFFF,college,https://tennessee.edu/wp-content/uploads/2025/12/utknoxville_tennessee-clc.pdf
+college,2634,Tennessee State Tigers,171796,FFFFFF,college,https://s3.amazonaws.com/tsutigers.com/documents/2020/12/31/TennesseeState_BrandGuide_October2020.pdf
+college,2635,Tennessee Tech Golden Eagles,4F2984,FFDD00,college,https://www.tntech.edu/ocm/marketingtoolkit/color.php
+college,2636,UTSA Roadrunners,0B2240,E14504,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/utsa.sidearmsports.com/documents/2023/2/8/utsa-athletics-branding-guide.pdf
+college,2637,Texas College Steers,563971,AD8120,college,https://www.texascollege.edu/about-brtexas-college/quick-facts/
+college,2638,UTEP Miners,FF8200,041E42,college,https://www.utep.edu/university-communications/_Files/docs/UTEP-GRAPHIC-IDENTITY-GUIDE.pdf
+college,2639,Texas Lutheran Bulldogs,EAAB00,000000,college,https://www.tlu.edu/uploads/files/general/TLU_Brand_Standards_v1_070912.pdf
+college,2640,Texas Southern Tigers,6F263D,A2AAAD,college,http://www.tsu.edu/about/administration/university-advancement/pdf/tsu-graphic-standards.pdf
+college,2641,Texas Tech Red Raiders,C30020,000000,college,https://texastech.com/sports/2026/5/4/texas-tech-athletics-identity
+college,2643,The Citadel Bulldogs,7BADD3,FFFFFF,college,https://brand.citadel.edu/identity/colors/
+college,2644,Thiel Tomcats,0D204A,998643,college,https://resources.thiel.edu/news/documents/COMPLETESTYLEGUIDE2012_UPDATED_001.pdf
+college,2646,Thomas More Saints,00559F,9FA1A3,college,https://www.thomasmore.edu/wp-content/uploads/22tmu_visualstandards_1101_web.pdf
+college,2649,Toledo Rockets,0B2240,FFCD00,college,https://utrockets.com/sports/2023/3/30/toledo-athletics-branding
+college,2651,Trine Thunder,00305C,C5B783,college,https://www.trinethunder.com/information/sportsinfo
+college,2653,Troy Trojans,98002E,999999,college,https://trojan.troy.edu/styleguide/index.html#palette
+college,2654,Truman State Bulldogs,510C76,FFFFFF,college,https://identity.truman.edu/files/2020/06/Athletics-Brand-Guide.pdf
+college,2655,Tulane Green Wave,006548,3A8DDE,college,https://s3.amazonaws.com/sidearm.sites/tulanegreenwave.com/documents/2019/10/10/2019_Tulane_Artsheet.pdf
+college,2657,Tuskegee Golden Tigers,7B0707,F2BD2C,college,http://www.tuskegee.edu/sites/www/Uploads/files/OCPRM/PolicyManual.pdf
+college,2658,Texas A&M-Kingsville Javelinas,005DAA,FCC01F,college,http://www.tamuk.edu/marcomm/documents/graphic_standards_compressed.pdf
+college,2667,Ursinus Bears,98012E,FCB034,college,https://www.ursinus.edu/live/files/591-visual-identity-style-guide
+college,2670,VCU Rams,FFB300,000000,college,https://brand.vcu.edu/content/index/guid/primary_palette?parent=57
+college,2673,Valdosta State Blazers,CC0000,000000,college,http://www.valdosta.edu/administration/creative-services/documents/section-3.pdf
+college,2674,Valparaiso Beacons,5C3000,FFE300,college,https://www.valpo.edu/marcom/brand-tool-kit/color-palettes/
+college,2676,Virginia Union Panthers,8F012D,A4A4A4,college,https://www.vuu.edu/Content/Uploads/vuu.edu/files/Style%20Manual-%20VUU.pdf
+college,2678,VMI Keydets,AE122A,FFD619,college,http://www.vmi.edu/media/content-assets/documents/communications-and-marketing/VMIIdentityStandards2017.pdf
+college,2681,Wagner Seahawks,004331,FFFFFF,college,http://wagner.edu/communications/graphic-identity/
+college,2682,Walsh Cavaliers,6D0020,B6985A,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,2683,Warner Royals,1A305B,E8A825,college,https://warnerroyals.com/sports/2016/2/22/quick%20facts.aspx
+college,2685,Wartburg Knights,F58025,000000,college,https://vip.wartburg.edu/docs/brandguidelines.pdf
+college,2686,Washington & Jefferson Presidents,000000,A4343A,college,https://www.washjeff.edu/stuff/contentmgr/files/0/27d5a7f83e5f98900fe29f1be2df69db/files/w_j_brandguidelines.pdf
+college,2687,Washburn Ichabods,002E5E,FFFFFF,college,https://www.washburn.edu/about/public-relations/licensing/files/Washburn-Brand-Book.pdf
+college,2688,Washington and Lee Generals,003399,FFFFFF,college,https://www.wlu.edu/communications-and-public-affairs/publications-and-graphic-design/graphic-standards/complementary-typeface-and-color
+college,2691,Webber International Warriors,234F33,FFFFFF,college,https://webberathletics.com/sports/2012/6/29/GEN_0629125308.aspx
+college,2692,Weber State Wildcats,492365,FFFFFF,college,https://www.weber.edu/brand/color_palette.html
+college,2695,West Alabama Tigers,A6192E,FFFFFF,college,http://www.uwa.edu/uploadedFiles/Graphics/graphicstandards.pdf
+college,2697,West Florida Argonauts,0072CE,00AF66,college,http://www.goargos.com/documents/2014/12/14//SMA_Art_Sheet_6_29_12.pdf?id=59
+college,2698,West Georgia Wolves,0033A1,DB1A21,college,https://www.westga.edu/assets-opentext/assetsADV/ucm/Visual-Brand-Identity-Guide-2016.pdf
+college,2699,West Liberty Hilltoppers,000000,FFCD33,college,http://westliberty.edu/brand/colors/
+college,2700,McDaniel Green Terror,00674D,F6D016,college,https://www.mcdanielathletics.com/releases/2011-12/newlogo/index
+college,2701,Montana Western Bulldogs,CD262D,FFFFFF,college,https://umwbulldogs.com/index.aspx
+college,2702,Western New England Golden Bears,003082,E6B012,college,https://www1.wne.edu/marketing/doc/wne-graphic-standards-9.17.pdf
+college,2703,Western New Mexico Mustangs,42196F,FEBE10,college,http://wnmu.edu/IdentityStandards/files/WNMU_IDStandards.pdf
+college,2704,West Texas A&M Buffaloes,581818,FFFFFF,college,http://www.wtamu.edu/news/graphic-standards.aspx
+college,2706,WVU Tech Golden Bears,002855,EAAA00,college,https://wvuni_ftp.sidearmsports.com/custompages/nike/assets/gig-idmanual.pdf#page=13
+college,2707,West Virginia State Yellow Jackets,000000,C99700,college,http://www.wvsuyellowjackets.com/sports/2016/7/11/2016-wvsu-quick-facts.aspx
+college,2710,Western Illinois Leathernecks,663399,FFCC00,college,http://goleathernecks.com/documents/2017/7/11//2017_2018StyleGuide2_2_.pdf?id=6629
+college,2711,Western Michigan Broncos,532E1F,F1C500,college,https://wmubroncos.com/documents/2021/8/10/Athletics_Brand_July_2021.pdf
+college,2714,Western Colorado Mountaineers,A71930,565A5C,college,http://www.western.edu/sites/default/files/media/raw/Western_Brand_Identity_Guidelines_083013.pdf
+college,2717,Western Carolina Catamounts,592C88,B9975B,college,http://www.wcu.edu/WebFiles/PDFs/Athleticsbrandstyleguidev4.pdf
+college,2721,Whitworth Pirates,C22033,000000,college,https://www.whitworth.edu/cms/media/whitworth/documents/administration/marketing-amp-communications/brand-amp-identity/whitworth-university-brand-guide.pdf
+college,2723,Wisconsin River Falls Falcons,C80F2E,FFFFFF,college,https://www.uwrf.edu/UCM/upload/5262_UWRF_GraphicsGuideFINAL.pdf
+college,2724,Wichita State Shockers,FFCD00,000000,college,https://s3.amazonaws.com/sidearm.sites/wichita.sidearmsports.com/documents/2019/8/2/Wichita_State_Athletics_Brand_Guide_2019.pdf
+college,2725,Widener Pride,0057B8,FFC845,college,http://www.widener.edu/about/widener_leadership/administrative/university_advancement/ur/_docs/graphics_standards_2015.pdf
+college,2729,William & Mary Tribe,004E38,B79257,college,https://brand.wm.edu/index.php/university-colors/
+college,2731,Williams Ephs,512698,FDCC09,college,http://vp-finance.williams.edu/purchasing/swag-visual-identity-guidelines/
+college,2733,Wilmington (OH) Fightin' Quakers,024E43,7AB800,college,http://www.wilmington.edu/wp-content/uploads/2015/03/WC-BGM-V3-February-1-2017-WEB.pdf
+college,2736,Winston-Salem State Rams,C8102E,FFFFFF,college,https://www.wssu.edu/about/chancellors-office/oimc/university-branding/_files/documents/wssu-brand-style-guide-2017-rev2.pdf
+college,2737,Winthrop Eagles,660000,F0B323,college,https://s3.amazonaws.com/sidearm.sites/winthropeagles.com/documents/2019/9/10/Art_Sheet.pdf
+college,2738,Wisconsin Eau Claire Blugolds,2B3E85,EDAC1A,college,https://cdn.uwec.edu/uwec14/files/uwec-brand-manual-4-16-14.pdf
+college,2739,Green Bay Phoenix,006A4D,FFFFFF,college,https://greenbayphoenix.com/images/2018/7/30/GB_Athletics_LogoSheet2.jpg
+college,2740,Wisconsin La Crosse Eagles,830019,969799,college,https://www.uwlax.edu/ucomm/uwl-branding/colors-and-fonts/
+college,2741,Wisconsin Lutheran Warriors,006643,000000,college,https://www.wlc.edu/_files/about-wlc/WLC-Quick-Style-Guide.pdf
+college,2743,Wisconsin Stevens Point Pointers,59178A,FCC917,college,https://www.uwsp.edu/ucm/Documents/communication-standards-manual.pdf
+college,2744,Wisconsin Stout Blue Devils,012169,FFFFFF,college,https://studylib.net/doc/10716369/identity-standards-u-n-i-v-e-r-s-i-t-y-...-university-of-...
+college,2745,Wisconsin Whitewater Warhawks,502D7F,FFFFFF,college,http://www.uww.edu/news/campus-identity-standards/colors
+college,2746,Wittenberg Tigers,C51F35,FFFFFF,college,https://www.wittenberg.edu/sites/default/files/media/universitycommunications/WittenbergBrandingGuidelines-Rev2023.pdf
+college,2747,Wofford Terriers,000000,8A6E4B,college,https://indd.adobe.com/view/ddc43d70-fdf0-43b1-8a78-82da9106cde4
+college,2748,Wooster Fighting Scots,000000,F7BE15,college,https://wooster.edu/mascot/
+college,2749,WPI Engineers,AC2B37,A9B0B7,college,https://www.wpi.edu/sites/default/files/docs/Offices/Marketing-Communications/WPILogoUsage_QuickReferenceGuide.pdf
+college,2750,Wright State Raiders,CBA052,046A38,college,https://s3.amazonaws.com/sidearm.sites/wrightstate.sidearmsports.com/documents/2022/7/14/WrightStateAthletics-Brandbook.pdf
+college,2751,Wyoming Cowboys,492F24,FFC425,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/wyoming.sidearmsports.com/documents/2024/5/2/Wyoming_Athletics_Brand_Guide.pdf#page=3
+college,2752,Xavier Musketeers,0C2340,9EA2A2,college,https://www.xavier.edu/brand/documents/xavier-brand-standards.pdf
+college,2754,Youngstown State Penguins,CE0E2D,000000,college,https://ysusports.com/documents/2024/5/17/CatalogYSULicensedLogos_23-11-15.pdf
+college,2755,Grambling Tigers,ECAA00,000000,college,https://www.gram.edu/aboutus/administration/advancement/licensing/docs/grambling_marks_07-14-21.pdf
+college,2757,Berry Vikings,00205B,9EA2A2,college,https://www.trucolor.net/portfolio/southern-athletic-association-2012-2013-through-present/#berry-college
+college,2758,Howard Payne Yellow Jackets,00205B,FED141,college,https://www.trucolor.net/portfolio/american-southwest-conference-1996-1997-through-present/#howard-payne-u
+college,2770,MANITOBA,562E18,B6985E,college,http://umanitoba.ca/admin/vp_external/media/UofM_VI_April2016.pdf
+college,2771,Merrimack Warriors,003768,F1C400,college,http://www.merrimack.edu/live/files/1980-visual-identity-guidelines
+college,2776,Salve Regina Seahawks,00447C,005D55,college,https://salve.edu/document/branding-guide
+college,2779,St. Lawrence Saints,AF1E2D,4B2B23,college,http://www.stlawu.edu/sites/default/files/resource/AcademicStyleGuide_bleed_cropsV5.pdf
+college,2781,Brockport Golden Eagles,00533E,FFC726,college,https://www.brockport.edu/about/identity/docs/brockport_brand_standards_final.pdf
+college,2782,SUNY Cortland Red Dragons,B91000,FFFFFF,college,http://www2.cortland.edu/dotAsset/be455d3b-2a10-4248-a14b-70619fd98f87.pdf
+college,2790,Albion Britons,512D6D,EAAA00,college,https://www.trucolor.net/portfolio/michigan-intercollegiate-athletic-association-1888-1889-through-present/#albion-college
+college,2800,Alma Scots,862633,FFFFFF,college,https://www.trucolor.net/portfolio/michigan-intercollegiate-athletic-association-1888-1889-through-present/#alma-college
+college,2802,Bethel (MN) Royals,002F5F,FDC900,college,https://www.bethel.edu/marketing/resources/identity/bethel-brand-manual.pdf
+college,2803,Bryant Bulldogs,000000,B09863,college,http://www.bryantbulldogs.com/information/Athletic_Communications/Sports_Information_Home
+college,2804,Chowan Hawks,003087,FFFFFF,college,https://www.trucolor.net/portfolio/conference-carolinas-1930-1931-through-present/#chowan-u
+college,2805,Clark Atlanta Panthers,CE1126,000000,college,http://clarkatlantasports.com/sports/2016/3/15/logo-information.aspx
+college,2808,Delaware Valley Aggies,215732,000000,college,https://www.trucolor.net/portfolio/mac-freedom-conference-1999-2000-through-present/#delaware-valley-u
+college,2810,Hardin Simmons Cowboys,581483,FFC72C,college,https://www.hsutx.edu/includes/publications/styleguides/spirit/files/assets/common/downloads/HSU%20Athletics%20Style%20Guide.pdf
+college,2812,Hope Flying Dutchmen,0C2340,E35205,college,https://www.trucolor.net/portfolio/michigan-intercollegiate-athletic-association-1888-1889-through-present/#hope-college
+college,2815,Lindenwood Lions,000000,B5A36A,college,https://www.lindenwood.edu/files/resources/brand-guidelines-lindenwood.pdf
+college,2816,McKendree Bearcats,470A68,FFFFFF,college,http://mckbearcats.com/sports/2013/11/9/GEN_1109132417.aspx
+college,2817,Minnesota St Moorhead Dragons,A6192E,FFFFFF,college,https://issuu.com/msumoorhead/docs/visual_identity?backgroundColor=
+college,2818,Montclair State Red Hawks,D1190D,000000,college,https://www.montclair.edu/university-communications/brand-guidelines/color-palette/
+college,2822,North Greenville Trailblazers,D60036,000000,college,http://www.ngu.edu/brand-style-guide.php
+college,2823,Northwestern (OK) Rangers,000000,CC092F,college,http://www.riderangersride.com/documents/2015/7/28//NWOSU_Style_Guide.pdf?id=490
+college,2824,Oklahoma Panhandle Aggies,001F5B,CF0A2C,college,http://www.opsuaggies.com/documents/2016/8/4//08042016VisualDesignStandards.pdf?id=272
+college,2825,Quincy Hawks,581E00,FFD457,college,http://quhawks.com/documents/2015/8/10/FB_Fast_Facts_15.pdf
+college,2827,Rowan Profs,57150B,FFCC00,college,https://sites.rowan.edu/publications/graphic-standards/university_colors.html
+college,2828,Shenandoah Hornets,98012D,002C62,college,https://www.su.edu/wp-content/uploads/2021/10/NEW_Graphic-Guide-2021.pdf
+college,2830,Saint Anselm Hawks,143E5F,FFFFFF,college,http://www.anselm.edu/Faculty-and-Staff/Communications-and-Marketing/Online-Style-Guide/Web-Color-Palette.htm
+college,2831,Saint Francis (IN) Cougars,084CA4,000000,college,https://saintfranciscougars.com/landing/index
+college,2832,St. Norbert Green Knights,1A472B,EDBD3D,college,https://www.snc.edu/athletics/pressroom/identity.html
+college,2834,Sul Ross State Lobos,C70032,7D8888,college,https://www.sulross.edu/wp-content/uploads/2020/09/chapter_2.19_university_symbols.pdf
+college,2837,East Texas A&M Lions,0A2846,EDAC09,college,http://www.tamuc.edu/facultyStaffServices/marketingCommunications/brandToolkit/logos/default.aspx
+college,2838,Tiffin Dragons,154734,DAAA00,college,https://www.tiffin.edu/about/offices-departments/marketing-communications/our-brand/
+college,2839,Tusculum Pioneers,FF651C,000000,college,https://www3.tusculum.edu/pr/tusculum-university-logos/
+college,2842,UVA Wise Cavaliers,D21414,232D4B,college,https://brand.uvawise.edu/brand-essentials/colors
+college,2843,Western Connecticut State Wolves,002856,FF4D00,college,https://www.wcsu.edu/communications-marketing/color-palette/
+college,2844,Wayne State (NE) Wildcats,000000,FBBF22,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,2845,Waynesburg Yellow Jackets,B95205,000000,college,https://waynesburgsports.com/sports/2014/6/5/GEN_0605140439.aspx
+college,2848,Western Oregon Wolves,E31837,000000,college,http://www.wou.edu/publications/files/2016/03/institutional_identity_guide.pdf
+college,2849,Westminster (PA) Titans,0C2340,FFFFFF,college,https://athletics.westminster.edu/documents/2022/6/24/WestminsterCollege_BrandGuide_June2022_1_.pdf
+college,2850,Whittier Poets,661C78,EDB200,college,https://www.whittier.edu/communications/styleguide
+college,2851,Winona State Warriors,4B08A1,FFFFFF,college,http://www.winona.edu/create/Media/styleguide.pdf
+college,2856,California Baptist Lancers,002554,A07400,college,https://s3.amazonaws.com/sidearm.sites/calbaptist.sidearmsports.com/documents/2022/7/22/CBU_Athletics_Updated_Branding_Guide.pdf
+college,2858,California (PA) Vulcans,DA291C,000000,college,https://www.calu.edu/calu-difference/brand/colors.aspx
+college,2860,Central Methodist Eagles,006341,000000,college,https://www.trucolor.net/portfolio/heart-of-america-athletic-conference-1971-1972-through-present/#central-methodist-u
+college,2865,Evangel University Crusaders,75243D,FFFFFF,college,https://d2o2figo6ddd0g.cloudfront.net/j/2/o8bsc391qunvdn/Evangel_Valor_Brand_Guide.pdf
+college,2870,Purdue Fort Wayne Mastodons,000000,C28E0E,college,https://gomastodons.com/news/2018/6/18/general-purdue-fort-wayne-branding-released.aspx
+college,2871,Kean Cougars,003057,7C878E,college,http://www.kean.edu/sites/default/files/pdf/Kean_BrandStyleGuide2017.pdf
+college,2876,Lincoln (MO) Blue Tigers,102548,FFFFFF,college,https://bluetigerportal.lincolnu.edu/c/document_library/get_file?uuid=88cccd3f-985a-4acb-9ba5-a1666b234728&groupId=5027564
+college,2877,Lindsey Wilson LINDSEY,0063A5,000000,college,https://www.lindsey.edu/about-lwc/Offices-and-Services/public-relations/brand-guidelines.cfm
+college,2880,Missouri Baptist Spartans,002144,FFFFFF,college,https://www.mobap.edu/uc/logos/
+college,2882,UNC Pembroke Braves,000000,A67F31,college,http://www.uncpbraves.com/documents/2016/7/5//Style_Guide_FINAL_MARCH.pdf?id=2139
+college,2884,Nichols Bison,007A5F,000000,college,https://alumni.nichols.edu/2017-site-design/2017-pages/2017-style-guide
+college,2885,NJIT Highlanders,CC0000,FFFFFF,college,http://www5.njit.edu/stratcomm/sites/stratcomm/files/NJIT_BrandingGuidelines_Jan2015.pdf
+college,2886,Northwood Timberwolves,0080C3,FFFFFF,college,https://www.northwood.edu/SharedMedia/PDF/Media/LogoSpecs.pdf
+college,2888,Ouachita Baptist Tigers,552988,FFC627,college,http://www.obu.edu/files/2013/12/OuachitaAthleticsStyleGuide.pdf
+college,2890,Reinhardt Eagles,003468,F0B310,college,https://www.reinhardteagles.com/landing/index
+college,2891,Ripon Red Hawks,C31D36,FFFFFF,college,https://riponredhawks.com/sports/2012/7/17/GEN_0717120504.aspx
+college,2894,Sioux Falls Cougars,492F91,FFFFFF,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,2896,Southern Virginia Knights,9E1B32,A0A1A2,college,https://svu.edu/about/brand-guidelines/#color
+college,2900,St. Thomas Tommies,500878,97999B,college,https://tommiesports.com/sports/2022/3/3/athletic-brand-standards.aspx?id=335
+college,2904,Nelson (TX) Lions,592C82,F9A51B,college,http://www.sagu.edu/documents/Marketing/Styleguide/SAGU-Styleguide.pdf
+college,2908,South Carolina Upstate Spartans,00833E,373A36,college,https://www.uscupstate.edu/campus-services/university-marketing-communications/brand-and-visual-communications/brand-portal/color/
+college,2909,Westfield State Owls,00247D,8E774D,college,http://www.westfield.ma.edu/uploads/marketing/GI_Manual.pdf
+college,2911,William Jewell Cardinals,E4002B,000000,college,https://www.jewell.edu/sites/default/files/pdf/Jewell_Brand_Standards.pdf
+college,2912,William Penn Statesmen,00214D,FFCE00,official,https://statesmenathletics.com/
+college,2913,Brevard Tornados,003A70,000000,college,https://www.trucolor.net/portfolio/usa-south-athletic-conference-1963-1964-through-present/#brevard-college
+college,2916,Incarnate Word Cardinals,CB333B,000000,college,https://s3.amazonaws.com/sidearm.sites/cardinalathletics.com/documents/2019/4/8/2019_UIW_Athletics_Style_Guide.pdf
+college,2919,Monmouth (IL) Fighting Scots,D3282F,FFFFFF,college,https://monmouthscots.com/sports/2012/5/25/BB_0525123609.aspx
+college,2923,Pomona Pitzer Sagehens,20438F,F7941D,college,https://www.pomona.edu/administration/communications/logos-guidelines/cecil-image-and-athletics-color-usage-guidelines
+college,2927,Southwestern Oklahoma State Bulldogs,1B365D,FFFFFF,college,http://www.swosu.edu/administration/pr-m/index.aspx
+college,2930,Willamette Bearcats,98002E,B39D6E,college,http://wubearcats.com/information/sportsinformation/downloads/index
+college,2934,Cal State Bakersfield Roadrunners,003594,FFC72C,college,https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/csubake.sidearmsports.com/documents/2023/9/11/Brand_Style_Guide.pdf#page=2
+college,2938,Huntingdon Hawks,C8102E,BBBCBC,college,https://www.trucolor.net/portfolio/usa-south-athletic-conference-1963-1964-through-present/#huntingdon-college
+college,2939,Jamestown Jimmies,F2622B,000000,college,https://www.jimmiepride.com/
+college,2940,Livingstone Blue Bears,86B0C6,000000,college,https://livingstone.edu/brand-guide/
+college,2951,SUNY Maritime Privateers,62082C,14214E,college,https://maritimeathletics.com/sports/2009/10/27/QUICKFACTS%202010-11.aspx
+college,2963,Case Western Reserve Spartans,003071,626262,college,https://case.webdamdb.com/bp/#/brandguidelines/945/section/7125
+college,2964,Central College Dutch,E4002B,FFFFFF,college,https://www.trucolor.net/portfolio/american-rivers-conference-1922-1923-through-present/#central-college-ia
+college,2967,Framingham State Rams,EBAB00,000000,college,https://framingham.edu/Assets/uploads/about-fsu/marketing-and-communications/documents/071517_EMG-Branding_StyleGuide_final.pdf
+college,2968,Gustavus Adolphus Golden Gusties,000000,FFCF00,college,https://gustavus.edu/marketing/files/graphicstandards.pdf
+college,2969,Misericordia Cougars,0168B3,FED105,college,https://resources.finalsite.net/images/v1647879966/misericordia/wt5mkx1gjnht3q3kdbg9/misericordia_style_guide_2022.pdf
+college,2970,William Paterson Pioneers,F06023,000000,college,https://www.wpunj.edu/about-us/spirit-song
+college,2972,Plymouth State Panthers,135841,FFFFFF,college,https://campus.plymouth.edu/graphics-resources/logos/
+college,2974,Shepherd Rams,041E42,C0B661,college,https://shepherdrams.com/sports/2017/1/31/quick-facts.aspx
+college,2977,Trinity (CT) Bantams,00305C,F7D117,college,https://www.trincoll.edu/AboutTrinity/offices/communications/policies/Documents/Trinity_LogoGuide%202.14.13.pdf
+college,2980,Ohio Wesleyan Battling Bishops,C51230,000000,college,https://www.owu.edu/about/offices-services-directory/university-communications/web-services/website-style-guide-best-practices/colors-and-fonts/
+college,2985,Concordia-Michigan Cardinals,C8102E,000000,college,https://www.trucolor.net/portfolio/wolverine-hoosier-athletic-conference-1993-through-present/#concordia-u-ann-arbor
+college,2986,Fairmont State Falcons,6F263D,FFFFFF,college,https://www.trucolor.net/portfolio/mountain-east-conference-2012-2013-through-present/#fairmont-state-u
+college,3066,Concordia St. Paul Golden Bears,002F65,DEB407,college,https://en.wikipedia.org/wiki/Module:College_color/data
+college,3071,North Central (IL) Cardinals,AB3541,000000,college,https://northcentralcardinals.com/sports/2015/10/14/MTRACK_101415.aspx
+college,3077,Kentucky Christian Knights,EB1927,000000,college,https://www.kcuknights.com/landing/index
+college,3080,Waldorf Warriors,471F6E,B79257,college,https://www.waldorf.edu/about/branding/#colors
+college,3084,Utah Valley Wolverines,275D38,FFFFFF,college,https://www.uvu.edu/marketing/docs/uvu_style_guide_logos.pdf#page=10
+college,3100,Monterrey Tech Borregos,26418F,FFFFFF,school,https://tec.mx/es/borregos
+college,3101,Utah Tech Trailblazers,003058,BA1C21,college,https://umac.utahtech.edu/brandingguide/
+college,3110,SUNY Morrisville Mustangs,004730,FFFFFF,college,http://documents.morrisville.edu/public/commmark/morrisville-identity-graphic-standards.pdf
+college,3111,Apprentice School Builders,7D2248,8C714C,college,https://www.trucolor.net/portfolio/eastern-metro-athletic-conference-2018-2019-through-present/#apprentice-school
+college,3112,Christopher Newport Captains,0039A6,84888B,college,http://styleguide.cnu.edu/cnu-brand-expression/
+college,3130,Williamson Mechanics,003767,FFB606,school,https://www.williamson.edu/
+college,3162,Alfred State Pioneers,003C71,FFCD00,college,https://www.trucolor.net/portfolio/allegheny-mountain-collegiate-conference-1997-1998-through-present/#suny-alfred-state-college
+college,3178,Ave Maria University Gyrenes,0A2240,00833E,college,https://www.avemaria.edu/branding-guidelines/
+college,3179,Point University Skyhawks,00407A,FCC917,college,http://point.edu/brandstandards/
+college,3236,SUNY Erie Kats,AA1F2E,000000,school,https://www.ecc.edu/_resources/assets/img/logos/suny-erie-header-logo.png
+college,3237,Troy Vikings,1A472B,000000,official,https://athletics.hvcc.edu/
+college,6353,Lakeland Muskies,0C233F,FFC62F,college,https://lakeland.edu/perch/resources/admin/lakeland-brand-guidelines.pdf
+college,6845,Nebraska Wesleyan Prairie Wolves,AA985D,000000,college,https://www.nebrwesleyan.edu/about-nwu/policies/nwu-trademarked-logos-and-brand-standards
+college,16111,Benedictine College Ravens,000000,B30838,college,https://adminlb.imodules.com/s/124/images/editor_documents/video_contest_rules_and_regulations.pdf
+college,101161,Lyon Scots,001E51,83141B,college,https://lyonscots.com/documents/2019/4/17/2017_Scots_Brand_Logo_Guide.pdf
+college,101442,Centenary (LA) Gentlemen,8A2432,FFFFFF,college,https://issuu.com/centenarycollege/docs/centenary-brand-standards-042716
+college,101784,Erskine Flying Fleet,6F1931,B8A46A,college,https://erskinecollege.wpenginepowered.com/wp-content/uploads/2022/07/ErskineFlyingFleet_BrandGuidelines_2022.pdf
+college,108354,Holland College Hurricanes,571D1F,FFFFFF,logo,https://www.hollandcollege.com/athletics/images/logo-with-wordmark.png
+college,108358,Arizona Christian Firestorm,DA291C,F1B434,college,https://www.trucolor.net/portfolio/golden-state-athletic-conference-1986-1987-through-present/#arizona-christian-u
+college,108382,College of Idaho Yotes,412D5E,DED6C9,college,https://issuu.com/thecollegeofidaho/docs/cofi_brandbook_v17_high
+college,110242,West Florida Argonauts,0072CE,00AF66,college,http://www.goargos.com/documents/2014/12/14//SMA_Art_Sheet_6_29_12.pdf?id=59
+college,110243,UT Permian Basin Falcons,E35205,000000,college,http://sidearm.sites.s3.amazonaws.com/utpbfalcons.com/documents/2016/7/6/Logo_Style_Guide.pdf
+college,110254,Davenport Panthers,D5160C,000000,college,http://dupanthers.com/documents/2016/6/28//2016_17_SID_Style_Guide.pdf?id=1951
+college,110438,Dean Bulldogs,862633,000000,college,https://www.trucolor.net/portfolio/great-northeast-athletic-conference-1995-1996-through-present/#dean-college
+college,111610,St. Andrews Knights,385988,000000,college,https://www.sa.edu/wp-content/uploads/2020/08/sau_styleguide-1-1.pdf
+college,111674,Alvernia Golden Wolves,9B2743,EAAA00,college,https://www.trucolor.net/portfolio/mac-commonwealth-conference-1999-2000-through-present/#alvernia-u
+college,111675,New England Nor'easters,003882,FFFFFF,college,https://www.une.edu/sites/default/files/communications_institutionalbrandidentitymanual_approved_050719.pdf
+college,111756,Indiana Wesleyan Wildcats,A6192E,626466,college,https://www.indwes.edu/about/visual-identity/adm_2950_master-logo_visual-identity1.pdf
+college,112334,Franklin Pierce Ravens,A91938,6D6E71,college,http://eraven.franklinpierce.edu/s/dept/marketing/Style_Guides/visual_guide/Visual-Identity-Guide_041014.pdf
+college,112335,Wheeling Cardinals,E31937,000000,college,https://wucardinals.com/
+college,112358,Long Island University Sharks,69B3E7,FFC72C,college,https://s3.amazonaws.com/longislandu/documents/2019/7/25/LIU_Style_Guide.pdf
+college,122666,Barton Bulldogs,18468B,000000,college,https://bartonbulldogs.com/sports/2020/7/13/athletics-quickfacts-index.aspx
+college,122774,Keystone Giants,001680,F79239,college,https://www.keystone.edu/wp-content/uploads/2016/11/BRAND-GUIDELINES.pdf
+college,122775,Elgin Eagles,172751,A4832E,college,https://myjudson.judsonu.edu/ICS/icsfs/JU_Brand_Guide_Book.pdf?target=06fd23c3-34cc-4117-b02c-13c279fbd68d
+college,123086,North American Stallions,2A388C,BFBFBF,logo,https://a.espncdn.com/i/teamlogos/ncaa/500/123086.png
+college,124179,Lincoln (CA) Oaklanders,A61D2F,FDB71C,logo,https://a.espncdn.com/guid/cb1cc6a4-cffe-3cdd-88c7-4a67fadd7cc0/logos/default.png
+college,124180,Bluefield State Big Blue,13294B,B9975B,college,https://www.trucolor.net/portfolio/ncaa-division-ii-independents-1906-1907-through-current/#bluefield-state-college
+college,124386,Arkansas Baptist Buffaloes,8F3996,000000,official,https://abcbuffaloes.com/
+college,125762,Florida Memorial Lions,003DA5,FE5000,college,https://www.trucolor.net/portfolio/the-sun-conference-1991-through-present/#florida-memorial-u
+college,125974,Hilbert Hawks,0071CE,FFC629,college,https://www.hilbert.edu/news/marketing-communications/logos-style-guide
+college,126086,Post Eagles,5E2750,FF8200,college,https://post.edu/branding/
+college,126110,Keiser University Keiser,0D295E,006DB3,college,https://kuseahawks.com/
+college,126146,Madonna Crusaders,003893,FCD116,college,https://www.madonna.edu/resources/marketing/
+college,127954,Eastern Eagles,6F2C3F,FFFFFF,college,https://www.trucolor.net/portfolio/mac-freedom-conference-1999-2000-through-present/#eastern-u
+college,127991,Roosevelt Lakers,008752,FFFFFF,college,https://www.rooseveltlakers.com/landing/index
+college,129469,Anderson (SC) Trojans,000000,8C714C,college,https://www.trucolor.net/portfolio/south-atlantic-conference-1975-1976-through-present/#anderson-u-sc
+college,129738,Calvin Knights,93282C,F2CD00,college,https://www.trucolor.net/portfolio/michigan-intercollegiate-athletic-association-1888-1889-through-present/#calvin-college
+college,129741,William Woods Owls,124734,FFFFFF,college,https://wwuowls.com/
+college,129758,Simpson (CA) Red Hawks,C8102E,000000,college,https://simpsonu.edu/assets/doc/ID-Guidelines-Athletics.pdf
+college,134000,Thomas Night Hawks,006338,8F8F92,official,https://tunighthawks.com/sports/football
+college,134001,Monroe (NY) Mustangs,14285C,FFC423,official,https://www.monroecollegemustangs.com/
+college,134002,Andrew Fighting Tigers,002855,A68200,official,https://www.andrewfightingtigers.com/
+mlb,1,Baltimore Orioles,000000,DF4601,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,2,Boston Red Sox,BD3039,0D2B56,league-logo,https://www.mlbstatic.com/team-logos/111.svg
+mlb,3,Los Angeles Angels,BA0021,003263,league-logo,https://www.mlbstatic.com/team-logos/108.svg
+mlb,4,Chicago White Sox,000000,C4CED4,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,5,Cleveland Guardians,002B5C,E31937,league-logo,https://www.mlbstatic.com/team-logos/114.svg
+mlb,6,Detroit Tigers,0C2C56,FF6600,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,7,Kansas City Royals,004687,7AB2DD,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,8,Milwaukee Brewers,12284B,FFC52F,league-logo,https://www.mlbstatic.com/team-logos/158.svg
+mlb,9,Minnesota Twins,091F40,E31E34,league-logo,https://www.mlbstatic.com/team-logos/142.svg
+mlb,10,New York Yankees,132448,FFFFFF,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,11,Athletics,003831,EFB21E,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,12,Seattle Mariners,0C2C56,005C5C,league-logo,https://www.mlbstatic.com/team-logos/136.svg
+mlb,13,Texas Rangers,003278,C0111F,league-logo,https://www.mlbstatic.com/team-logos/140.svg
+mlb,14,Toronto Blue Jays,134A8E,1D2D5C,league-logo,https://www.mlbstatic.com/team-logos/141.svg
+mlb,15,Atlanta Braves,13274F,CE1141,league-logo,https://www.mlbstatic.com/team-logos/144.svg
+mlb,16,Chicago Cubs,0E3386,CC3433,league-logo,https://www.mlbstatic.com/team-logos/112.svg
+mlb,17,Cincinnati Reds,C6011F,000000,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,18,Houston Astros,002D62,EB6E1F,league-logo,https://www.mlbstatic.com/team-logos/117.svg
+mlb,19,Los Angeles Dodgers,005A9C,FFFFFF,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,20,Washington Nationals,AB0003,11225B,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,21,New York Mets,002D72,FF5910,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,22,Philadelphia Phillies,E81828,003278,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,23,Pittsburgh Pirates,000000,FFCE34,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,24,St. Louis Cardinals,BE0A14,001541,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,25,San Diego Padres,2F241C,FFC425,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,26,San Francisco Giants,000000,FD5A1E,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,27,Colorado Rockies,33006F,000000,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,28,Miami Marlins,000000,00A3E0,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/baseball
+mlb,29,Arizona Diamondbacks,AA182C,3EC1CC,league-logo,https://www.mlbstatic.com/team-logos/109.svg
+mlb,30,Tampa Bay Rays,092C5C,8FBCE6,league-logo,https://www.mlbstatic.com/team-logos/139.svg
+nba,1,Atlanta Hawks,E03A3E,FDB927,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/basketball
+nba,2,Boston Celtics,008348,FFFFFF,league-logo,https://cdn.nba.com/logos/nba/1610612738/primary/L/logo.svg
+nba,3,New Orleans Pelicans,0A2240,B4975A,league-logo,https://cdn.nba.com/logos/nba/1610612740/primary/L/logo.svg
+nba,4,Chicago Bulls,CE1141,000000,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/basketball
+nba,5,Cleveland Cavaliers,860038,BC945C,league-logo,https://cdn.nba.com/logos/nba/1610612739/primary/L/logo.svg
+nba,6,Dallas Mavericks,0064B1,BBC4CA,league-logo,https://cdn.nba.com/logos/nba/1610612742/primary/L/logo.svg
+nba,7,Denver Nuggets,0D2240,FFC627,league-logo,https://cdn.nba.com/logos/nba/1610612743/primary/L/logo.svg
+nba,8,Detroit Pistons,1D428A,C8102E,league-logo,https://cdn.nba.com/logos/nba/1610612765/primary/L/logo.svg
+nba,9,Golden State Warriors,1D428A,FDB927,league-logo,https://cdn.nba.com/logos/nba/1610612744/primary/L/logo.svg
+nba,10,Houston Rockets,CE0E2D,FFD520,league-logo,https://cdn.nba.com/logos/nba/1610612745/primary/L/logo.svg
+nba,11,Indiana Pacers,0C2340,FFD520,league-logo,https://cdn.nba.com/logos/nba/1610612754/primary/L/logo.svg
+nba,12,LA Clippers,12173F,C8102E,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/basketball
+nba,13,Los Angeles Lakers,542C81,FAB624,league-logo,https://cdn.nba.com/logos/nba/1610612747/primary/L/logo.svg
+nba,14,Miami Heat,000000,98002E,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/basketball
+nba,15,Milwaukee Bucks,00471A,EDE0C5,league-logo,https://cdn.nba.com/logos/nba/1610612749/primary/L/logo.svg
+nba,16,Minnesota Timberwolves,1D428A,009A44,league-logo,https://cdn.nba.com/logos/nba/1610612750/primary/L/logo.svg
+nba,17,Brooklyn Nets,000000,FFFFFF,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/basketball
+nba,18,New York Knicks,1D428A,F58426,league-logo,https://cdn.nba.com/logos/nba/1610612752/primary/L/logo.svg
+nba,19,Orlando Magic,0050B5,000000,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/basketball
+nba,20,Philadelphia 76ers,1D428A,C8102E,league-logo,https://cdn.nba.com/logos/nba/1610612755/primary/L/logo.svg
+nba,21,Phoenix Suns,1D1160,E56020,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/basketball
+nba,22,Portland Trail Blazers,000000,E03A3E,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/basketball
+nba,23,Sacramento Kings,592D81,63717A,league-logo,https://cdn.nba.com/logos/nba/1610612758/primary/L/logo.svg
+nba,24,San Antonio Spurs,000000,C4CED4,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/basketball
+nba,25,Oklahoma City Thunder,007AC1,EF3B24,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/basketball
+nba,26,Utah Jazz,4E008E,79A3DC,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/basketball
+nba,27,Washington Wizards,002B5C,E31837,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/basketball
+nba,28,Toronto Raptors,CE1141,000000,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/basketball
+nba,29,Memphis Grizzlies,5D76A9,12173F,league-logo,https://cdn.nba.com/logos/nba/1610612763/primary/L/logo.svg
+nba,30,Charlotte Hornets,00788C,1D1160,league-logo,https://cdn.nba.com/logos/nba/1610612766/primary/L/logo.svg
+nfl,1,Atlanta Falcons,A71930,000000,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,2,Buffalo Bills,00338D,C60C30,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,3,Chicago Bears,0B162A,E64100,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,4,Cincinnati Bengals,FB4F14,000000,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,5,Cleveland Browns,311D00,FF3C00,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,6,Dallas Cowboys,002244,B0B7BC,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,7,Denver Broncos,002244,FB4F14,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,8,Detroit Lions,0076B6,B0B7BC,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,9,Green Bay Packers,203731,FFB612,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,10,Tennessee Titans,4495D2,D50A0A,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,11,Indianapolis Colts,002C5F,FFFFFF,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,12,Kansas City Chiefs,E31837,FFB612,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,13,Las Vegas Raiders,000000,A5ACAF,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,14,Los Angeles Rams,003594,FFD100,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,15,Miami Dolphins,008E97,FC4C02,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,16,Minnesota Vikings,4F2683,FFC62F,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,17,New England Patriots,002244,C60C30,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,18,New Orleans Saints,D3BC8D,000000,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,19,New York Giants,0B2265,A71930,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,20,New York Jets,115740,FFFFFF,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,21,Philadelphia Eagles,004C54,000000,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,22,Arizona Cardinals,97233F,000000,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,23,Pittsburgh Steelers,000000,FFB612,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,24,Los Angeles Chargers,007BC7,FFC20E,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,25,San Francisco 49ers,AA0000,B3995D,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,26,Seattle Seahawks,002244,69BE28,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,27,Tampa Bay Buccaneers,BD1C36,3E3A35,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,28,Washington Commanders,5A1414,FFB612,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,29,Carolina Panthers,0085CA,000000,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,30,Jacksonville Jaguars,006778,D7A22A,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,33,Baltimore Ravens,241773,000000,nflverse+espn,https://raw.githubusercontent.com/nflverse/nflverse-pbp/master/teams_colors_logos.csv
+nfl,34,Houston Texans,021018,ED0028,official,https://www.houstontexans.com/
+nhl,1,Boston Bruins,000000,FFB81C,league-logo,https://assets.nhle.com/logos/nhl/svg/BOS_light.svg
+nhl,2,Buffalo Sabres,003087,FFB81C,league-logo,https://assets.nhle.com/logos/nhl/svg/BUF_light.svg
+nhl,3,Calgary Flames,C8102E,F1BE48,league-logo,https://assets.nhle.com/logos/nhl/svg/CGY_light.svg
+nhl,4,Chicago Blackhawks,C8102E,000000,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/ice_hockey
+nhl,5,Detroit Red Wings,C8102E,FFFFFF,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/ice_hockey
+nhl,6,Edmonton Oilers,00205B,CF4520,league-logo,https://assets.nhle.com/logos/nhl/svg/EDM_light.svg
+nhl,7,Carolina Hurricanes,CD001A,000000,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/ice_hockey
+nhl,8,Los Angeles Kings,000000,A2AAAD,league-logo,https://assets.nhle.com/logos/nhl/svg/LAK_light.svg
+nhl,9,Dallas Stars,00843D,000000,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/ice_hockey
+nhl,10,Montreal Canadiens,A6192E,001E62,league-logo,https://assets.nhle.com/logos/nhl/svg/MTL_light.svg
+nhl,11,New Jersey Devils,CD001A,000000,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/ice_hockey
+nhl,12,New York Islanders,003087,FC4C02,league-logo,https://assets.nhle.com/logos/nhl/svg/NYI_light.svg
+nhl,13,New York Rangers,0033A0,C8102E,league-logo,https://assets.nhle.com/logos/nhl/svg/NYR_light.svg
+nhl,14,Ottawa Senators,000000,C8102E,league-logo,https://assets.nhle.com/logos/nhl/svg/OTT_light.svg
+nhl,15,Philadelphia Flyers,DC4405,000000,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/ice_hockey
+nhl,16,Pittsburgh Penguins,000000,FFB81C,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/ice_hockey
+nhl,17,Colorado Avalanche,862633,236192,league-logo,https://assets.nhle.com/logos/nhl/svg/COL_light.svg
+nhl,18,San Jose Sharks,00778B,000000,league-logo,https://assets.nhle.com/logos/nhl/svg/SJS_light.svg
+nhl,19,St. Louis Blues,006AC6,FFB81C,league-logo,https://assets.nhle.com/logos/nhl/svg/STL_light.svg
+nhl,20,Tampa Bay Lightning,00205B,FFFFFF,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/ice_hockey
+nhl,21,Toronto Maple Leafs,00205B,FFFFFF,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/ice_hockey
+nhl,22,Vancouver Canucks,00205B,046A38,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/ice_hockey
+nhl,23,Washington Capitals,C8102E,041E42,league-logo,https://assets.nhle.com/logos/nhl/svg/WSH_light.svg
+nhl,25,Anaheim Ducks,CF4520,000000,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/ice_hockey
+nhl,26,Florida Panthers,C8102E,041E42,league-logo,https://assets.nhle.com/logos/nhl/svg/FLA_light.svg
+nhl,27,Nashville Predators,FFB81C,041E42,league-logo,https://assets.nhle.com/logos/nhl/svg/NSH_light.svg
+nhl,28,Winnipeg Jets,041E42,A6192E,league-logo,https://assets.nhle.com/logos/nhl/svg/WPG_light.svg
+nhl,29,Columbus Blue Jackets,041E42,C8102E,league-logo,https://assets.nhle.com/logos/nhl/svg/CBJ_light.svg
+nhl,30,Minnesota Wild,154734,A6192E,league-logo,https://assets.nhle.com/logos/nhl/svg/MIN_light.svg
+nhl,37,Vegas Golden Knights,B9975B,333F48,league-logo,https://assets.nhle.com/logos/nhl/svg/VGK_light.svg
+nhl,124292,Seattle Kraken,041C2C,9CDBD9,league-logo,https://assets.nhle.com/logos/nhl/svg/SEA_light.svg
+nhl,129764,Utah Mammoth,000000,6CACE4,pro+espn,https://en.wikipedia.org/wiki/Module:Sports_color/ice_hockey
+wnba,3,Dallas Wings,002B5C,C4D600,official,https://www.wnba.com/teams
+wnba,4,Houston Comets,CE0E2D,0C2340,official,https://www.wnba.com/teams
+wnba,5,Indiana Fever,E03A3E,0C2340,official,https://www.wnba.com/teams
+wnba,6,Los Angeles Sparks,552583,FDB927,official,https://www.wnba.com/teams
+wnba,8,Minnesota Lynx,266092,0C233F,official,https://www.wnba.com/teams
+wnba,9,New York Liberty,86CEBC,000000,official,https://www.wnba.com/teams
+wnba,11,Phoenix Mercury,FA4B0A,3C286E,official,https://www.wnba.com/teams
+wnba,14,Seattle Storm,2C5235,FEE11A,official,https://www.wnba.com/teams
+wnba,16,Washington Mystics,E03A32,002B5C,official,https://www.wnba.com/teams
+wnba,17,Las Vegas Aces,CE1141,061922,official,https://www.wnba.com/teams
+wnba,19,Chicago Sky,FFD520,5091CD,official,https://www.wnba.com/teams
+wnba,20,Atlanta Dream,E31837,373A36,official,https://www.wnba.com/teams
+wnba,129689,Golden State Valkyries,CC99E5,000000,official,https://www.wnba.com/teams
+wnba,131935,Toronto Tempo,441E36,B3C7E7,official,https://www.wnba.com/teams
+wnba,132052,Portland Fire,C8102E,000000,official,https://www.wnba.com/teams

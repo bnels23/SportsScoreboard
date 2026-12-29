@@ -71,13 +71,15 @@ def draw_text3x5(px, x, y, text, color):
 
 def self_test_frame():
     px = [(0, 0, 0)] * (W * H)
-    # 2px vertical team identity bars flush at x=0..1 (2px separation before text at x=4)
+    # Two stripes, then two unlit columns before the name. Iowa lost this final.
     for y in range(1, 8):
-        px[y * W + 0] = px[y * W + 1] = (170, 68, 255)
+        px[y * W + 0] = px[y * W + 1] = (80, 7, 120)
+        px[y * W + 2] = px[y * W + 3] = (255, 181, 0)
     for y in range(11, 18):
-        px[y * W + 0] = px[y * W + 1] = (122, 100, 0)
-    draw_text(px, 4, 1, "UNI", (170, 68, 255), prop=True)
-    draw_text(px, 4, 11, "IOWA", (158, 129, 0), prop=True)
+        px[y * W + 0] = px[y * W + 1] = (255, 205, 0)
+        px[y * W + 2] = px[y * W + 3] = (64, 64, 64)
+    draw_text(px, 6, 1, "UNI", (107, 9, 160), prop=True)
+    draw_text(px, 6, 11, "IOWA", (255, 205, 0), prop=True)
     # Winner caret + tabular scores
     for dy in range(3):
         px[(3 + dy) * W + 48] = (56, 238, 124)
@@ -87,7 +89,7 @@ def self_test_frame():
     # Team-blended divider + gold favorite jewel
     for x in range(W):
         t = x / (W - 1)
-        px[20 * W + x] = (int(54 * (1 - t) + 49 * t), int(22 * (1 - t) + 40 * t), int(81 * (1 - t)))
+        px[20 * W + x] = (int(25 * (1 - t) + 48 * t), int(2 * (1 - t) + 39 * t), int(38 * (1 - t)))
     for x, col in ((29, (143, 113, 24)), (30, (230, 184, 34)), (31, (255, 216, 77)),
                    (32, (255, 216, 77)), (33, (230, 184, 34)), (34, (143, 113, 24))):
         px[20 * W + x] = col

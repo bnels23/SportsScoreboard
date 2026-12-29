@@ -17,7 +17,8 @@ The phone renders each pixel of the board’s 64×32 RGB565 frame as a 3D LED le
 | `include/SportsFetcher.h` | ESPN HTTPS JSON streaming (`HTTP/1.0` full boards + `HTTP/1.1` keep-alive fast single-event polling), conference/favorite discovery, drama/marquee detection, stale-regression guard |
 | `include/RotationEngine.h` | Zero-heap live-first & 4-tier date-aware game scheduler (featured splits, halftime/break peeks, thriller peeks, manual pin) |
 | `include/DisplayRenderer.h` | 64×32 layout engine for live/pregame/final cards, splash screen with boot IP, idle clock, score flashes, status & broadcast badges |
-| `include/FrameBuffer.h` | 64×32 RGB888 software framebuffer, HUB75 DMA panel output (`USE_HUB75=1`), serial frame streamer (`ENABLE_SERIAL_STREAM=1`), RGB565 web mirror export, primary-first HSV LED color calibration |
+| `include/FrameBuffer.h` | 64×32 RGB888 software framebuffer, HUB75 DMA panel output (`USE_HUB75=1`), serial frame streamer (`ENABLE_SERIAL_STREAM=1`), RGB565 web mirror export |
+| `include/TeamColors.h` | League and team lookup in flash, feed fallback, dark color scaling and charcoal for black |
 | `include/Font5x7.h` | Compact 5×7 and 3×5 bitmap pixel fonts tuned for 64×32 legibility |
 | `include/WebPortal.h` | Game Time portal from `web/` (gzip in flash, streamed decompression for legacy clients), `SETUP_HTML`, ESP32 `WebServer` REST API, CSRF origin checks, async WiFi scanning, mDNS |
 | `include/CaptiveDns.h` | Lightweight DNS server (`UDP 53`) redirecting all domains to `192.168.4.1` during `Scoreboard-Setup` AP mode |
@@ -95,13 +96,14 @@ Settings are stored per board in ESP-IDF Non-Volatile Storage (`Preferences`) ra
 
 ---
 
-## Display & Primary-First LED Color Calibration
+## Display and team colors
 
-`FrameBuffer::boostLedColor()` converts each team's ESPN primary (and optional alternate) hex color into HSV space and calibrates it specifically for 64×32 HUB75 RGB LED panels:
+`teamLedColors()` in `include/TeamColors.h` looks up the ESPN team ID in a sorted, flash-resident table. College sports share a school namespace. Each professional league has its own namespace. The fetcher stores both stripe colors for each side. Top-25 ranks fit in one byte each, so the additional colors leave the size of `GameInfo` unchanged.
 
-- **Primary-first fidelity:** Always prefers the team's true primary color over alternate colors, only falling back to an alternate when the primary is near-black/unreadable (or when both teams would collide visually).
-- **Hue-aware brightness & saturation shaping:** Lifts dark navies, forest greens, maroons, purples, and teals into the readable LED luminance band without washing out golds, oranges, or reds into white/pink.
-- **Unit-tested palette:** `test/test_core.cpp` verifies calibrated RGB outputs for historically tricky teams (`FLA`, `JAX`, `PHI`, `GB`, `MSU`, `FSU`, `BAL`, `HOU`, `PIT`, `LV`).
+- The stripes occupy columns 0–1 and 2–3. The rank or abbreviation begins at column 6. Black displays as charcoal (`#404040`) and moves to the second position if the other color can carry the name.
+- Dark stripes and letters use proportional RGB scaling with minimum peak channels of 120 and 160 respectively. A scoring pulse briefly affects the first stripe. A final score preserves both stripes and the name. The score, caret, rank and divider convey the result.
+- Unlisted teams use valid feed colors. A missing or duplicate second color becomes charcoal. Completely unknown teams use a light gray name and charcoal accent.
+- The [palette audit](team-colors/audit.md) covers source selection, rebuilding the firmware table and portal text tints, and the native test of every captured team in four game states.
 
 ---
 

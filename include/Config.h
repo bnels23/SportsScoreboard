@@ -110,6 +110,8 @@ enum PrefConfBit : uint8_t {
   CONF_BEAST = 1 << 4,
 };
 
+constexpr uint32_t LED_CHARCOAL = 0x404040;
+
 enum GameState : uint8_t { GS_PRE, GS_LIVE, GS_BREAK, GS_FINAL };
 
 // Fixed-buffer POD-like struct: zero per-game heap allocations (prevents 24/7 ESP32 heap fragmentation).
@@ -124,7 +126,9 @@ struct GameInfo {
   uint16_t awayConfId = 0, homeConfId = 0;
   uint32_t awayColor = 0xFFFFFF, homeColor = 0xFFFFFF;
   int awayScore = 0, homeScore = 0;
-  int awayRank = 0, homeRank = 0;
+  uint32_t awaySecondary = LED_CHARCOAL, homeSecondary = LED_CHARCOAL;
+  // Only ranks 0..25 are stored. Packing them with state leaves GameInfo the same size.
+  uint8_t awayRank = 0, homeRank = 0;
   GameState state = GS_PRE;
   int period = 0;
   int clockSec = -1;       // numeric seconds remaining in current period (-1 if N/A, e.g. MLB)

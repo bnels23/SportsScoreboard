@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <time.h>
 #include "Config.h"
-#include "FrameBuffer.h"
+#include "TeamColors.h"
 #include "RootCerts.h"
 #include "RemoteUpdater.h"
 #include <functional>
@@ -645,22 +645,22 @@ class SportsFetcher {
       const char* id = c["team"]["id"] | "";
       const char* ab = c["team"]["abbreviation"] | "?";
       uint16_t confId = (uint16_t)atoi(c["team"]["conferenceId"] | "0");
-      String col = c["team"]["color"] | "";
-      String alt = c["team"]["alternateColor"] | "";
       int sc = scoreOf(c["score"]);
       int rk = c["curatedRank"]["current"] | 99;
       if (rk > 25 || rk < 1) rk = 0;
-      uint32_t color = boostLedColor(col, alt, String(ab), lg);
+      const auto colors = teamLedColors(lg, id, c["team"]["color"] | "", c["team"]["alternateColor"] | "");
       if (strcmp(ha, "home") == 0) {
         copyStr(g.homeId, sizeof(g.homeId), id);
         copyStr(g.homeAbbr, sizeof(g.homeAbbr), ab);
         g.homeConfId = confId;
-        g.homeScore = sc; g.homeRank = rk; g.homeColor = color; haveHome = true;
+        g.homeScore = sc; g.homeRank = rk; g.homeColor = colors.primary;
+        g.homeSecondary = colors.secondary; haveHome = true;
       } else {
         copyStr(g.awayId, sizeof(g.awayId), id);
         copyStr(g.awayAbbr, sizeof(g.awayAbbr), ab);
         g.awayConfId = confId;
-        g.awayScore = sc; g.awayRank = rk; g.awayColor = color; haveAway = true;
+        g.awayScore = sc; g.awayRank = rk; g.awayColor = colors.primary;
+        g.awaySecondary = colors.secondary; haveAway = true;
       }
     }
     if (!haveAway || !haveHome) return false;
