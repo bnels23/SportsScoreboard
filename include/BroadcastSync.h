@@ -16,29 +16,34 @@ class BroadcastBuffer {
       at = now;
       index = i;
       copyStr(status, sizeof(status), g.statusText);
-      away = g.awayScore;
-      home = g.homeScore;
+      away = g.league == L_PGA ? 0 : g.awayScore;
+      home = g.league == L_PGA ? 0 : g.homeScore;
       clock = g.clockSec;
       priority = g.priority;
       period = g.period;
       possession = g.possessionSide;
       flags = g.state | (g.isHalftime << 2) | (g.inTimeout << 3) |
-              (g.isCrunchTime << 4) | (g.isUpsetAlert << 5);
+              (g.isCrunchTime << 4) | (g.isUpsetAlert << 5) | ((g.league == L_PGA) << 6);
     }
 
     bool matches(const Update& b) const {
       return away == b.away && home == b.home && clock == b.clock && priority == b.priority &&
-             period == b.period && possession == b.possession && flags == b.flags && strEq(status, b.status);
+             period == b.period && (golf() || possession == b.possession) && flags == b.flags && strEq(status, b.status);
     }
 
-    void apply(GameInfo& g) const {
+    bool golf() const { return flags & 64; }
+
+    void apply(GameInfo& g, const GolfScores* standings) const {
       copyStr(g.statusText, sizeof(g.statusText), status);
-      g.awayScore = away;
-      g.homeScore = home;
+      if (g.league == L_PGA) g.golf.scores = standings ? *standings : GolfScores{};
+      else {
+        g.awayScore = away;
+        g.homeScore = home;
+        g.possessionSide = possession;
+      }
       g.clockSec = clock;
       g.priority = priority;
       g.period = period;
-      g.possessionSide = possession;
       g.state = (GameState)(flags & 3);
       g.isHalftime = flags & 4;
       g.inTimeout = flags & 8;
@@ -47,10 +52,31 @@ class BroadcastBuffer {
     }
   };
 
-  // Four fast games at 4 s for 60 s leave room for 68 slower updates.
-  static constexpr size_t capacity = 128;
+  // Four fast games at 4 s for 60 s leave room for 60 slower updates.
+  // Use the possession byte as a slot for golf. Up to three tournaments,
+  // two observations per minute, within the original 4 KB queue budget.
+  static constexpr size_t capacity = 120;
+  static constexpr size_t golfCapacity = 6;
+  GolfScores leaderboards[golfCapacity];
   Update pending[capacity];
   size_t used = 0;
+
+  const GolfScores* standings(const Update& p) const {
+    return p.golf() ? &leaderboards[p.possession] : nullptr;
+  }
+
+  bool storeGolf(Update& next, const GolfScores& rows) {
+    bool taken[golfCapacity] = {};
+    for (size_t i = 0; i < used; ++i)
+      if (pending[i].golf()) taken[pending[i].possession] = true;
+    for (size_t i = 0; i < golfCapacity; ++i) {
+      if (taken[i]) continue;
+      next.possession = i;
+      leaderboards[i] = rows;
+      return true;
+    }
+    return false; // Never publish early during rapid manual refreshes.
+  }
 
   const Update* newest(size_t index) const {
     for (size_t i = used; i > 0; --i)
@@ -94,7 +120,13 @@ class BroadcastBuffer {
     next.capture(fresh, index, at);
     const bool waiting = !old || old->state == GS_PRE || old->syncing;
     if (old) shown.capture(*old, index, now);
-    const bool changed = queued ? !queued->matches(next) : (waiting || !shown.matches(next));
+    bool changed = queued ? !queued->matches(next) : (waiting || !shown.matches(next));
+    if (fresh.league == L_PGA) {
+      const auto& rows = fresh.golf.scores;
+      const GolfScores* previous = queued ? standings(*queued) : old ? &old->golf.scores : nullptr;
+      changed = changed || !previous || memcmp(previous, &rows, sizeof(rows)) != 0;
+      if (changed) changed = storeGolf(next, rows);
+    }
     if (changed) enqueue(next);
 
     fresh.finalPending = fresh.state == GS_FINAL;
@@ -109,13 +141,13 @@ class BroadcastBuffer {
       shown.capture(placeholder, index, now);
       fresh.syncing = true;
     }
-    shown.apply(fresh);
+    shown.apply(fresh, !waiting && fresh.league == L_PGA ? &old->golf.scores : nullptr);
   }
 
  public:
   GameInfo latest(const GameInfo& visible, size_t index) const {
     GameInfo raw = visible;
-    if (const Update* p = newest(index)) p->apply(raw);
+    if (const Update* p = newest(index)) p->apply(raw, standings(*p));
     raw.syncing = raw.finalPending = false;
     raw.syncDelaySec = 0;
     return raw;
@@ -131,11 +163,11 @@ class BroadcastBuffer {
         ++keep;
         continue;
       }
-      if (!g.syncing && (p.away > g.awayScore || p.home > g.homeScore)) {
+      if (g.league != L_PGA && !g.syncing && (p.away > g.awayScore || p.home > g.homeScore)) {
         g.lastScoreChangeMs = now ? now : 1;
         g.scoredSide = p.away > g.awayScore ? 1 : 2;
       }
-      p.apply(g);
+      p.apply(g, standings(p));
       g.syncing = false;
       if (g.state == GS_FINAL) {
         g.wentFinalMs = now ? now : 1;

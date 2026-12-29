@@ -82,6 +82,20 @@ nav.bottom-nav a[aria-current=page]{background:linear-gradient(#ffad2522,transpa
 nav.bottom-nav a{padding-top:3px}
 #queue .game-score{color:#ffce68}
 #queue .playing{background:#ffae1d0b}
+.golf-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.golf-head b,.golf-table tbody{font:400 17px/1.5 Diode,system-ui,sans-serif;overflow-wrap:anywhere}
+.golf-head span,.golf-table thead{font:400 13px/1.6 Diode,system-ui,sans-serif;text-transform:uppercase}
+.golf-head span{color:var(--ac)}
+.golf-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:5px 0}
+.golf-table th,.golf-table td{font-weight:400;padding:0;text-align:right}
+.golf-table th:first-child{text-align:left}
+.golf-table thead th{color:var(--muted);border-bottom:1px solid var(--line)}
+.golf-table thead th+th{width:3.25rem}
+.golf-table td:last-child{color:var(--muted)}
+#queue .golf-table .game-score{font-size:18px}
+.league-pga{flex-wrap:wrap}
+#pgaPriority{flex-basis:100%;margin:0;font-size:.94rem;color:var(--muted)}
+@media(max-width:375px){.golf-head b,.golf-table tbody{font-size:15px}.golf-table thead th+th{width:2.9rem}}
 select,input:not([type=checkbox],[type=range],[type=radio]){background-color:#0b0e13;border-color:#45515e}
 @media(min-width:860px){
 html{background:radial-gradient(ellipse at 50% 0%,#313944,#101217 80%);min-height:100vh;padding:5vh 3vw}

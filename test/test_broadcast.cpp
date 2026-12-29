@@ -271,6 +271,34 @@ static void quarterTransition(uint32_t delayMs) {
   assert(strEq(out.key, first.key) && strEq(out.statusText, "Q2 14:59") && out.state == GS_LIVE);
 }
 
+static void delayedFinalLeavesRotation() {
+  BroadcastBuffer buffer;
+  BroadcastSettings settings;
+  settings.mode = SyncMode::Custom;
+  settings.seconds = 10;
+  RotationEngine rotation;
+  std::vector<GameInfo> board, feed = {live("3:1"), live("3:2")};
+  feed[1].isFavorite = false;  // A one-point game with 78 seconds left qualifies for a peek.
+  buffer.publish(board, feed, settings, 1000);
+  buffer.release(board, 11000);
+  GameInfo out;
+  uint32_t elapsed;
+  bool multiple;
+  auto show = [&](uint32_t now, const char* expected, bool bothLive) {
+    buffer.release(board, now);
+    assert(rotation.current(board, now, 10000, out, elapsed, &multiple));
+    assert(multiple == bothLive && out.state == GS_LIVE && strEq(out.key, expected));
+  };
+  show(11000, "3:1", true);
+  feed[0].state = GS_FINAL;
+  feed[0].observedMs = 12000;
+  buffer.publish(board, feed, settings, 12000);
+  assert(board[0].finalPending);
+  show(21999, "3:1", true);
+  show(22000, "3:2", false);
+  assert(board[0].state == GS_FINAL && elapsed == 0);
+}
+
 static void interruptedSweep() {
   BroadcastBuffer buffer;
   BroadcastSettings s;
@@ -353,6 +381,7 @@ int main() {
   displayAndRotation();
   quarterTransition(0);
   quarterTransition(10000);
+  delayedFinalLeavesRotation();
   interruptedSweep();
   capacity();
   printf("Broadcast sync tests passed (%u bytes of queue storage)\n", unsigned(sizeof(BroadcastBuffer)));

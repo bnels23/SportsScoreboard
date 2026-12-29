@@ -9,7 +9,7 @@ async function loadTeams(){
   loadingTeams=true
   try{
     const list=await request('https://raw.githubusercontent.com/bnels23/SportsScoreboard/main/remote/teams.json',{cache:'default',credentials:'omit'})
-    for(const k of Object.keys(leagues)){
+    for(const k of teamLeagues){
       teams[k]=(list[k]||[]).filter(t=>Array.isArray(t)&&/^\d{1,12}$/.test(t[0])&&typeof t[1]==='string'&&typeof t[2]==='string')
     }
     favorites();hits()
@@ -34,10 +34,33 @@ function team(g,side){
   const rank=g[side+'Rank']
   return teamText((rank?'#'+rank+' ':'')+g[side],teamTint(g,side))
 }
+function golfLeaders(g){
+  return g.syncing||g.state==='pre'?[]:g.leaders.slice(0,3)
+}
+function golfCard(g){
+  const head=`<div class="golf-head"><b>${esc(g.tournament)}</b><span>${esc(g.tier)}</span></div>`
+  const rows=golfLeaders(g)
+  if(!rows.length)return head
+  return head+`<table class="golf-table" aria-label="${esc(g.tournament)} leaderboard">
+    <thead><tr><th>Player</th><th>Total</th><th>Thru</th></tr></thead>
+    <tbody>${rows.map(row=>`<tr><th scope="row">${esc(row.name)}</th><td class="game-score">${esc(row.score)}</td><td>${esc(row.thru)}</td></tr>`).join('')}</tbody>
+  </table>`
+}
+function boardLabel(g){
+  if(!g)return state.mode||'LED display'
+  if(g.league==='PGA'){
+    const rows=golfLeaders(g).map(x=>{
+      const thru=x.thru==='F'?'finished':x.thru==='-'?'':`through ${x.thru}`
+      return [x.name,x.score==='E'?'even':x.score,thru].filter(Boolean).join(' ')
+    })
+    return [g.tournament,g.syncing?'Syncing':g.status,...rows].join(', ')
+  }
+  return (g.syncing?[g.away,g.home,'Syncing']:[g.away,g.awayScore,g.home,g.homeScore,g.status]).join(' ')
+}
 function game(){
   const live=games.find(g=>g.key===activeKey)
   const pinned=!!pinnedKey
-  for(const id of ['screen','screenMini'])$(id).setAttribute('aria-label',quietFrame?'Quiet hours':live?.syncing?[live.away,live.home,'Syncing'].join(' '):live?[live.away,live.awayScore,live.home,live.homeScore,live.status].join(' '):state.mode||'LED display')
+  for(const id of ['screen','screenMini'])$(id).setAttribute('aria-label',quietFrame?'Quiet hours':boardLabel(live))
   const status=live?({live:'Live',break:'Break',pre:'Upcoming',final:'Final'}[live.state]||''):''
   for(const prefix of ['hero','mini']){
     $(prefix+'StateTxt').textContent=quietFrame?'Quiet hours':pinned?'Pinned':status
@@ -55,9 +78,12 @@ function game(){
   const html=games.filter(g=>gameFilter==='all'||group(g)===gameFilter).map(g=>{
     const on=g.key===activeKey,held=g.key===pinnedKey
     const delay=g.syncDelaySec&&group(g)==='live'?g.syncDelaySec+'s delay':''
-    const meta=[g.league,g.status,stations[g.broadcast]||g.broadcast,delay,g.upset&&'Upset',g.crunch&&'Crunch',held?'Pinned':on?'On board':''].filter(Boolean)
-    return `<div class="item ${on?'playing':''}"><div>${line(g,'away')}${line(g,'home')}<small>${esc(meta.join(' · '))}</small></div>
-      <button class="sm ${held?'primary':''}" data-pin="${esc(g.key)}" aria-label="${held?'Unpin':'Pin'} ${esc(g.away)} vs ${esc(g.home)}">${icon(17,16)}${held?'Unpin':'Pin'}</button></div>`
+    const isGolf=g.league==='PGA'
+    const meta=[g.league,g.syncing?'Syncing':g.status,stations[g.broadcast]||g.broadcast,delay,g.upset&&'Upset',g.crunch&&'Crunch',held?'Pinned':on?'On board':''].filter(Boolean)
+    const body=isGolf?golfCard(g):line(g,'away')+line(g,'home')
+    const pinName=isGolf?g.tournament:`${g.away} vs ${g.home}`
+    return `<div class="item ${on?'playing':''}"><div>${body}<small>${esc(meta.join(' · '))}</small></div>
+      <button class="sm ${held?'primary':''}" data-pin="${esc(g.key)}" aria-label="${held?'Unpin':'Pin'} ${esc(pinName)}">${icon(17,16)}${held?'Unpin':'Pin'}</button></div>`
   }).join('')
   const focused=$('queue').contains(document.activeElement)?document.activeElement.dataset.pin:null
   $('queue').innerHTML=html||`<p>${gamesAt?'No games':'Loading games…'}</p>`

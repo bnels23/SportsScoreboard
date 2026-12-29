@@ -1,6 +1,7 @@
 #pragma once
 #include "Config.h"
 #include "FrameBuffer.h"
+#include "Golf.h"
 #include "TeamColors.h"
 
 class DisplayRenderer {
@@ -178,9 +179,50 @@ class DisplayRenderer {
     }
   }
 
+  // Layout 2A. All three rows share the same right edges, including ties.
+  void drawGolf(const GameInfo& g) {
+    const uint32_t white = 0xEAF6FF, mint = 0x60FFA6, gold = 0xFFCE48;
+    if (g.syncing) { message("PGA TOUR", "SYNCING", "", gold); return; }
+    if (g.state == GS_PRE || !g.golf.scores.rows[0].name[0]) {
+      centered(1, "PGA TOUR", mint);
+      String name(g.golf.tournament);
+      name.toUpperCase();
+      while (name.length() && FrameBuffer::width3x5(name) > 62) name = name.substring(0, name.length()-1);
+      fb.text3x5((64-FrameBuffer::width3x5(name))/2, 13, name, white);
+      centered(23, g.state == GS_PRE ? g.statusText : "WAITING", gold);
+      return;
+    }
+    fb.rect(2,1,1,6,white);
+    fb.rect(3,1,3,1,0xFFDF5B);
+    fb.rect(3,2,4,1,0xFFDF5B);
+    fb.rect(3,3,2,1,0xFFB635);
+    fb.text3x5(10,1,"PGA",mint);
+    char round[3] = {'R', (char)('0' + constrain((int)g.period, 1, 9)), 0};
+    const char* tag = g.state == GS_FINAL ? "F" : g.state == GS_BREAK ? "BR" : g.period > 4 ? "PO" : round;
+    fb.text3x5(24,1,tag,mint);
+    fb.text3x5(35,1,"TOT",gold);
+    fb.text3x5(49,1,"THRU",0xB3D3F1);
+    fb.hline(1,62,7,0x224257);
+    int y = 10;
+    for (const auto& row : g.golf.scores.rows) {
+      if (!row.name[0]) break;
+      char total[5], thru[4];
+      Golf::total(total, row.score, g.golf.matchPlay);
+      Golf::thru(thru, row.holes);
+      int sx = 49 - FrameBuffer::width3x5(total);
+      String name(row.name);
+      while (name.length() && FrameBuffer::width3x5(name) > sx - 3) name = name.substring(0, name.length()-1);
+      fb.text3x5(1,y,name,white);
+      fb.text3x5(sx,y,total,g.golf.matchPlay || row.score < 0 ? gold : row.score == 0 ? white : 0x6DE7FF);
+      fb.text3x5(62-FrameBuffer::width3x5(thru),y,thru,0xAAC7DD);
+      y += 8;
+    }
+  }
+
   void drawGame(const GameInfo& g, uint32_t nowMs, uint32_t slotElapsed, uint32_t dwellMs = 0,
                 bool showProgress = false) {
     fb.clear();
+    if (g.league == L_PGA) { drawGolf(g); return; }
     bool showScore = g.state != GS_PRE && !g.syncing;
     bool awayWins = (g.state == GS_FINAL) && (g.awayScore > g.homeScore);
     bool homeWins = (g.state == GS_FINAL) && (g.homeScore > g.awayScore);

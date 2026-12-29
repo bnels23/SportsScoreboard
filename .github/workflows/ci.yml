@@ -23,11 +23,13 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/portal-test" playwright
           "$RUNNER_TEMP/portal-test/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Test portal in Chromium
-        run: NODE_PATH="$RUNNER_TEMP/portal-test/node_modules" node test/test_portal.js
       - run: python simulator/matrix_sim.py --self-test --headless-check
       - run: python -m platformio run -e esp32_sim -e esp32_hub75
       - run: g++ -std=c++17 -I include -I .pio/libdeps/esp32_hub75/ArduinoJson/src test/test_event_stream.cpp -o /tmp/scoreboard-stream
       - run: /tmp/scoreboard-stream
       - run: g++ -std=c++17 -O2 -I test -I include -I .pio/libdeps/esp32_hub75/ArduinoJson/src test/test_broadcast.cpp -o /tmp/scoreboard-broadcast
       - run: /tmp/scoreboard-broadcast
+      - run: g++ -std=c++17 -O2 -I test -I include -I .pio/libdeps/esp32_hub75/ArduinoJson/src test/test_golf.cpp -o /tmp/scoreboard-golf
+      - run: TZ=America/Chicago GOLF_FRAME="$RUNNER_TEMP/pga.rgb565" /tmp/scoreboard-golf
+      - name: Test portal in Chromium with the firmware leaderboard
+        run: GOLF_FRAME="$RUNNER_TEMP/pga.rgb565" NODE_PATH="$RUNNER_TEMP/portal-test/node_modules" node test/test_portal.js

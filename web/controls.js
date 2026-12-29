@@ -38,8 +38,10 @@ const leagues={
   wnba:'WNBA',
   mlb:'MLB',
   nba:'NBA',
-  nhl:'NHL'
+  nhl:'NHL',
+  pga:'PGA Tour'
 }
+const teamLeagues=Object.keys(leagues).filter(k=>k!=='pga')
 const zones=['Eastern','Central','Mountain','Arizona (no daylight saving)','Pacific','Alaska','Hawaii']
 
 let order=Object.keys(leagues)
@@ -67,7 +69,7 @@ function timeBlock(id,label,on){
   return toggle(id,label,on)+`<fieldset id="${id}Times" aria-label="${label}"><div class="times">${['Start','End'].map((n,i)=>`<label>${n}<input aria-label="${label} ${n}" type="time" id="${id+n}" value="${i?end:start}" required></label>`).join('')}</div>${on?range('dimBrightness','Dim brightness',10,220,33)+'<p class="note-box" id="dimWarn" role="status"></p>':''}</fieldset>`
 }
 
-const leagueOpts=order.map(k=>`<option value="${k}">${leagues[k]}</option>`).join('')
+const leagueOpts=teamLeagues.map(k=>`<option value="${k}">${leagues[k]}</option>`).join('')
 
 const contents=[
   // 0 display
@@ -324,18 +326,20 @@ $('undo').onclick=()=>{
 
 function showOrder(){
   $('order').innerHTML=order.map((k,i)=>`
-    <div class="league">
+    <div class="league${k==='pga'?' league-pga':''}">
       <label for="lg_${k}">${i+1}. ${leagues[k]}</label>
       <div class="move-grp">
         ${[-1,1].map(d=>`<button type="button" class="square" data-move="${i}" data-dir="${d}" aria-label="Move ${leagues[k]} ${d<0?'up':'down'}" ${i+d<0||i+d>=order.length?'disabled':''}>${icon(d<0?15:16,18)}</button>`).join('')}
       </div>
       <input id="lg_${k}" type="checkbox" aria-label="${leagues[k]}" ${enabled.has(k)?'checked':''}>
+      ${k==='pga'?'<p id="pgaPriority">Majors get the most time. The Players, Signature Events, FedExCup Playoffs and team cups get extra time. Other tournaments rotate normally.</p>':''}
     </div>`).join('')
   clockHint()
 }
 
 function clockHint(){
   $('clock').textContent=enabled.size?'':'Clock only'
+  $('pgaPriority').hidden=!enabled.has('pga')
 }
 
 function favorites(){
@@ -351,7 +355,7 @@ function hits(){
   const filter=$('fl').value,q=$('fq').value.trim().toLowerCase()
   if(!q){$('hits').innerHTML='';return}
   if(!teams.nfl){$('hits').textContent='Loading teams…'; loadTeams();return}
-  const pool=filter==='all'?Object.keys(leagues):[filter]
+  const pool=filter==='all'?teamLeagues:[filter]
   const matches=[]
   for(const k of pool){
     const isPro=proLeagues.has(k)?0:1

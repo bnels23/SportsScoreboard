@@ -6,6 +6,7 @@
 #include <esp_task_wdt.h>
 #include "CaptiveDns.h"
 #include "FrameBuffer.h"
+#include "GolfJson.h"
 #include "RemoteUpdater.h"
 #include "PortalGzip.h"
 
@@ -459,23 +460,32 @@ class WebPortal {
           if (i >= app().games.size()) break;
           gm = app().games[i];
         }
-        char key[40], away[20], home[20], status[40], bc[20];
-        jsonEscapeCopy(key, sizeof(key), gm.key);
-        jsonEscapeCopy(away, sizeof(away), gm.awayAbbr);
-        jsonEscapeCopy(home, sizeof(home), gm.homeAbbr);
-        jsonEscapeCopy(status, sizeof(status), gm.statusText);
-        jsonEscapeCopy(bc, sizeof(bc), gm.broadcast);
         const char* st = gm.state == GS_PRE ? "pre" : (gm.state == GS_FINAL ? "final" : (gm.state == GS_BREAK ? "break" : "live"));
         char chunk[512];
-        int clen = snprintf(chunk, sizeof(chunk),
-                 "%s{\"key\":\"%s\",\"league\":\"%s\",\"away\":\"%s\",\"home\":\"%s\",\"awayScore\":%d,\"homeScore\":%d,"
-                 "\"awayId\":\"%s\",\"homeId\":\"%s\",\"awayRank\":%d,\"homeRank\":%d,\"awayColor\":\"#%06X\",\"homeColor\":\"#%06X\",\"status\":\"%s\","
-                 "\"state\":\"%s\",\"fav\":%s,\"primetime\":%s,\"crunch\":%s,\"upset\":%s,\"priority\":%d,\"broadcast\":\"%s\","
-                 "\"syncing\":%s,\"syncDelaySec\":%u}",
-                 i ? "," : "", key, leagueInfo(gm.league).tag, away, home, gm.awayScore, gm.homeScore, isValidTeamId(gm.awayId) ? gm.awayId : "", isValidTeamId(gm.homeId) ? gm.homeId : "", gm.awayRank,
-                 gm.homeRank, (unsigned)(gm.awayColor & 0xFFFFFF), (unsigned)(gm.homeColor & 0xFFFFFF), status, st,
-                 gm.isFavorite ? "true" : "false", gm.isPrimetime ? "true" : "false", gm.isCrunchTime ? "true" : "false",
-                 gm.isUpsetAlert ? "true" : "false", gm.priority, bc, gm.syncing ? "true" : "false", (unsigned)gm.syncDelaySec);
+        int clen;
+        if (gm.league == L_PGA) {
+          const size_t prefix = i ? 1 : 0;
+          if (prefix) chunk[0] = ',';
+          clen = writeGolfGame(gm, st, chunk + prefix, sizeof(chunk) - prefix);
+          if (!clen) break;
+          clen += prefix;
+        } else {
+          char key[40], away[20], home[20], status[40], bc[20];
+          jsonEscapeCopy(key, sizeof(key), gm.key);
+          jsonEscapeCopy(away, sizeof(away), gm.awayAbbr);
+          jsonEscapeCopy(home, sizeof(home), gm.homeAbbr);
+          jsonEscapeCopy(status, sizeof(status), gm.statusText);
+          jsonEscapeCopy(bc, sizeof(bc), gm.broadcast);
+          clen = snprintf(chunk, sizeof(chunk),
+                   "%s{\"key\":\"%s\",\"league\":\"%s\",\"away\":\"%s\",\"home\":\"%s\",\"awayScore\":%d,\"homeScore\":%d,"
+                   "\"awayId\":\"%s\",\"homeId\":\"%s\",\"awayRank\":%d,\"homeRank\":%d,\"awayColor\":\"#%06X\",\"homeColor\":\"#%06X\",\"status\":\"%s\","
+                   "\"state\":\"%s\",\"fav\":%s,\"primetime\":%s,\"crunch\":%s,\"upset\":%s,\"priority\":%d,\"broadcast\":\"%s\","
+                   "\"syncing\":%s,\"syncDelaySec\":%u}",
+                   i ? "," : "", key, leagueInfo(gm.league).tag, away, home, gm.awayScore, gm.homeScore, isValidTeamId(gm.awayId) ? gm.awayId : "", isValidTeamId(gm.homeId) ? gm.homeId : "", gm.awayRank,
+                   gm.homeRank, (unsigned)(gm.awayColor & 0xFFFFFF), (unsigned)(gm.homeColor & 0xFFFFFF), status, st,
+                   gm.isFavorite ? "true" : "false", gm.isPrimetime ? "true" : "false", gm.isCrunchTime ? "true" : "false",
+                   gm.isUpsetAlert ? "true" : "false", gm.priority, bc, gm.syncing ? "true" : "false", (unsigned)gm.syncDelaySec);
+        }
         if (clen <= 0) continue;
         if ((size_t)clen >= sizeof(chunk)) clen = (int)sizeof(chunk) - 1;
         if (blen + (size_t)clen + 2 >= sizeof(batch)) {
@@ -549,7 +559,8 @@ class WebPortal {
         return;
       }
       for (JsonVariantConst fav : d["favorites"].as<JsonArrayConst>()) {
-        if (leagueFromKey(fav["l"] | "") < 0 || !isValidTeamId(fav["id"] | "")) {
+        const int league = leagueFromKey(fav["l"] | "");
+        if (league < 0 || league == L_PGA || !isValidTeamId(fav["id"] | "")) {
           server.send(400, "application/json", R"({"ok":false,"err":"Invalid league or team ID"})");
           return;
         }

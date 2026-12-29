@@ -1,10 +1,10 @@
 ﻿const stationGroups={
   Streaming:{'ESPN+':'ESPN+',PRIME:'Prime Video',PEACK:'Peacock',NFLX:'Netflix',APPLE:'Apple TV','PARA+':'Paramount+',ESPN3:'ESPN3'},
-  Television:{ABC:'ABC',CBS:'CBS',FOX:'FOX',NBC:'NBC',ESPN:'ESPN',ESPN2:'ESPN2',ESPNU:'ESPNU',ESPNEW:'ESPNEWS',FS1:'FS1',FS2:'FS2',CBSSN:'CBS Sports Network',TNT:'TNT',TBS:'TBS',TRUTV:'truTV',USA:'USA Network'},
+  Television:{ABC:'ABC',CBS:'CBS',FOX:'FOX',NBC:'NBC',ESPN:'ESPN',ESPN2:'ESPN2',ESPNU:'ESPNU',ESPNEW:'ESPNEWS',FS1:'FS1',FS2:'FS2',CBSSN:'CBS Sports Network',GOLF:'Golf Channel',TNT:'TNT',TBS:'TBS',TRUTV:'truTV',USA:'USA Network'},
   'League & conference':{BTN:'Big Ten Network',ACCN:'ACC Network',SECN:'SEC Network',NFLN:'NFL Network',NBATV:'NBA TV',MLBN:'MLB Network',NHLN:'NHL Network'}
 }
 const stations=Object.assign({'*':'Any station'},...Object.values(stationGroups))
-const sports={'*':'All sports',wcbb:'Women’s college basketball',cbb:'Men’s college basketball',cfb:'College football',nfl:'NFL',wnba:'WNBA',nba:'NBA',mlb:'MLB',nhl:'NHL'}
+const sports={'*':'All sports',wcbb:'Women’s college basketball',cbb:'Men’s college basketball',cfb:'College football',nfl:'NFL',wnba:'WNBA',nba:'NBA',mlb:'MLB',nhl:'NHL',pga:'PGA Tour'}
 const defaultBroadcast=()=>({mode:'auto',seconds:15,rules:[['ESPN+','wcbb',15],['ESPN+','cbb',15],['ESPN+','*',10]]})
 let syncRules=[]
 function broadcastSection(){

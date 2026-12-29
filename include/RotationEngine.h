@@ -31,7 +31,7 @@ struct BoardStartup {
   }
 };
 
-// Live-first, date-aware game scheduler:
+// Automatic rotation shows only live games (including breaks) until the last one ends.
 // 1. Solo big/featured live game (Favorite, Primetime/Playoff NFL, Marquee CFB/CBB/WBB/Playoffs):
 //    - 100% locked on screen during play & timeouts, only leaving during explicit breaks (GS_BREAK)
 //      or for a brief (~6s) late-game thriller peek (<=2m left, 1-possession game) when not in crunch itself.
@@ -39,10 +39,7 @@ struct BoardStartup {
 //    - Favorite + Primetime/Playoff NFL (or 2+ Favorites): 50/50 split with score-change snap & timeout handoff.
 //    - Favorite + other non-favorite marquee (e.g. Top-25 vs Top-25): Favorite dominates (~75-80%) with quick checks.
 //    - Multiple non-favorite marquee games: alternate evenly with Crunch/Upset dwell boost (active over paused).
-// 3. Regular live games only (no big live game):
-//    - Live games lead ordered by excitement/priority (Crunch/Upset boosted, late blowouts demoted).
-//    - Light live slate (1-3 live): also shows Tier 1 (Fav finals/today) & Tier 2 (today's finals/upcoming).
-//    - Heavy live slate (4+ live): focuses tightly on live games + Tier 1 (Fav finals/today).
+// 3. Regular live games rotate in priority order at the configured interval.
 // 4. Idle (no live games) — one clean pass in 4 time tiers:
 //    - Tier 1: Favorites — recent finals & playing today
 //    - Tier 2: Other leagues — recent finals & playing today (in League Order)
@@ -82,6 +79,7 @@ class RotationEngine {
   size_t peeksShown = 0;
   uint32_t lastSnapScoreMs = 0;
   bool showingBreak = false;
+  bool showingLive = false;
 
   // A sweep can reorder every index. Remember identities for one pass, and
   // consult this list only on a switch, not on each display frame.
@@ -125,7 +123,10 @@ class RotationEngine {
   FixedList<Slot, MAX_SLOTS> cycle;
 
   static bool isFeatured(const GameInfo& g) { return g.isFavorite || g.isPrimetime; }
-  static bool isTier1Focus(const GameInfo& g) { return g.isFavorite || (g.league == L_NFL && g.isPrimetime); }
+  static bool isTier1Focus(const GameInfo& g) {
+    return g.isFavorite || (g.league == L_NFL && g.isPrimetime) ||
+           (g.league == L_PGA && g.golf.tier == GolfTier::Major);
+  }
 
   static bool isSameLocalDay(time_t a, time_t b) {
     if (b <= MIN_VALID_EPOCH || a <= MIN_VALID_EPOCH) return true;
@@ -137,7 +138,7 @@ class RotationEngine {
 
   // Extreme late-game thriller (<=2:00 left in final period or OT, within 1 possession) eligible for a brief peek.
   static bool isExtremeCrunch(const GameInfo& g) {
-    if (g.state != GS_LIVE || g.inTimeout || g.league == L_MLB) return false;
+    if (g.state != GS_LIVE || g.inTimeout || g.league == L_MLB || g.league == L_PGA) return false;
     int reg = (g.league == L_CBB) ? 2 : (g.league == L_NHL ? 3 : 4);
     if (g.period < reg) return false;
     bool finalTwoMin = (g.period > reg) || (g.clockSec >= 0 && g.clockSec <= 120);
@@ -170,6 +171,7 @@ class RotationEngine {
           seenCount = 0;
           peeksShown = 0;
           showingBreak = games[i].state == GS_BREAK;
+          showingLive = showingBreak || games[i].state == GS_LIVE;
           if (!strEq(curKey, games[i].key)) {
             copyStr(curKey, sizeof(curKey), games[i].key);
             slotStart = now;
@@ -184,11 +186,6 @@ class RotationEngine {
       }
     }
 
-    if (resetToStart) {
-      seenCount = 0;
-      peeksShown = 0;
-      curKey[0] = '\0';
-    }
     uint8_t order[L_COUNT];
     for (int i = 0; i < L_COUNT; i++) order[i] = leagueOrder ? leagueOrder[i] : (uint8_t)i;
     normalizeLeagueOrder(order);
@@ -202,6 +199,8 @@ class RotationEngine {
     freshFeatFinal.clear();
     for (int i = 0; i < (int)games.size(); i++) {
       const auto& g = games[i];
+      if (g.state == GS_FINAL && isFeatured(g) && g.wentFinalMs && now - g.wentFinalMs < 45000UL)
+        freshFeatFinal.push_back(i);
       if (g.state != GS_LIVE && g.state != GS_BREAK) continue;
       if (isFeatured(g)) {
         if (g.state == GS_BREAK) featBreak.push_back(i);
@@ -223,27 +222,19 @@ class RotationEngine {
     size_t focusActiveCount = featPlaying.size() + featPaused.size();
     size_t focusTotalCount = focusActiveCount + featBreak.size();
 
-    // Fresh featured final hold: keep a freshly finished favorite/marquee game on screen for 45s.
-    for (int i = 0; i < (int)games.size(); i++) {
-      const auto& g = games[i];
-      if (isFeatured(g) && g.state == GS_FINAL && g.wentFinalMs != 0 && (now - g.wentFinalMs < 45000UL)) {
-        freshFeatFinal.push_back(i);
-      }
+    // A scheduled game and its live score share a key, but need separate
+    // turns. Start a fresh pass when the first game starts or the last ends.
+    const bool hasLive = focusTotalCount > 0 || !otherLive.empty();
+    if (resetToStart || showingLive != hasLive) {
+      showingLive = hasLive;
+      seenCount = 0;
+      peeksShown = 0;
+      curKey[0] = '\0';
     }
-
-    auto finalDwellMs = [&](const GameInfo& g) -> uint32_t {
-      if (g.state == GS_FINAL && g.wentFinalMs != 0) {
-        uint32_t age = now - g.wentFinalMs;
-        if (age < 60000UL) return baseDwellMs > 45000UL ? baseDwellMs : 45000UL;
-        if (age < 300000UL) return baseDwellMs > 30000UL ? baseDwellMs : 30000UL;
-      }
-      return baseDwellMs;
-    };
 
     cycle.clear();
     int breakCards = 0;
     bool allowScoreSnap = false;
-    time_t wallNow = wallNowOverride ? wallNowOverride : time(nullptr);
 
     if (focusActiveCount > 0) {
       // Check if an active big game is itself in crunch time; if not, allow a brief peek at a 1-possession <=2m thriller.
@@ -271,7 +262,12 @@ class RotationEngine {
       if (focusTotalCount == 1) {
         // CASE 1: Solo big game actively live (or brief timeout) -> 100% LOCKED (except brief <=2m thriller peek).
         int idx = !featPlaying.empty() ? featPlaying[0] : featPaused[0];
-        if (thrillerIdx >= 0) {
+        if (games[idx].league == L_PGA && !otherLive.empty()) {
+          // Golf can run all day. Use the longer dominant and shared dwells
+          // while still rotating regular live games.
+          cycle.push_back({idx, isTier1Focus(games[idx]) ? domDwell : dualDwell});
+          for (int other : otherLive) cycle.push_back({other, baseDwellMs});
+        } else if (thrillerIdx >= 0) {
           cycle.push_back({idx, domDwell});
           cycle.push_back({thrillerIdx, 6000UL});
         } else {
@@ -280,10 +276,10 @@ class RotationEngine {
       } else {
         // CASE 2: Multiple big games live.
         allowScoreSnap = true;
-        bool hasFavPlaying = false;
+        bool hasDominant = false;
         size_t tier1Playing = 0;
         for (int i : featPlaying) {
-          if (games[i].isFavorite) hasFavPlaying = true;
+          if (games[i].isFavorite || (games[i].league == L_PGA && isTier1Focus(games[i]))) hasDominant = true;
           if (isTier1Focus(games[i])) tier1Playing++;
         }
 
@@ -291,13 +287,13 @@ class RotationEngine {
           // Smart timeout/break handshake: actively playing big games dominate; paused/halftime get brief checks.
           for (int i : featPlaying) {
             uint32_t d;
-            if (hasFavPlaying && !isTier1Focus(games[i])) {
+            if (hasDominant && !isTier1Focus(games[i])) {
               d = checkDwell;
-            } else if (tier1Playing == 1 && hasFavPlaying) {
+            } else if (tier1Playing == 1 && hasDominant) {
               d = domDwell;
             } else {
               d = featPlaying.size() == 1 ? domDwell : dualDwell;
-              if (!hasFavPlaying && (games[i].isCrunchTime || games[i].isUpsetAlert)) {
+              if (!hasDominant && (games[i].isCrunchTime || games[i].isUpsetAlert)) {
                 d = (d + 4000UL > 32000UL) ? 32000UL : (d + 4000UL);
               }
             }
@@ -313,7 +309,7 @@ class RotationEngine {
           bool hasNonTier1Playing = featPlaying.size() > tier1Playing;
           for (int i : featPlaying) {
             uint32_t d = dualDwell;
-            if (hasFavPlaying) {
+            if (hasDominant) {
               if (!isTier1Focus(games[i])) d = checkDwell;
               else if (tier1Playing == 1 && hasNonTier1Playing) d = domDwell;
             } else if (games[i].isCrunchTime || games[i].isUpsetAlert) {
@@ -331,24 +327,12 @@ class RotationEngine {
         if (thrillerIdx >= 0) cycle.push_back({thrillerIdx, 6000UL});
       }
     } else if (!featBreak.empty()) {
-      // CASE 3: Big game(s) at end-of-quarter / halftime / delay -> peek at up to 3 other live games (or finals/upcoming).
+      // CASE 3: Big game(s) at end-of-quarter / halftime / delay -> peek at up to 3 other live games.
       uint32_t brkDwell = (baseDwellMs * 4UL) / 3UL;
       if (brkDwell > 15000UL) brkDwell = 15000UL;
       for (int i : featBreak) cycle.push_back({i, brkDwell});
       breakCards = (int)cycle.size();
-      // Rotate through all eligible games in groups, including when the only
-      // other cards available at halftime are finals or today's schedule.
-      auto& peeks = otherLive;
-      if (peeks.empty()) {
-        for (int i = 0; i < (int)games.size(); ++i)
-          if (!isFeatured(games[i]) && games[i].state == GS_FINAL) peeks.push_back(i);
-      }
-      if (peeks.empty()) {
-        for (int i = 0; i < (int)games.size(); ++i)
-          if (!isFeatured(games[i]) && games[i].state == GS_PRE && isSameLocalDay(games[i].startEpoch, wallNow))
-            peeks.push_back(i);
-      }
-      for (int idx : peeks) {
+      for (int idx : otherLive) {
         uint32_t d = baseDwellMs;
         if (games[idx].isCrunchTime || games[idx].isUpsetAlert) {
           d = baseDwellMs + 2500UL;
@@ -361,15 +345,9 @@ class RotationEngine {
         for (auto& sl : cycle)
           if (sl.dwellMs < d) sl.dwellMs = d;
       }
-    } else if (!freshFeatFinal.empty()) {
-      // CASE 3b: A big game just went FINAL (< 45s ago) -> hold it so you don't miss the final score!
-      for (int i : freshFeatFinal) cycle.push_back({i, 45000UL});
-    } else {
-      // CASE 4: Regular live games only OR Idle (no live games).
-      uint32_t preDwell = (baseDwellMs * 2UL) / 3UL;
-      if (preDwell < 4000UL) preDwell = 4000UL;
-      if (preDwell > baseDwellMs) preDwell = baseDwellMs;
-
+    } else if (!otherLive.empty()) {
+      // Regular live games use the configured interval even when only a few
+      // remain. A newly finished favorite must wait for the idle rotation.
       for (int i : otherLive) {
         uint32_t d = baseDwellMs;
         if (games[i].isCrunchTime || games[i].isUpsetAlert) {
@@ -378,19 +356,23 @@ class RotationEngine {
         }
         cycle.push_back({i, d});
       }
-
-      bool heavyLive = otherLive.size() >= 4;
-      bool anyLive = !otherLive.empty();
-      // Once any of today's games have started (live or already final today), clear previous-day finals.
-      bool todayGamesStarted = anyLive;
-      if (!todayGamesStarted) {
-        for (const auto& g : games) {
-          if (g.state == GS_FINAL && isSameLocalDay(g.startEpoch, wallNow)) {
-            todayGamesStarted = true;
-            break;
-          }
+    } else if (!freshFeatFinal.empty()) {
+      for (int i : freshFeatFinal) cycle.push_back({i, 45000UL});
+    } else {
+      // Only the idle rotation may include schedules and finals.
+      const time_t wallNow = wallNowOverride ? wallNowOverride : time(nullptr);
+      auto finalDwellMs = [&](const GameInfo& g) -> uint32_t {
+        if (g.state == GS_FINAL && g.wentFinalMs != 0) {
+          uint32_t age = now - g.wentFinalMs;
+          if (age < 60000UL) return baseDwellMs > 45000UL ? baseDwellMs : 45000UL;
+          if (age < 300000UL) return baseDwellMs > 30000UL ? baseDwellMs : 30000UL;
         }
-      }
+        return baseDwellMs;
+      };
+
+      const bool todayGamesStarted = std::any_of(games.begin(), games.end(), [&](const GameInfo& g) {
+        return g.state == GS_FINAL && isSameLocalDay(g.startEpoch, wallNow);
+      });
       auto showFinal = [&](const GameInfo& g) -> bool {
         if (g.state != GS_FINAL) return false;
         if (!todayGamesStarted) return true;
@@ -414,70 +396,65 @@ class RotationEngine {
                 [&](int a, int b) { return games[a].startEpoch < games[b].startEpoch; });
       for (int i : favTodayPre) cycle.push_back({i, baseDwellMs});
 
-      // Heavy live slate (4+ regular live games): stop after live games + Tier 1 Favorites.
-      if (!heavyLive) {
-        // Tier 2: Other leagues — recent finals (cleared once today's games start) & playing today, in League Order.
-        for (int oi = 0; oi < L_COUNT; oi++) {
-          int li = (int)order[oi];
-          int maxFin = (li == L_NFL) ? 16 : (leagueInfo(li).college ? 12 : 8);
-          int maxPre = (li == L_NFL) ? 16 : (leagueInfo(li).college ? 12 : 8);
+      // Tier 2: Other leagues — recent finals (cleared once today's games start) & playing today, in League Order.
+      for (int oi = 0; oi < L_COUNT; oi++) {
+        int li = (int)order[oi];
+        int maxFin = (li == L_NFL) ? 16 : (leagueInfo(li).college ? 12 : 8);
+        int maxPre = (li == L_NFL) ? 16 : (leagueInfo(li).college ? 12 : 8);
 
-          int finCount = 0;
-          for (int i = 0; i < (int)games.size() && finCount < maxFin; i++) {
-            if (!games[i].isFavorite && games[i].league == (LeagueId)li && showFinal(games[i])) {
-              cycle.push_back({i, finalDwellMs(games[i])});
-              finCount++;
-            }
-          }
-
-          preIdxs.clear();
-          for (int i = 0; i < (int)games.size(); i++) {
-            const auto& g = games[i];
-            if (g.isFavorite || g.league != (LeagueId)li || g.state != GS_PRE) continue;
-            if (!isSameLocalDay(g.startEpoch, wallNow)) continue;
-            preIdxs.push_back(i);
-          }
-          std::sort(preIdxs.begin(), preIdxs.end(), [&](int a, int b) {
-            if (games[a].isPreferredConf != games[b].isPreferredConf) return games[a].isPreferredConf;
-            if (games[a].startEpoch != games[b].startEpoch) return games[a].startEpoch < games[b].startEpoch;
-            return games[a].priority > games[b].priority;
-          });
-          int preCount = 0;
-          for (int i : preIdxs) {
-            if (preCount >= maxPre) break;
-            cycle.push_back({i, preDwell});
-            preCount++;
+        int finCount = 0;
+        for (int i = 0; i < (int)games.size() && finCount < maxFin; i++) {
+          if (!games[i].isFavorite && games[i].league == (LeagueId)li && showFinal(games[i])) {
+            cycle.push_back({i, finalDwellMs(games[i])});
+            finCount++;
           }
         }
 
-        // Idle only (0 live games): Tier 3 (future Favorites) + Tier 4 (future other leagues when slate isn't busy).
-        if (!anyLive) {
-          std::sort(favFuturePre.begin(), favFuturePre.end(),
-                    [&](int a, int b) { return games[a].startEpoch < games[b].startEpoch; });
-          for (int i : favFuturePre) cycle.push_back({i, baseDwellMs});
+        preIdxs.clear();
+        for (int i = 0; i < (int)games.size(); i++) {
+          const auto& g = games[i];
+          if (g.isFavorite || g.league != (LeagueId)li || g.state != GS_PRE) continue;
+          if (!isSameLocalDay(g.startEpoch, wallNow)) continue;
+          preIdxs.push_back(i);
+        }
+        std::sort(preIdxs.begin(), preIdxs.end(), [&](int a, int b) {
+          if (games[a].isPreferredConf != games[b].isPreferredConf) return games[a].isPreferredConf;
+          if (games[a].startEpoch != games[b].startEpoch) return games[a].startEpoch < games[b].startEpoch;
+          return games[a].priority > games[b].priority;
+        });
+        int preCount = 0;
+        for (int i : preIdxs) {
+          if (preCount >= maxPre) break;
+          cycle.push_back({i, baseDwellMs});
+          preCount++;
+        }
+      }
 
-          // Show future non-favorite games when today/finals/favorites aren't already a busy slate (<16 cards).
-          if (cycle.size() < 16) {
-            futureIdxs.clear();
-            for (int i = 0; i < (int)games.size(); i++) {
-              const auto& g = games[i];
-              if (g.isFavorite || g.state != GS_PRE) continue;
-              if (isSameLocalDay(g.startEpoch, wallNow)) continue;
-              futureIdxs.push_back(i);
-            }
-            // Soonest-first across leagues, breaking ties by user League Order, then priority.
-            std::sort(futureIdxs.begin(), futureIdxs.end(), [&](int a, int b) {
-              if (games[a].startEpoch != games[b].startEpoch) return games[a].startEpoch < games[b].startEpoch;
-              if (leagueRank[games[a].league] != leagueRank[games[b].league])
-                return leagueRank[games[a].league] < leagueRank[games[b].league];
-              return games[a].priority > games[b].priority;
-            });
-            size_t maxFutureTotal = 24;
-            for (int i : futureIdxs) {
-              if (cycle.size() >= maxFutureTotal) break;
-              cycle.push_back({i, preDwell});
-            }
-          }
+      // Tiers 3 and 4: future favorites, then other games if the schedule is short.
+      std::sort(favFuturePre.begin(), favFuturePre.end(),
+                [&](int a, int b) { return games[a].startEpoch < games[b].startEpoch; });
+      for (int i : favFuturePre) cycle.push_back({i, baseDwellMs});
+
+      // Show future non-favorite games when today/finals/favorites aren't already a busy slate (<16 cards).
+      if (cycle.size() < 16) {
+        futureIdxs.clear();
+        for (int i = 0; i < (int)games.size(); i++) {
+          const auto& g = games[i];
+          if (g.isFavorite || g.state != GS_PRE) continue;
+          if (isSameLocalDay(g.startEpoch, wallNow)) continue;
+          futureIdxs.push_back(i);
+        }
+        // Soonest-first across leagues, breaking ties by user League Order, then priority.
+        std::sort(futureIdxs.begin(), futureIdxs.end(), [&](int a, int b) {
+          if (games[a].startEpoch != games[b].startEpoch) return games[a].startEpoch < games[b].startEpoch;
+          if (leagueRank[games[a].league] != leagueRank[games[b].league])
+            return leagueRank[games[a].league] < leagueRank[games[b].league];
+          return games[a].priority > games[b].priority;
+        });
+        size_t maxFutureTotal = 24;
+        for (int i : futureIdxs) {
+          if (cycle.size() >= maxFutureTotal) break;
+          cycle.push_back({i, baseDwellMs});
         }
       }
 
@@ -562,7 +539,8 @@ class RotationEngine {
   static bool hasLiveImportant(const std::vector<GameInfo>& games) {
     for (auto& g : games) {
       if (g.state != GS_LIVE && g.state != GS_BREAK) continue;
-      if (g.isFavorite || g.isPrimetime || g.awayRank || g.homeRank || g.league == L_NFL || g.league == L_WNBA)
+      if (g.isFavorite || g.isPrimetime || (g.league != L_PGA && (g.awayRank || g.homeRank)) ||
+          g.league == L_NFL || g.league == L_WNBA)
         return true;
     }
     return false;

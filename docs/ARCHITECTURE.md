@@ -15,7 +15,8 @@ The phone renders each pixel of the board’s 64×32 RGB565 frame as a 3D LED le
 | `src/main.cpp` | Boot flow, WiFi/AP startup, NTP time sync, OTA rollback confirmation, Core 0 `netTask`, Core 1 `loop()`, watchdogs |
 | `include/Config.h` | Hardware pins, compile-time limits, `LeagueId` metadata, POD `GameInfo`, `Settings`, global mutex (`LockGuard`), `netTask` watchdog heartbeat |
 | `include/SportsFetcher.h` | ESPN HTTPS JSON streaming (`HTTP/1.0` full boards + `HTTP/1.1` keep-alive fast single-event polling), conference/favorite discovery, drama/marquee detection, stale-regression guard |
-| `include/RotationEngine.h` | Zero-heap live-first & 4-tier date-aware game scheduler (featured splits, halftime/break peeks, thriller peeks, manual pin) |
+| `include/Golf.h`, `GolfFeed.h`, `GolfJson.h` | Tournament priority, streaming leaderboard extraction, score formatting and the golf record for the Games queue |
+| `include/RotationEngine.h` | Zero-heap live-only rotation, four-tier idle schedule, featured splits, halftime checks, late-game peeks and manual pins |
 | `include/DisplayRenderer.h` | 64×32 layout engine for live/pregame/final cards, splash screen with boot IP, idle clock, score flashes, status & broadcast badges |
 | `include/FrameBuffer.h` | 64×32 RGB888 software framebuffer, HUB75 DMA panel output (`USE_HUB75=1`), serial frame streamer (`ENABLE_SERIAL_STREAM=1`), RGB565 web mirror export |
 | `include/TeamColors.h` | League and team lookup in flash, feed fallback, dark color scaling and charcoal for black |
@@ -65,6 +66,7 @@ ESP32 DevKits have ~320 KB total DRAM (~160 KB free after WiFi + HUB75 DMA initi
 
 1. **Fixed-size rotation and game data**
    - `GameInfo` is strictly `std::is_trivially_copyable` (verified by `static_assert` in `test/test_core.cpp`) — fixed `char[]` buffers, zero `String` members.
+   - The league identifies the active payload in each game. PGA Tour uses the space for the two teams to hold three leaderboard rows and tournament data. The broadcast delay queue holds 120 updates and six golf snapshots within its 4 KB budget.
    - `RotationEngine` bounds its reusable lists and event-key history at `HARD_MAX_BOARD_GAMES` (52). Each game occupies at most one slot per cycle. Tracking a pass across feed refreshes requires no heap allocation.
    - `loop()` copies only primitive schedule fields on each 30 FPS tick.
 2. **TLS memory & heap headroom:**
@@ -72,6 +74,7 @@ ESP32 DevKits have ~320 KB total DRAM (~160 KB free after WiFi + HUB75 DMA initi
    - `pollFastFocus()` copies only the 1–4 focus live games (not the full board) and closes `fastClient` whenever free heap drops below 60 KB.
    - Before fetching favorite `/teams/<id>` endpoints in `poll()`, `SportsFetcher` calls `freeSecondaryCaches()` (`tomCache`, `yestCache`, `confPool`) if free heap < 82 KB or `maxAlloc` < 55 KB, preventing mbedTLS `-32512` memory allocation failures.
    - `out` board capacity is bounded (`maxGames` capped at 40 non-favorites + up to 12 favorites = 52 max games).
+   - Golf scoreboards can exceed 1 MB. `Golf::LeadersReader` passes the overall competition and its first three competitors to ArduinoJson and replaces each round's hole array with a count of posted scores. It consumes the remaining bytes so later tournaments and event status are still available. The golf cache holds at most three events.
 3. **lwIP anti-wedge & settings-save protection:**
    - Core 0 sets `app().netTlsBusy = true` (via RAII `TlsBusyGuard`) around every outbound TLS request and paces consecutive ESPN requests with a `100 ms` delay so lwIP reclaims TCP pbufs/PCBs cleanly.
    - The queue yields during TLS or below 55,000 free bytes. A deferred request gets a short retry window between TLS calls. The mirror can return a preallocated frame during TLS with at least 46,000 free bytes. Setup and pairing suppress mirror output.

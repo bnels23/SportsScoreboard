@@ -147,12 +147,12 @@ static void testRotationRules() {
   GameInfo out;
   uint32_t elapsed = 0;
   bool hasMult = false;
-  // Non-featured live game must NOT lock solo; must rotate with final game!
+  // One regular live game stays on screen, even when Next is pressed.
   assert(rot.current(games, 1000, 7000, out, elapsed, &hasMult));
-  assert(hasMult == true);
+  assert(!hasMult);
   assert(strEq(out.key, "3:1001"));
   assert(rot.current(games, 10000, 7000, out, elapsed, &hasMult, true));
-  assert(strEq(out.key, "0:2002"));
+  assert(strEq(out.key, "3:1001"));
 
   // Now mark Game 0 as a favorite -> MUST lock 100% solo!
   games[0].isFavorite = true;
@@ -168,9 +168,9 @@ static void testRotationRules() {
   assert(strEq(out.key, "3:1001"));
   assert(slotDwell == 45000UL);
 
-  // After 45s hold expires (still < 5m), 3:1001 has been shown 59s so it rotates to 0:2002,
+  // After the featured hold expires, rotate from the fresh final to 0:2002,
   // and on cycling back to 3:1001 it gets the extended 30s fresh-final dwell!
-  assert(rot.current(games, 70000, 7000, out, elapsed, &hasMult, false, &slotDwell));
+  assert(rot.current(games, 75000, 7000, out, elapsed, &hasMult, false, &slotDwell));
   assert(hasMult == true);
   assert(strEq(out.key, "0:2002"));
   assert(rot.current(games, 85000, 7000, out, elapsed, &hasMult, true, &slotDwell));
@@ -206,7 +206,7 @@ static void testRotationRules() {
     assert(rotBig.current(big, t, 7000, out, elapsed, &hasMult, step > 0, &slotDwell, nullptr, nullptr, false, wallToday));
     if (out.league == L_NFL) {
       seenNfl++;
-      assert(slotDwell < 7000);  // Upcoming glance dwell is faster than baseDwellMs!
+      assert(slotDwell == 7000);
     } else if (out.isFavorite) {
       seenFav++;
     }
@@ -246,7 +246,7 @@ static void testMemoryGuardsAndLeagueOrder() {
   assert(defaultSettings().maxGames == 32);
   uint8_t o[L_COUNT] = {3, 3, 200, 0, 0, 1, 1, 2};
   normalizeLeagueOrder(o);
-  uint8_t expect[L_COUNT] = {3, 0, 1, 2, 4, 5, 6, 7};
+  uint8_t expect[L_COUNT] = {3, 0, 1, 2, 4, 5, 6, 7, L_PGA};
   for (int i = 0; i < L_COUNT; i++) assert(o[i] == expect[i]);
 
   auto mk = [](const char* key, LeagueId lg, GameState st, bool fav) {
@@ -378,11 +378,12 @@ static void testRotationAcrossRefreshes() {
   assert(focus.current(games, 15000, 7000, out, elapsed) && strEq(out.key, "0:4"));
   assert(focus.current(games, 16000, 7000, out, elapsed, nullptr, true) && strEq(out.key, "0:2"));
 
-  // During a long halftime, rotate past the first three finals.
+  // During a long halftime, rotate past the first three live games.
   RotationEngine halftime;
+  int priority = 100;
   for (auto& game : games) {
     game.isFavorite = false;
-    game.state = GS_FINAL;
+    game.priority = priority--;
   }
   games.front().isFavorite = true;
   games.front().state = GS_BREAK;
@@ -425,6 +426,102 @@ static void testFullBoardPass() {
   printf("[PASS] full 52-game board, replacements, priority changes and timer wrap\n");
 }
 
+static void testLiveOnlyTransitions() {
+  const time_t today = 1797091200;
+  assert(!startDueForLivePoll(0, today));
+  assert(!startDueForLivePoll(today + 901, today));
+  assert(startDueForLivePoll(today + 900, today));
+  assert(startDueForLivePoll(today - 60, today));
+  std::vector<GameInfo> games(6);
+  for (int i = 0; i < 6; ++i) {
+    auto& g = games[i];
+    snprintf(g.key, sizeof(g.key), "0:%d", i);
+    g.startEpoch = today + i * 60;
+    g.state = GS_PRE;
+  }
+  RotationEngine rot;
+  GameInfo out;
+  uint32_t elapsed, dwell;
+  bool multiple;
+  auto display = [&](uint32_t ms, const char* expected, const char* pin = nullptr) {
+    assert(rot.current(games, ms, 10000, out, elapsed, &multiple, false,
+                       &dwell, pin, nullptr, false, today));
+    assert(strEq(out.key, expected));
+    if (!pin && (out.state == GS_LIVE || out.state == GS_BREAK)) {
+      for (const auto& slot : rot.cycle) {
+        auto state = games[slot.idx].state;
+        assert(state == GS_LIVE || state == GS_BREAK);
+      }
+    }
+  };
+  display(1000, "0:0");
+  display(11000, "0:1");
+  games[1].state = GS_LIVE;  // Same key, new live pass and timer.
+  display(18000, "0:1");
+  assert(!multiple && elapsed == 0);
+  games[0].state = GS_LIVE;  // Seen in the schedule, still eligible for a live turn.
+  display(27999, "0:1");
+  assert(multiple && elapsed == 9999);
+  display(28000, "0:0");
+  games[0].isFavorite = true;
+  games[0].state = GS_FINAL;
+  games[0].wentFinalMs = 29000;
+  display(29000, "0:1");   // A fresh favorite final cannot interrupt live play.
+  assert(!multiple && elapsed == 0);
+  games[1].isFavorite = true;
+  games[1].state = GS_BREAK;
+  games[2].state = GS_FINAL;
+  display(30000, "0:1");
+  assert(!multiple);          // No halftime fallback to the final or schedule.
+  display(31000, "0:2", "0:2");
+  display(32000, "0:3", "0:3");
+  display(33000, "0:1");
+  games[1].state = GS_FINAL;
+  games[1].wentFinalMs = 34000;
+  display(34000, "0:0");   // Both recent featured finals are now eligible.
+  assert(multiple && rot.cycle.size() == 2);
+  games[4].state = GS_LIVE;
+  display(35000, "0:4");   // The next start interrupts the final hold immediately.
+  assert(!multiple && elapsed == 0);
+  printf("[PASS] first start, new live arrivals, final handoff, halftime, pins and idle recovery\n");
+}
+
+static void testConfiguredRotationTime() {
+  const time_t today = 1797091200;
+  // Enough ordinary games to avoid the deliberate small-slate extension.
+  // Check natural advances, including after a feed reorder, without Next.
+  for (int seconds : {10, 3, 7, 30}) {
+    const uint32_t duration = seconds * 1000UL;
+    for (int daysAhead : {0, 1}) {
+      std::vector<GameInfo> games(6);
+      for (int i = 0; i < 6; ++i) {
+        auto& g = games[i];
+        snprintf(g.key, sizeof(g.key), "2:%d", i);
+        g.league = L_CBB;
+        g.state = GS_PRE;
+        g.startEpoch = today + daysAhead * 86400 + i * 60;
+      }
+      RotationEngine rotation;
+      GameInfo out;
+      uint32_t elapsed, dwell;
+      auto at = [&](uint32_t ms, const char* expected) {
+        assert(rotation.current(games, 1000 + ms, duration, out, elapsed, nullptr,
+                                false, &dwell, nullptr, nullptr, false, today));
+        assert(strEq(out.key, expected));
+        assert(dwell == duration && elapsed == ms % duration);
+      };
+      at(0, "2:0");
+      std::reverse(games.begin(), games.end());
+      at(duration * 2 / 3, "2:0");
+      at(duration - 1, "2:0");
+      at(duration, "2:1");
+      at(duration * 2 - 1, "2:1");
+      at(duration * 2, "2:2");
+    }
+  }
+  printf("[PASS] upcoming games today and later use the configured rotation time across refreshes\n");
+}
+
 static void testTieredPrioritiesAndLiveRegimes() {
   time_t wallToday = 1797091200;  // 2026-12-12 16:00:00 UTC
   time_t futureDay = wallToday + 3 * 86400;
@@ -460,28 +557,26 @@ static void testTieredPrioritiesAndLiveRegimes() {
     assert(strEq(out.key, expectIdle[i]));
   }
 
-  // 2. Regular live games only:
-  // Light live (2 games) -> excitement-ordered live first, then Tier 1 Fav & Tier 2 Today, NO future games.
+  // Regular games in progress exclude all upcoming games, even favorites.
   std::vector<GameInfo> lightLive = idleGames;
+  lightLive.push_back(mk("0:final", L_NFL, GS_FINAL, true, false, wallToday));
+  lightLive.push_back(mk("2:final", L_CBB, GS_FINAL, false, false, wallToday));
   lightLive.push_back(mk("2:liveLow", L_CBB, GS_LIVE, false, false, wallToday, 1050));
   lightLive.push_back(mk("3:liveHigh", L_WCBB, GS_LIVE, false, false, wallToday, 1380));
   RotationEngine rotLight;
-  const char* expectLight[4] = {"3:liveHigh", "2:liveLow", "3:todayFav", "2:todayCbb"};
+  const char* expectLight[2] = {"3:liveHigh", "2:liveLow"};
   for (int i = 0; i < 4; i++) {
-    assert(rotLight.current(lightLive, 1000 + i * 8000, 7000, out, el, &multi, i > 0, &dw, nullptr, nflFirst, false, wallToday));
-    assert(strEq(out.key, expectLight[i]));
+    assert(rotLight.current(lightLive, 1000 + i * 10000, 10000, out, el, &multi, false, &dw, nullptr, nflFirst, false, wallToday));
+    assert(strEq(out.key, expectLight[i % 2]) && multi && dw == 10000);
   }
-  // Wrap around -> back to 3:liveHigh (future games excluded while live!).
-  assert(rotLight.current(lightLive, 40000, 7000, out, el, &multi, true, &dw, nullptr, nflFirst, false, wallToday));
-  assert(strEq(out.key, "3:liveHigh"));
 
-  // Heavy live (4 games) -> ONLY live + Tier 1 Fav (non-favorite today CBB dropped!).
+  // Larger live slates obey the same rule, including manual Next.
   std::vector<GameInfo> heavyLive = lightLive;
   heavyLive.push_back(mk("0:live3", L_NFL, GS_LIVE, false, false, wallToday, 1200));
   heavyLive.push_back(mk("0:live4", L_NFL, GS_LIVE, false, false, wallToday, 1100));
   RotationEngine rotHeavy;
-  const char* expectHeavy[5] = {"3:liveHigh", "0:live3", "0:live4", "2:liveLow", "3:todayFav"};
-  for (int i = 0; i < 5; i++) {
+  const char* expectHeavy[4] = {"3:liveHigh", "0:live3", "0:live4", "2:liveLow"};
+  for (int i = 0; i < 4; i++) {
     assert(rotHeavy.current(heavyLive, 1000 + i * 8000, 7000, out, el, &multi, i > 0, &dw, nullptr, nflFirst, false, wallToday));
     assert(strEq(out.key, expectHeavy[i]));
   }
@@ -552,12 +647,13 @@ static void testTieredPrioritiesAndLiveRegimes() {
   assert(rotStarted.current(prevFinGames, 1000, 7000, out, el, &multi, false, &d1, nullptr, nflFirst, false, wallToday));
   assert(strEq(out.key, "2:todayLive"));
   assert(rotStarted.current(prevFinGames, 9000, 7000, out, el, &multi, true, &d1, nullptr, nflFirst, false, wallToday));
-  assert(strEq(out.key, "3:todayFavPre"));
-  // Wraps straight back to todayLive (neither yestFavFin nor yestNflFin shown!).
-  assert(rotStarted.current(prevFinGames, 17000, 7000, out, el, &multi, true, &d1, nullptr, nflFirst, false, wallToday));
-  assert(strEq(out.key, "2:todayLive"));
+  assert(!multi && strEq(out.key, "2:todayLive"));
+  prevFinGames.back().state = GS_FINAL;
+  assert(rotStarted.current(prevFinGames, 17000, 7000, out, el, &multi, false, &d1, nullptr, nflFirst, false, wallToday));
+  assert(multi && strEq(out.key, "3:todayFavPre"));
+  assert(rotStarted.cycle.size() == 2);
 
-  printf("[PASS] 4-tier idle, light/heavy regular live, fav/NFL/marquee splits, thriller peek & prev-day final clear\n");
+  printf("[PASS] 4-tier idle, live-only rotation, fav/NFL/marquee splits, thriller peek & prev-day final clear\n");
 }
 
 static void testTeamStripes() {
@@ -877,6 +973,8 @@ int main() {
   testMemoryGuardsAndLeagueOrder();
   testRotationAcrossRefreshes();
   testFullBoardPass();
+  testLiveOnlyTransitions();
+  testConfiguredRotationTime();
   testTieredPrioritiesAndLiveRegimes();
   testPrimaryLedColors();
   testTeamStripes();

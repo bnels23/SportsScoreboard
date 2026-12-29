@@ -7,6 +7,11 @@ inline bool higherPriority(const GameInfo& a, const GameInfo& b) {
   return a.startEpoch < b.startEpoch;
 }
 
+// Keep checking past the scheduled start until the feed confirms live play.
+inline bool startDueForLivePoll(time_t start, time_t now) {
+  return start > 0 && start <= now + 15 * 60;
+}
+
 inline bool ordinaryGame(const GameInfo& g) {
   return !g.isFavorite && !g.isPrimetime && g.state != GS_LIVE && g.state != GS_BREAK;
 }

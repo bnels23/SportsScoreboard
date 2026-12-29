@@ -10,6 +10,7 @@
 #include "RemoteUpdater.h"
 #include <functional>
 #include "EventStream.h"
+#include "GolfFeed.h"
 #include "GameSelection.h"
 
 namespace SportsUtil {
@@ -96,6 +97,8 @@ inline String normalizeBroadcast(const char* raw) {
   if (u.startsWith("PARAMOUNT")) return "PARA+";
   if (u.startsWith("AMAZON PRIME") || u == "AMZN") return "PRIME";
   if (u == "NBA TV") return "NBATV";
+  if (u == "GOLF CHNL" || u == "GOLF CHANNEL") return "GOLF";
+  if (u.startsWith("USA NET")) return "USA";
   if (u.startsWith("MLB NETWORK")) return "MLBN";
   if (u.startsWith("NHL NETWORK")) return "NHLN";
   if (u.startsWith("SEC NETWORK")) return "SECN";
@@ -462,7 +465,7 @@ class SportsFetcher {
 
   // Proven HTTP/1.0 stream-parser for full scoreboards & team endpoints (avoids chunked encoding completely).
   bool httpGetJsonHttp10(const String& url, JsonDocument& doc, JsonDocument& filter,
-                       const std::function<void(JsonVariantConst)>& visit = {}) {
+                       const std::function<void(JsonVariantConst)>& visit = {}, bool golf = false) {
     kickNetWatchdog();
     if (WiFi.status() != WL_CONNECTED) return false;
     // Let Core 1 finish a settings save before the next request.
@@ -500,8 +503,12 @@ class SportsFetcher {
       return false;
     }
     BufferedClientReader reader(http.getStream(), http.getSize());
-    DeserializationError e = visit ? readBoardEvents(reader, doc, filter, visit) : deserializeJson(doc, reader, DeserializationOption::Filter(filter),
-                                                  DeserializationOption::NestingLimit(24));
+    DeserializationError e;
+    if (golf) {
+      Golf::LeadersReader<BufferedClientReader> leaders(reader);
+      e = readBoardEvents(leaders, doc, filter, visit);
+    } else if (visit) e = readBoardEvents(reader, doc, filter, visit);
+    else e = deserializeJson(doc, reader, DeserializationOption::Filter(filter), DeserializationOption::NestingLimit(24));
     client.stop();
     http.end();
     // Give lwIP time to reclaim TCP pbufs/PCBs and let Core 1 WebServer serve requests without EAGAIN contention.
@@ -576,12 +583,12 @@ class SportsFetcher {
   }
 
   bool httpGetJson(const String& url, JsonDocument& doc, JsonDocument& filter,
-                       const std::function<void(JsonVariantConst)>& visit = {}) {
+                       const std::function<void(JsonVariantConst)>& visit = {}, bool golf = false) {
     // Yield between full-sweep requests without overlapping any TLS contexts.
     if (serviceFocus && !consecHttpFails) serviceFocus();
     // Always close the fast single-event TLS socket before opening a full-board HTTP/1.0 TLS socket.
     resetConnection();
-    bool ok = httpGetJsonHttp10(url, doc, filter, visit);
+    bool ok = httpGetJsonHttp10(url, doc, filter, visit, golf);
     if (!ok) partial = true;
     return ok;
   }
@@ -750,6 +757,7 @@ class SportsFetcher {
       g.wentFinalMs = nowMs ? nowMs : 1;
     }
 
+    if (g.league == L_PGA) return;
     // Only flash when a team's score increases (never on downward replay corrections).
     bool scoreIncreased = (old->state != GS_PRE) && (g.awayScore > old->awayScore || g.homeScore > old->homeScore);
     if (scoreIncreased) {
@@ -808,7 +816,7 @@ class SportsFetcher {
   }
 
   static bool teamMatches(const FavoriteTeam& f, const GameInfo& g) {
-    return f.league == g.league && (f.teamId == g.awayId || f.teamId == g.homeId);
+    return g.league != L_PGA && f.league == g.league && (f.teamId == g.awayId || f.teamId == g.homeId);
   }
 
   static bool matchesAnyFavorite(const Settings& s, const GameInfo& g) {
@@ -852,7 +860,9 @@ class SportsFetcher {
     std::vector<int> feat;
     for (int i = 0; i < (int)games.size(); i++) {
       const auto& g = games[i];
-      if (g.finalPending || (g.state != GS_LIVE && g.state != GS_BREAK)) continue;
+      // A golf tournament can exceed 1 MB, even when pinned. Keep it on the
+      // streaming sweep, never the fast two-team event endpoint.
+      if (g.league == L_PGA || g.finalPending || (g.state != GS_LIVE && g.state != GS_BREAK)) continue;
       if (!SportsUtil::isDigitsOnly(g.eventId)) continue;
       bool pinned = pinnedKey && pinnedKey[0] && strEq(g.key, pinnedKey);
       if (pinned || g.isFavorite || g.isPrimetime) feat.push_back(i);
@@ -982,6 +992,7 @@ class SportsFetcher {
       // Keep NFL finals longer (~56h) so Sunday/Thursday recaps stay visible across the week.
       long finalMaxAge = (g.league == L_NFL) ? (56L * 3600L) : (28L * 3600L);
       if (g.state == GS_FINAL && g.startEpoch < now - finalMaxAge) return false;
+      if (g.league == L_PGA) return true;
       bool fav = matchesAnyFavorite(s, g);
       const LeagueInfo& li = leagueInfo(g.league);
       bool ranked = g.awayRank || g.homeRank;
@@ -994,7 +1005,8 @@ class SportsFetcher {
     auto fetchBoard = [&](const String& url, LeagueId lg, std::vector<GameInfo>& dst, bool favsOnly,
                           size_t maxNonFav, size_t hardMaxTotal) -> bool {
       JsonDocument filter;
-      buildEventFilter(filter.to<JsonObject>());
+      if (lg == L_PGA) Golf::buildFilter(filter.to<JsonObject>());
+      else buildEventFilter(filter.to<JsonObject>());
       JsonDocument doc;
       // Never grow a vector in readBoardEvents while mbedTLS owns its buffers.
       // Reserve before the request, and leave the previous cache intact on failure.
@@ -1007,6 +1019,13 @@ class SportsFetcher {
       dst.reserve(hardMaxTotal);
       auto collect = [&](JsonVariantConst ev) {
         GameInfo g;
+        if (lg == L_PGA) {
+          if (!Golf::parse(ev, g, now) || !keepGameCandidate(g)) return;
+          const char* channel = ev["competitions"][0]["broadcasts"][0]["names"][0] | "";
+          copyStr(g.broadcast, sizeof(g.broadcast), normalizeBroadcast(channel).c_str());
+          retainGame(dst, g, hardMaxTotal, maxNonFav);
+          return;
+        }
         if (!parseEvent(ev, lg, g, now)) return;
         g.isFavorite = matchesAnyFavorite(s, g);
         if ((favsOnly && !g.isFavorite) || !keepGameCandidate(g)) return;
@@ -1014,7 +1033,7 @@ class SportsFetcher {
         g.priority = computePriority(g);
         retainGame(dst, g, hardMaxTotal, maxNonFav);
       };
-      if (!httpGetJson(url, doc, filter, collect)) {
+      if (!httpGetJson(url, doc, filter, collect, lg == L_PGA)) {
         dst.clear();
         return false;
       }
@@ -1069,7 +1088,7 @@ class SportsFetcher {
       bool leagueHasLiveOrSoon = tc.hadLive;
       if (!leagueHasLiveOrSoon) {
         for (const auto& g : tc.games) {
-          if (g.state == GS_PRE && g.startEpoch > 0 && g.startEpoch <= now + 15 * 60) {
+          if (g.state == GS_PRE && startDueForLivePoll(g.startEpoch, now)) {
             leagueHasLiveOrSoon = true;
             break;
           }
@@ -1077,6 +1096,7 @@ class SportsFetcher {
       }
       // Reuse fastBoot todayCache only briefly for live leagues (< 15s), or up to 90s for idle leagues.
       uint32_t freshWindow = leagueHasLiveOrSoon ? 15000UL : 90000UL;
+      if (li == L_PGA && leagueHasLiveOrSoon) freshWindow = 45000UL;
       bool freshCache = tc.at != 0 && tc.date == dToday && (nowMs - tc.at < freshWindow);
       bool needToday = fastBoot || !tc.at || tc.date != dToday || (!freshCache && (!liveLeaguesOnly || leagueHasLiveOrSoon || (nowMs - tc.at > 180000UL)));
 
@@ -1089,6 +1109,11 @@ class SportsFetcher {
                          : (base + "?limit=" + lim + "&dates=" + dToday);
         size_t cap = (li == L_NFL) ? 16 : 8;
         size_t hardCap = (li == L_NFL) ? 20 : 12;
+        if (li == L_PGA) {
+          // One date window covers multi-day tournaments and tomorrow's starts.
+          url = base + "?dates=" + dToday + "-" + dTom;
+          cap = hardCap = 3;
+        }
         if (fetchBoard(url, (LeagueId)li, fresh, false, cap, hardCap)) {
           hadFreshData = true;
           tc.games = std::move(fresh);
@@ -1102,7 +1127,7 @@ class SportsFetcher {
       if (tc.hadLive) anyTodayLive = true;
       for (const auto& g : tc.games) pushUniq(g);
 
-      if (li != L_NFL && li != L_CFB) {
+      if (li != L_NFL && li != L_CFB && li != L_PGA) {
         DayCache& yc = yestCache[li];
         bool needYest = yc.at == 0 || yc.date != dYest || yc.hadLive || (nowMs - yc.at > 600000UL);
         if (needYest && !fastBoot && heapRoomy && !(liveLeaguesOnly && !yc.hadLive)) {
@@ -1251,8 +1276,10 @@ class SportsFetcher {
         } else {
           need = cc->todayAt == 0 || cc->todayHadLive || soon || age > 900000UL ||
                  (t.league != L_CFB && strcmp(cc->todayDate, dToday) != 0);
-          // Non-favorite Power 4/5 boards are optional: skip while only live games refresh or heap is tight.
-          if ((liveLeaguesOnly && !cc->todayHadLive) || largestDataBlock() < MIN_EXTRA_BOARD_HEAP) need = false;
+          // A conference-only game can start while another league is live.
+          // Check imminent starts on the same schedule as the league boards.
+          if (liveLeaguesOnly && !cc->todayHadLive && !startDueForLivePoll(cc->nextStartEpoch, now)) need = false;
+          if (largestDataBlock() < MIN_EXTRA_BOARD_HEAP) need = false;
         }
         String base = String("https://site.api.espn.com/apis/site/v2/sports/") + leagueInfo(t.league).path +
                       "/scoreboard?limit=50&groups=" + t.groupId;
@@ -1333,13 +1360,13 @@ class SportsFetcher {
     for (const auto* candidate : candidates) {
       kept.push_back(*candidate);
       auto& game = kept.back();
-      if (game.state == GS_PRE)
+      if (game.state == GS_PRE && game.league != L_PGA)
         copyStr(game.statusText, sizeof(game.statusText), formatStart(game.startEpoch, now).c_str());
     }
     uint32_t trackNow = millis();
     for (auto& g : kept) {
       g.isFavorite = matchesAnyFavorite(s, g);
-      g.isPreferredConf = matchesPrefConf(g, s.prefConfMask);
+      g.isPreferredConf = g.league != L_PGA && matchesPrefConf(g, s.prefConfMask);
       // Use the already-published board for history. A second 52-game vector
       // consumed the large contiguous blocks required during TLS handshakes.
       GameInfo old;
@@ -1350,6 +1377,13 @@ class SportsFetcher {
           const auto& o = app().games[i];
           if (strEq(o.key, g.key)) { old = app().broadcasts.latest(o, i); oldPtr = &old; break; }
         }
+      }
+      if (g.league == L_PGA) {
+        // A birdie lowers the score and the identity of each row can change.
+        // Only reject older rounds, not improved scores or a restart after rain.
+        if (oldPtr && holdRegression(*oldPtr, g)) g = *oldPtr;
+        else applyLiveTracking(g, oldPtr, trackNow);
+        continue;
       }
       if (oldPtr) normalizeQuarterBreak(*oldPtr, g);
       computeDramaFlags(g);

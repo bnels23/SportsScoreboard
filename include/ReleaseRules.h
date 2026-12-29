@@ -78,6 +78,8 @@ inline void prioritizePin(std::vector<int>& focus, const std::vector<GameInfo>& 
 inline bool isStaleRegression(const GameInfo& cur, const GameInfo& cand) {
   if (cur.state == GS_FINAL && cand.state != GS_FINAL) return true;
   if ((cur.state == GS_LIVE || cur.state == GS_BREAK) && cand.state == GS_PRE) return true;
+  if (cur.league == L_PGA)
+    return cand.state != GS_FINAL && cand.period < cur.period;
   if ((cur.state == GS_LIVE || cur.state == GS_BREAK) && (cand.state == GS_LIVE || cand.state == GS_BREAK)) {
     if (cand.awayScore < cur.awayScore || cand.homeScore < cur.homeScore) return true;
     if (cur.league != L_MLB && cur.period > 0 && cand.period > 0) {

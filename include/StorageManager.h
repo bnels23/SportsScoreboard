@@ -155,7 +155,7 @@ inline bool settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
       int li = leagueFromKey(v["l"] | "");
       const char* idRaw = v["id"] | "";
       String ab = sanitizeAbbr(v["abbr"] | "");
-      if (li >= 0 && isValidTeamId(idRaw) && s.favorites.size() < 40) {
+      if (li >= 0 && li != L_PGA && isValidTeamId(idRaw) && s.favorites.size() < 40) {
         s.favorites.push_back({(LeagueId)li, String(idRaw), ab});
       }
     }

@@ -55,7 +55,7 @@ inline void copyStr(char* dst, size_t n, const char* src) {
 inline bool strEmpty(const char* s) { return !s || !s[0]; }
 inline bool strEq(const char* a, const char* b) { return a && b && strcmp(a, b) == 0; }
 
-enum LeagueId : uint8_t { L_NFL, L_CFB, L_CBB, L_WCBB, L_WNBA, L_MLB, L_NBA, L_NHL, L_COUNT };
+enum LeagueId : uint8_t { L_NFL, L_CFB, L_CBB, L_WCBB, L_WNBA, L_MLB, L_NBA, L_NHL, L_PGA, L_COUNT };
 
 struct LeagueInfo {
   const char* key;
@@ -92,6 +92,7 @@ inline const LeagueInfo& leagueInfo(int i) {
       {"mlb", "baseball/mlb", "MLB", false, false},
       {"nba", "basketball/nba", "NBA", false, false},
       {"nhl", "hockey/nhl", "NHL", false, false},
+      {"pga", "golf/pga", "PGA", false, false},
   };
   return T[i];
 }
@@ -114,23 +115,43 @@ constexpr uint32_t LED_CHARCOAL = 0x404040;
 
 enum GameState : uint8_t { GS_PRE, GS_LIVE, GS_BREAK, GS_FINAL };
 
+enum class GolfTier : uint8_t { Regular, Featured, Major };
+struct GolfRow {
+  char name[12];
+  int8_t score;
+  uint8_t holes;  // 0 = not started/unknown, 18 = F
+};
+struct GolfScores { GolfRow rows[3]; };
+struct GolfBoard {
+  GolfScores scores;
+  char tournament[32];
+  GolfTier tier;
+  bool matchPlay;
+};
+static_assert(sizeof(GolfBoard) <= 76, "golf must fit in the team fields");
+
 // Fixed-buffer POD-like struct: zero per-game heap allocations (prevents 24/7 ESP32 heap fragmentation).
 struct GameInfo {
   char key[18] = "";       // league:eventId
   char eventId[14] = "";   // raw ESPN event id for fast single-event polling
   LeagueId league = L_NFL;
-  char awayId[13] = "";
-  char homeId[13] = "";
-  char awayAbbr[8] = "";
-  char homeAbbr[8] = "";
-  uint16_t awayConfId = 0, homeConfId = 0;
-  uint32_t awayColor = 0xFFFFFF, homeColor = 0xFFFFFF;
-  int awayScore = 0, homeScore = 0;
-  uint32_t awaySecondary = LED_CHARCOAL, homeSecondary = LED_CHARCOAL;
-  // Only ranks 0..25 are stored. Packing them with state leaves GameInfo the same size.
-  uint8_t awayRank = 0, homeRank = 0;
   GameState state = GS_PRE;
-  int period = 0;
+  int16_t period = 0;  // Share the four bytes before the payload with league and state.
+  // The league determines which of these two fixed-size payloads is active.
+  union {
+    struct {
+      char awayId[13], homeId[13], awayAbbr[8], homeAbbr[8];
+      uint16_t awayConfId, homeConfId;
+      uint32_t awayColor, homeColor;
+      int awayScore, homeScore;
+      uint32_t awaySecondary, homeSecondary;
+      uint8_t awayRank, homeRank;
+    };
+    GolfBoard golf;
+  };
+  GameInfo() : awayId{}, homeId{}, awayAbbr{}, homeAbbr{}, awayConfId(0), homeConfId(0),
+               awayColor(0xFFFFFF), homeColor(0xFFFFFF), awayScore(0), homeScore(0),
+               awaySecondary(LED_CHARCOAL), homeSecondary(LED_CHARCOAL), awayRank(0), homeRank(0) {}
   int clockSec = -1;       // numeric seconds remaining in current period (-1 if N/A, e.g. MLB)
   bool isHalftime = false;
   bool inTimeout = false;  // soft stoppage: explicit TV/official timeout or unchanged clock >= 60s

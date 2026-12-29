@@ -18,11 +18,22 @@ const state={
  leagueOrder:['nfl','cfb','cbb','wcbb','wnba','mlb','nba','nhl'],
  favorites:[{l:'nfl',id:'12',abbr:'KC'}]
 }
+// Optionally use the native test's actual RGB565 bytes and /api/games payload.
+const golfFrame=process.env.GOLF_FRAME
+const mastersGame=golfFrame?JSON.parse(fs.readFileSync(golfFrame+'.json','utf8')):{
+ key:'8:100',league:'PGA',state:'live',status:'R4',primetime:true,priority:1675,
+ tournament:'Masters Tournament',tier:'major',round:4,leaders:[
+  {name:'Scheffler',score:'-14',thru:'15'},{name:'McIlroy',score:'-13',thru:'16'},{name:'Hovland',score:'-12',thru:'F'}
+ ]}
 const games=[
  {key:'0:12',league:'NFL',away:'BUF',home:'KC',awayScore:17,homeScore:21,awayColor:'#005bbb',homeColor:'#e31837',status:'4Q 02:10',state:'live',fav:true,priority:0},
  {key:'5:16',league:'MLB',away:'STL',home:'CHC',awayScore:2,homeScore:3,awayColor:'#be0a14',homeColor:'#0e3386',status:'TOP 6',state:'live',fav:false,priority:1},
  {key:'1:66',league:'CFB',away:'KU',home:'ISU',awayScore:21,homeScore:28,awayColor:'#0051ba',homeColor:'#ae192d',status:'2H 04:10',state:'live',fav:false,priority:2},
- {key:'3:1',league:'WBB',away:'SIU',home:'UNI',awayScore:0,homeScore:0,status:'SYNCING',broadcast:'ESPN+',syncDelaySec:15,syncing:true,state:'live'}
+ {key:'3:1',league:'WBB',away:'SIU',home:'UNI',awayScore:0,homeScore:0,status:'SYNCING',broadcast:'ESPN+',syncDelaySec:15,syncing:true,state:'live'},
+ mastersGame,
+ {key:'8:101',league:'PGA',state:'final',status:'Final',tournament:'John Deere Classic',tier:'regular',round:4,leaders:[{name:'Hoge',score:'+1',thru:'F'},{name:'Spieth',score:'+1',thru:'F'}]},
+ {key:'8:102',league:'PGA',state:'live',status:'SYNCING',broadcast:'ESPN+',syncDelaySec:12,syncing:true,tournament:'RBC Heritage',tier:'featured',leaders:[{name:'Schauffele',score:'-8',thru:'12'}]},
+ {key:'8:103',league:'PGA',state:'pre',status:'TOMORROW',tournament:'AT&T Pebble Beach Pro-Am',tier:'featured',leaders:[]}
 ]
 const requests=[]
 const json=(value,status=200)=>({status,contentType:'application/json',body:JSON.stringify(value)})
@@ -40,9 +51,9 @@ async function fixture(req,res,url){
  let result
  if(url.pathname==='/api/settings'&&method==='GET')result=json(state)
  else if(url.pathname==='/api/settings'&&method==='POST'){Object.assign(state,body);result=json({ok:true,favs:state.favorites.length})}
- else if(url.pathname==='/api/state')result=json({fw:'1.6.2',hostname:'scoreboard',ip:'192.168.1.41',rssi:-50,apMode:false,target:'hub75',uptimeSec:120,ready:true,mode:'LIVE ESPN',games:3,fetch:'ok',remote:'up to date',activeKey:'0:12',pinnedKey:'',fetchAgeSec:3,heap:70000,minHeap:45000,maxAlloc:25000})
+ else if(url.pathname==='/api/state')result=json({fw:'1.6.2',hostname:'scoreboard',ip:'192.168.1.41',rssi:-50,apMode:false,target:'hub75',uptimeSec:120,ready:true,mode:'LIVE ESPN',games:games.length,fetch:'ok',remote:'up to date',activeKey:mastersGame.key,pinnedKey:'',fetchAgeSec:3,heap:70000,minHeap:45000,maxAlloc:25000})
  else if(url.pathname==='/api/games')result=json(games)
- else if(url.pathname==='/api/frame')result={status:200,contentType:'application/octet-stream',body:Buffer.alloc(4096)}
+ else if(url.pathname==='/api/frame')result={status:200,contentType:'application/octet-stream',body:golfFrame?fs.readFileSync(golfFrame):Buffer.alloc(4096)}
  else if(url.pathname==='/api/rotation/next'||url.pathname==='/api/pin')result=json({ok:true})
  else if(url.pathname==='/api/wifi/setup')result=json({ok:true})
  else if(url.pathname==='/api/wifi/profiles'&&method==='POST')result=json({networks:profiles,current:currentNetwork})
@@ -83,11 +94,15 @@ async function main(){
   await p.goto(origin+'/')
   await p.waitForFunction(()=>!document.querySelector('main')?.inert)
   const click=async selector=>{await p.locator(selector).first().click()}
+  async function capture(name,fullPage=true){if(!process.env.SYNC_SCREENSHOTS)return;await p.evaluate(()=>document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))));await p.screenshot({path:path.join(process.env.SYNC_SCREENSHOTS,name+'.png'),fullPage})}
   const settingsCalls=()=>requests.filter(x=>x.path==='/api/settings')
   await p.waitForFunction(()=>gamesAt&&frameAt)
+  await capture('portal-home-mobile')
   assert.equal(await p.locator('#artwork,#scoreView,#matrixView,.views').count(),0)
   assert(await p.isVisible('#screen'))
-  assert.match(await p.getAttribute('#screen','aria-label'),/BUF 17 KC 21/)
+  assert.match(await p.getAttribute('#screen','aria-label'),/Masters Tournament.*Scheffler -14 through 15.*Hovland -12 finished/)
+  assert.match(await p.evaluate(()=>boardLabel(games[0])),/BUF 17 KC 21/)
+  assert.equal(await p.evaluate(()=>boardLabel(games.find(g=>g.key==='8:102'))),'RBC Heritage, Syncing')
   const pixels=await p.evaluate(()=>{
     const bytes=new ArrayBuffer(4096),v=new DataView(bytes)
     v.setUint16(0,0xf800);v.setUint16(128,0x07e0);v.setUint16(4094,0x001f)
@@ -110,6 +125,28 @@ async function main(){
   await p.locator('.bottom-nav a[href="#games"]').click()
   await p.waitForSelector('#games:visible')
   const waiting=p.locator('#queue .item').filter({hasText:'UNI'})
+  const masters=p.locator('#queue .item').filter({hasText:'Masters Tournament'})
+  assert.deepEqual(await masters.locator('tbody tr').evaluateAll(rows=>rows.map(r=>Array.from(r.cells,c=>c.textContent))),
+   [['Scheffler','-14','15'],['McIlroy','-13','16'],['Hovland','-12','F']])
+  assert.match(await masters.innerText(),/major/i,'major tier is visible')
+  const syncingGolf=p.locator('#queue .item').filter({hasText:'RBC Heritage'})
+  assert.match(await syncingGolf.innerText(),/SYNCING/i,'golf syncing state is explicit')
+  assert.doesNotMatch(await syncingGolf.innerText(),/Schauffele|-8/,'delayed standings remain private')
+  assert.match(await p.locator('#queue').innerText(),/AT&T Pebble Beach Pro-Am/,'pre-tournament event is shown')
+  assert.match(await p.evaluate(()=>golfCard({leaders:[{name:'<b>Name</b>',score:'E',thru:'-'}],tournament:'Open',tier:'regular'})),/&lt;b&gt;Name&lt;\/b&gt;/)
+  assert.equal(await p.getAttribute('#screenMini','aria-label'),await p.getAttribute('#screen','aria-label'),'active and mini board expose the golf leaderboard')
+  await capture('portal-games-mobile')
+  await masters.evaluate(el=>el.scrollIntoView({block:'center'}))
+  await capture('portal-games-mobile-end',false)
+  const golfPin=masters.locator('button[data-pin]')
+  assert.equal(await golfPin.getAttribute('aria-label'),'Pin Masters Tournament')
+  const golfPinResponse=p.waitForResponse(r=>r.url().endsWith('/api/pin')&&r.request().method()==='POST')
+  await golfPin.click();await golfPinResponse
+  assert.equal(requests.filter(x=>x.path==='/api/pin').at(-1).body.key,mastersGame.key,'PGA event can be pinned through the existing route')
+  await p.locator('input[name=\"gfilter\"][value=\"final\"]').evaluate(el=>{el.checked=true;el.dispatchEvent(new Event('input',{bubbles:true}))})
+  assert.match(await p.locator('#queue').innerText(),/John Deere Classic/,'final golf events respect game filters')
+  assert.deepEqual(await p.locator('#queue .golf-table .game-score').allTextContents(),['+1','+1'])
+  await p.locator('input[name=\"gfilter\"][value=\"all\"]').evaluate(el=>{el.checked=true;el.dispatchEvent(new Event('input',{bubbles:true}))})
   assert.match(await waiting.innerText(),/SYNCING · ESPN\+ · 15s delay/i)
   assert.deepEqual(await waiting.locator('.game-score').allTextContents(),['',''])
   await p.goBack()
@@ -131,6 +168,22 @@ async function main(){
   await p.locator('#settings a[href="#leagues"]').click()
   await p.waitForSelector('#leagues:visible')
   assert.match(await p.locator('#leagues').innerText(),/CFB/,'college football label uses CFB')
+  assert.equal(await p.locator('#lg_pga').isChecked(),false,'PGA Tour is initially disabled when loading legacy settings')
+  assert(!await p.isVisible('#pgaPriority'))
+  assert.equal(await p.locator('#fl option[value=pga]').count(),0,'PGA is not offered in team search filters')
+  assert.equal(await p.locator('#ml option[value=pga]').count(),0,'PGA is not offered for manual team IDs')
+  await p.locator('#lg_pga').check()
+  assert.match(await p.locator('#pgaPriority').innerText(),/majors.*The Players.*Signature Events.*FedExCup Playoffs.*normally/i)
+  await p.locator('#leagues [data-move="8"][data-dir="-1"]').click()
+  const pgaSaved=p.waitForResponse(r=>r.url().endsWith('/api/settings')&&r.request().method()==='POST')
+  await click('#save');await pgaSaved
+  assert.equal(state.leagues.pga,true,'PGA enabled state is persisted')
+  assert.equal(state.leagueOrder[7],'pga','PGA league order is persisted')
+  await p.reload();await p.waitForFunction(()=>!document.querySelector('main')?.inert)
+  assert.equal(await p.locator('#lg_pga').isChecked(),true,'PGA toggle reloads from saved settings')
+  assert.equal((await p.locator('#leagues .league label').nth(7).innerText()).toLowerCase(),'8. pga tour','PGA order reloads from saved settings')
+  await p.locator('#lg_pga').evaluate(el=>el.scrollIntoView({block:'center'}))
+  await capture('portal-leagues-mobile',false)
   for(const [key,tag] of [['cbb','MBB'],['wcbb','WBB']]){
     assert.equal(await p.getAttribute('#lg_'+key,'aria-label'),tag)
     for(const picker of ['fl','ml'])assert.equal(await p.textContent('#'+picker+' option[value="'+key+'"]'),tag)
@@ -162,14 +215,13 @@ async function main(){
   const ruleCount=()=>p.locator('#syncRules .sync-rule').count()
   assert.equal(await p.locator('input[name="syncMode"][value="auto"]').isChecked(),true,'missing broadcast settings default to Auto')
   assert.equal(await ruleCount(),3,'missing broadcast settings load the three factory rules')
+  await p.locator('#addSyncRule').click()
+  assert.equal(await p.locator('#sport option[value=pga]').textContent(),'PGA Tour','broadcast rules can target PGA Tour')
+  assert.equal(await p.locator('#station option[value=GOLF]').textContent(),'Golf Channel')
+  await p.locator('#cancel').click()
   const ruleText=()=>p.locator('#syncRules .sync-rule .sync-name').allTextContents()
   const expectedNames=['Women’s college basketball','Men’s college basketball','All other sports']
   assert.deepEqual((await ruleText()).map(t=>t.replace(/\s+/g,' ').trim()),expectedNames.map(n=>'ESPN+ '+n))
-  async function capture(name){
-   if(!process.env.SYNC_SCREENSHOTS)return
-   await p.evaluate(()=>document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))))
-   await p.screenshot({path:path.join(process.env.SYNC_SCREENSHOTS,name+'.png'),fullPage:true})
-  }
   await capture('sync-mobile')
   assert.equal(await p.locator('#syncRules .sync-rule [data-step="1"]').count(),3)
   assert.equal(await p.locator('#syncRules .sync-rule [data-step="-1"]').count(),3)
@@ -303,12 +355,19 @@ async function main(){
   await p.locator('.bottom-nav a[href="#settings"]').click()
   await p.locator('#settings a[href="#updates"]').click()
   await action('#check','ota/check')
-  for(const width of [320,360,390,430,768,1280]){
+  for(const width of [320,360,375,390,430,768,859,860,1040,1280]){
    await p.setViewportSize({width,height:844})
    for(const key of ['home','games','favorites','settings','leagues','broadcast','display','wifi','updates','schedule']){
     await p.evaluate(k=>location.hash=k,key)
     await p.waitForSelector('#'+key+':visible')
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),key+' overflow at '+width+'px')
+    if(key==='games'){
+     assert(await masters.locator('td').evaluateAll(cells=>cells.every(c=>c.scrollWidth<=c.clientWidth)),'golf column overflow at '+width)
+     if(process.env.SYNC_SCREENSHOTS&&[320,375,859,860,1040,1280].includes(width)){
+      await masters.evaluate(el=>el.scrollIntoView({block:'center'}))
+      await capture('portal-games-'+width,false)
+     }
+    }
    }
   }
   assert.equal(errors.length,0,errors.map(e=>e.message).join('\n'))

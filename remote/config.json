@@ -6,7 +6,7 @@
   "collegeScope": 1,
   "prefConfMask": 0,
   "tz": "CST6CDT,M3.2.0,M11.1.0",
-  "leagues": { "nfl": true, "cfb": true, "cbb": true, "wcbb": true, "wnba": true, "mlb": false, "nba": false, "nhl": false },
-  "leagueOrder": ["nfl", "cfb", "cbb", "wcbb", "wnba", "mlb", "nba", "nhl"],
+  "leagues": { "nfl": true, "cfb": true, "cbb": true, "wcbb": true, "wnba": true, "mlb": false, "nba": false, "nhl": false, "pga": false },
+  "leagueOrder": ["nfl", "cfb", "cbb", "wcbb", "wnba", "mlb", "nba", "nhl", "pga"],
   "favorites": []
 }

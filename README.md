@@ -6,15 +6,17 @@ An ESP32-powered live sports scoreboard for a **64×32 RGB HUB75 LED matrix** (w
 
 ## Features
 
-- **8 Supported Leagues:** NFL, College Football (CFB), Men's College Basketball (MBB), Women's College Basketball (WBB), WNBA, MLB, NBA, and NHL — each independently toggleable and reorderable.
-- **Smart Live-First Rotation:**
+- **9 selectable leagues** include NFL, College Football (CFB), Men's College Basketball (MBB), Women's College Basketball (WBB), WNBA, MLB, NBA, NHL and PGA Tour. Each can be enabled and reordered independently.
+- **PGA Tour** starts off. Open **Leagues → PGA Tour → Save all** to show the three leaders, tournament totals and holes completed. Majors get the most display time, other featured events get extra time and regular tournaments use the normal rotation. [Tournament priorities and scoring](docs/ROTATION_AND_API.md#pga-tour)
+- **Live-only rotation**
+  - While any game is in progress, the display cycles only through live games, including breaks and delays. Scheduled games join when the feed marks them live. Finished games leave as soon as their final status is released, including any broadcast delay. The portal still lists the full schedule and supports manual pins.
   - Favorite teams and Primetime/Playoff NFL or Top-25 marquee matchups automatically take priority when live (with 50/50 favorite + Primetime NFL splits, ~75–80% favorite dominance over other marquee games, halftime/break peeks, and brief final-2-minute thriller peeks).
   - Non-live slates run one clean date-aware pass in 4 tiers (favorites today/finals → other leagues today/finals in your league order → favorites later this week → other leagues later this week).
   - Previous-day finals clear automatically once the next day's games begin.
 - **Conference-Aware College Coverage:** College favorites automatically pull from their conference scoreboard so mid-major / non-Top-25 teams stay live even when ESPN's default Top-25 scoreboard omits them. Optional Power 4/5 coverage and preferred conference boosts are configurable per board.
 - **Local Web Portal (`http://scoreboard.local`):**
   - Live 64×32 LED matrix mirror, active game queue with manual **Pin** and **Next game** controls.
-  - Team search across all 8 leagues (backed by `remote/teams.json`) plus manual ESPN ID entry.
+  - Team search across the eight team leagues (backed by `remote/teams.json`) plus manual ESPN ID entry. Pin an individual tournament from **Games**.
   - Per-board brightness, rotation dwell (`3–30s`), max games (`10–40`), time zone, **Dim mode**, **Quiet hours**, custom `.local` mDNS hostname, and WiFi setup.
   - Settings are stored locally per board in **ESP32 NVS** (persisted across reboots and firmware updates).
 - **Team colors** — The two stripes use a [reviewed palette](docs/team-colors/audit.md) by league and team ID. Dark colors retain their hue, black displays as charcoal, and a final score keeps both teams’ colors intact.
@@ -82,6 +84,13 @@ Run the portal tests from the project root using Node.js 20+ and Python 3. Insta
   ```powershell
   python -m platformio run -e esp32_sim
   python -m platformio run -e esp32_hub75
+  ```
+- **Test the PGA leaderboard and its portal preview** after the HUB75 build installs ArduinoJson. The native test writes the 2A frame and matching Games data to the temporary directory. The browser test uses these files when `GOLF_FRAME` is set.
+  ```powershell
+  g++ -std=c++17 -O2 -I test -I include -I .pio/libdeps/esp32_hub75/ArduinoJson/src test/test_golf.cpp -o "$env:TEMP/scoreboard-golf.exe"
+  $env:GOLF_FRAME = "$env:TEMP/pga.rgb565"
+  & "$env:TEMP/scoreboard-golf.exe"
+  node test/test_portal.js
   ```
 - **Flash a specific serial port:**
   ```powershell
