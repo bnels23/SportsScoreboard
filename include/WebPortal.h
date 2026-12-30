@@ -396,9 +396,9 @@ class WebPortal {
         uint32_t now = millis();
         d["mode"] = apMode ? "SETUP" : !RemoteUpdater::clockReady() ? "WAITING FOR TIME" :
                     !hasEnabledLeague(app().settings) ? "IDLE" :
-                    app().startup.stage == BoardStartup::Discovering ? "LOADING" :
                     staleBoard(now, app().lastFetchMs, app().games) ? "STALE" :
-                    app().partial ? "PARTIAL" : !app().lastFetchMs ? "LOADING" : "LIVE ESPN";
+                    app().partial || (!app().startup.canRotate() && app().startup.startedLive) ? "PARTIAL" :
+                    !app().startup.canRotate() || !app().lastFetchMs ? "LOADING" : "LIVE ESPN";
         d["target"] = USE_HUB75 ? "hub75" : "sim";
         d["uptimeSec"] = (uint64_t)esp_timer_get_time() / 1000000ULL;
         d["ready"] = app().hardwareReady;
@@ -594,7 +594,7 @@ class WebPortal {
         };
         uint32_t prevFavHash = hashFavs(cur.favorites);
         if (!settingsFromJson(cur, d, false)) {
-          server.send(400, "application/json", R"({"ok":false,"err":"Check broadcast delays and duplicate rules"})");
+          server.send(400, "application/json", R"({"ok":false,"err":"Check game priority and broadcast delay rules"})");
           return;
         }
         d.clear();  // free the incoming document BEFORE storage.save() builds its own
@@ -604,7 +604,8 @@ class WebPortal {
         }
         bool favsChanged = (prevFavHash != hashFavs(cur.favorites));
         bool needRefetch = prevTz != cur.tzPosix || prevMax != cur.maxGames || prevScope != cur.collegeScope ||
-                           prevConf != cur.prefConfMask || favsChanged || orderChanged;
+                           prevConf != cur.prefConfMask || favsChanged || orderChanged ||
+                           cur.gamePriority != app().settings.gamePriority;
         for (int i = 0; i < L_COUNT && !needRefetch; i++) needRefetch = prevLeagues[i] != cur.leagueOn[i];
         if (cur.hostname != prevHost) {
           hostChanged = true;

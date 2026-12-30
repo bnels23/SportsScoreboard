@@ -3,16 +3,22 @@
 #include <time.h>
 #include "Config.h"
 
-// The initial poll seeds the live feed. The next sweep adds team schedules
-// and conferences. Only start a partial rotation if that sweep fails.
+// Confirmed top-priority games can join during the initial poll. Keep
+// schedules and ordinary games hidden until team/conference discovery finishes.
 struct BoardStartup {
   enum Stage : uint8_t { Initial, Discovering, Fallback, Ready };
   Stage stage = Initial;
+  bool startedLive = false;
 
   bool canRotate() const { return stage == Ready || stage == Fallback; }
 
+  bool canStartLive(const GameInfo& g, const GamePriority& rules = GamePriority()) const {
+    return !canRotate() && rules.top(g) && g.observedMs &&
+           g.state == GS_LIVE && !strEmpty(g.eventId);
+  }
+
   bool canDisplay(const std::vector<GameInfo>& games, const char* pin) const {
-    if (canRotate()) return true;
+    if (canRotate() || startedLive) return true;
     if (strEmpty(pin)) return false;
     return std::any_of(games.begin(), games.end(), [&](const GameInfo& g) { return strEq(g.key, pin); });
   }
@@ -31,14 +37,10 @@ struct BoardStartup {
   }
 };
 
-// Automatic rotation shows only live games (including breaks) until the last one ends.
-// 1. Solo big/featured live game (Favorite, Primetime/Playoff NFL, Marquee CFB/CBB/WBB/Playoffs):
-//    - 100% locked on screen during play & timeouts, only leaving during explicit breaks (GS_BREAK)
-//      or for a brief (~6s) late-game thriller peek (<=2m left, 1-possession game) when not in crunch itself.
-// 2. Multiple big/featured live games:
-//    - Favorite + Primetime/Playoff NFL (or 2+ Favorites): 50/50 split with score-change snap & timeout handoff.
-//    - Favorite + other non-favorite marquee (e.g. Top-25 vs Top-25): Favorite dominates (~75-80%) with quick checks.
-//    - Multiple non-favorite marquee games: alternate evenly with Crunch/Upset dwell boost (active over paused).
+// Team intermissions sit out while another game is playing. With a favorite
+// at intermission, show the remaining active favorites or the full live slate.
+// 1. Playing favorites share only with explicitly opted-in NFL night games.
+// 2. Enabled marquee games can take focus when that group is empty.
 // 3. Regular live games rotate in priority order at the configured interval.
 // 4. Idle (no live games) — one clean pass in 4 time tiers:
 //    - Tier 1: Favorites — recent finals & playing today
@@ -80,6 +82,7 @@ class RotationEngine {
   uint32_t lastSnapScoreMs = 0;
   bool showingBreak = false;
   bool showingLive = false;
+  bool coveringIntermission = false;
 
   // A sweep can reorder every index. Remember identities for one pass, and
   // consult this list only on a switch, not on each display frame.
@@ -122,10 +125,12 @@ class RotationEngine {
   FixedList<int, MAX_SLOTS> favTodayPre, favFuturePre, preIdxs, futureIdxs;
   FixedList<Slot, MAX_SLOTS> cycle;
 
-  static bool isFeatured(const GameInfo& g) { return g.isFavorite || g.isPrimetime; }
-  static bool isTier1Focus(const GameInfo& g) {
-    return g.isFavorite || (g.league == L_NFL && g.isPrimetime) ||
-           (g.league == L_PGA && g.golf.tier == GolfTier::Major);
+  static bool isIntermission(const GameInfo& g) {
+    // Weather delays and PGA round breaks have their own existing rotation.
+    return g.state == GS_BREAK && g.league != L_PGA && !strEq(g.statusText, "DELAY");
+  }
+  static bool isMajor(const GameInfo& g) {
+    return g.league == L_PGA && g.golf.tier == GolfTier::Major;
   }
 
   static bool isSameLocalDay(time_t a, time_t b) {
@@ -162,7 +167,8 @@ class RotationEngine {
                uint32_t& slotElapsed, bool* hasMultiple = nullptr, bool forceNext = false,
                uint32_t* slotDwellOut = nullptr, const char* pinnedKey = nullptr,
                const uint8_t* leagueOrder = nullptr, bool resetToStart = false,
-               time_t wallNowOverride = 0) {
+               time_t wallNowOverride = 0, bool discovering = false,
+               const GamePriority& rules = GamePriority()) {
     // CASE 0: Manual Web Portal pin overrides everything until unpinned or game leaves the board.
     if (pinnedKey && pinnedKey[0]) {
       for (int i = 0; i < (int)games.size(); i++) {
@@ -192,6 +198,22 @@ class RotationEngine {
     uint8_t leagueRank[L_COUNT];
     for (int oi = 0; oi < L_COUNT; oi++) leagueRank[order[oi]] = (uint8_t)oi;
 
+    // Decide eligibility from the public (broadcast-delayed) feed before
+    // building any featured slots, score snaps or late-game peeks.
+    bool playing = false, topPlaying = false, favoritePlaying = false, favoriteOnBreak = false;
+    for (const auto& g : games) {
+      if (g.state == GS_LIVE) {
+        playing = true;
+        if (rules.top(g)) topPlaying = true;
+        if (g.isFavorite) favoritePlaying = true;
+      } else if (g.isFavorite && isIntermission(g)) {
+        favoriteOnBreak = true;
+      }
+    }
+    const bool resumed = coveringIntermission && favoritePlaying;
+    coveringIntermission = favoriteOnBreak && !favoritePlaying && playing;
+    const bool favoritesOnly = favoritePlaying &&
+        (favoriteOnBreak || resumed || (discovering && !showingLive && !forceNext));
     featPlaying.clear();
     featPaused.clear();
     featBreak.clear();
@@ -199,10 +221,16 @@ class RotationEngine {
     freshFeatFinal.clear();
     for (int i = 0; i < (int)games.size(); i++) {
       const auto& g = games[i];
-      if (g.state == GS_FINAL && isFeatured(g) && g.wentFinalMs && now - g.wentFinalMs < 45000UL)
+      // Filter before dwell, score snaps and thriller peeks. A numerical
+      // excitement score can never put a lower group into this cycle.
+      if (topPlaying && !coveringIntermission && (g.state != GS_LIVE || !rules.top(g))) continue;
+      if (favoritesOnly && (!g.isFavorite || g.state != GS_LIVE)) continue;
+      if (playing && isIntermission(g)) continue;
+      if (coveringIntermission && g.state != GS_LIVE) continue;
+      if (g.state == GS_FINAL && rules.featured(g) && g.wentFinalMs && now - g.wentFinalMs < 45000UL)
         freshFeatFinal.push_back(i);
       if (g.state != GS_LIVE && g.state != GS_BREAK) continue;
-      if (isFeatured(g)) {
+      if (rules.featured(g) && !coveringIntermission) {
         if (g.state == GS_BREAK) featBreak.push_back(i);
         else if (g.inTimeout) featPaused.push_back(i);
         else featPlaying.push_back(i);
@@ -225,7 +253,7 @@ class RotationEngine {
     // A scheduled game and its live score share a key, but need separate
     // turns. Start a fresh pass when the first game starts or the last ends.
     const bool hasLive = focusTotalCount > 0 || !otherLive.empty();
-    if (resetToStart || showingLive != hasLive) {
+    if (resetToStart || showingLive != hasLive || resumed) {
       showingLive = hasLive;
       seenCount = 0;
       peeksShown = 0;
@@ -244,7 +272,7 @@ class RotationEngine {
       int thrillerIdx = -1;
       if (!focusInCrunch) {
         for (int i : otherLive) {
-          if (isExtremeCrunch(games[i])) {
+          if (rules.boost[games[i].league] && isExtremeCrunch(games[i])) {
             thrillerIdx = i;
             break;
           }
@@ -265,7 +293,7 @@ class RotationEngine {
         if (games[idx].league == L_PGA && !otherLive.empty()) {
           // Golf can run all day. Use the longer dominant and shared dwells
           // while still rotating regular live games.
-          cycle.push_back({idx, isTier1Focus(games[idx]) ? domDwell : dualDwell});
+          cycle.push_back({idx, isMajor(games[idx]) ? domDwell : dualDwell});
           for (int other : otherLive) cycle.push_back({other, baseDwellMs});
         } else if (thrillerIdx >= 0) {
           cycle.push_back({idx, domDwell});
@@ -276,49 +304,22 @@ class RotationEngine {
       } else {
         // CASE 2: Multiple big games live.
         allowScoreSnap = true;
-        bool hasDominant = false;
-        size_t tier1Playing = 0;
-        for (int i : featPlaying) {
-          if (games[i].isFavorite || (games[i].league == L_PGA && isTier1Focus(games[i]))) hasDominant = true;
-          if (isTier1Focus(games[i])) tier1Playing++;
-        }
-
-        if (!featPlaying.empty() && (!featPaused.empty() || !featBreak.empty())) {
-          // Smart timeout/break handshake: actively playing big games dominate; paused/halftime get brief checks.
+        size_t majors = 0;
+        for (int i : featPlaying) if (isMajor(games[i])) ++majors;
+        if (!featPlaying.empty()) {
+          // Peers share time equally. A game in timeout gets a short check.
+          // Golf majors get longer turns only within the lower featured group.
           for (int i : featPlaying) {
-            uint32_t d;
-            if (hasDominant && !isTier1Focus(games[i])) {
-              d = checkDwell;
-            } else if (tier1Playing == 1 && hasDominant) {
-              d = domDwell;
-            } else {
-              d = featPlaying.size() == 1 ? domDwell : dualDwell;
-              if (!hasDominant && (games[i].isCrunchTime || games[i].isUpsetAlert)) {
-                d = (d + 4000UL > 32000UL) ? 32000UL : (d + 4000UL);
-              }
-            }
+            uint32_t d = featPlaying.size() == 1 ? domDwell : dualDwell;
+            if (majors && !isMajor(games[i])) d = checkDwell;
+            else if (majors == 1 && featPlaying.size() > 1) d = domDwell;
+            else if (!topPlaying && !majors && (games[i].isCrunchTime || games[i].isUpsetAlert))
+              d = (d + 4000UL > 32000UL) ? 32000UL : (d + 4000UL);
             cycle.push_back({i, d});
           }
           for (int i : featPaused) cycle.push_back({i, checkDwell});
           for (int i : featBreak) cycle.push_back({i, checkDwell});
-        } else if (!featPlaying.empty()) {
-          // All big games actively playing:
-          // - Favorite + Primetime/Playoff NFL (or 2+ Favorites): 50/50 split (dualDwell).
-          // - Favorite + non-NFL marquee (e.g. Top-25 vs Top-25): Favorite dominates (domDwell vs checkDwell).
-          // - 2+ non-favorite marquee games: alternate with Crunch/Upset dwell boost.
-          bool hasNonTier1Playing = featPlaying.size() > tier1Playing;
-          for (int i : featPlaying) {
-            uint32_t d = dualDwell;
-            if (hasDominant) {
-              if (!isTier1Focus(games[i])) d = checkDwell;
-              else if (tier1Playing == 1 && hasNonTier1Playing) d = domDwell;
-            } else if (games[i].isCrunchTime || games[i].isUpsetAlert) {
-              d = (dualDwell + 4000UL > 32000UL) ? 32000UL : (dualDwell + 4000UL);
-            }
-            cycle.push_back({i, d});
-          }
         } else {
-          // All live big games currently in timeout -> alternate calmly among them.
           uint32_t toDwell = baseDwellMs * 2 < 14000UL ? 14000UL : baseDwellMs * 2;
           if (toDwell > 24000UL) toDwell = 24000UL;
           for (int i : featPaused) cycle.push_back({i, toDwell});
@@ -327,7 +328,7 @@ class RotationEngine {
         if (thrillerIdx >= 0) cycle.push_back({thrillerIdx, 6000UL});
       }
     } else if (!featBreak.empty()) {
-      // CASE 3: Big game(s) at end-of-quarter / halftime / delay -> peek at up to 3 other live games.
+      // Featured delays, golf breaks, or a slate with no active play.
       uint32_t brkDwell = (baseDwellMs * 4UL) / 3UL;
       if (brkDwell > 15000UL) brkDwell = 15000UL;
       for (int i : featBreak) cycle.push_back({i, brkDwell});
@@ -350,7 +351,7 @@ class RotationEngine {
       // remain. A newly finished favorite must wait for the idle rotation.
       for (int i : otherLive) {
         uint32_t d = baseDwellMs;
-        if (games[i].isCrunchTime || games[i].isUpsetAlert) {
+        if (rules.boost[games[i].league] && (games[i].isCrunchTime || games[i].isUpsetAlert)) {
           d = baseDwellMs + 3000UL;
           if (d > 12000UL) d = 12000UL;
         }
@@ -358,6 +359,8 @@ class RotationEngine {
       }
     } else if (!freshFeatFinal.empty()) {
       for (int i : freshFeatFinal) cycle.push_back({i, 45000UL});
+    } else if (discovering) {
+      return false;  // Never start an idle pass from an incomplete schedule.
     } else {
       // Only the idle rotation may include schedules and finals.
       const time_t wallNow = wallNowOverride ? wallNowOverride : time(nullptr);
@@ -486,8 +489,8 @@ class RotationEngine {
       }
     }
 
-    // A long live lock must not consume the first break card's dwell.
-    if (pos >= 0 && !showingBreak && games[cycle[pos].idx].state == GS_BREAK) slotStart = now;
+    // A lone game's intermission and its return each get a fresh interval.
+    if (pos >= 0 && showingBreak != (games[cycle[pos].idx].state == GS_BREAK)) slotStart = now;
 
     int snapPos = -1;
     if (pos >= 0 && !forceNext && allowScoreSnap && (now - slotStart) >= 6000UL) {
@@ -495,7 +498,7 @@ class RotationEngine {
         if (k == pos) continue;
         const auto& g = games[cycle[k].idx];
         if (g.lastScoreChangeMs && g.lastScoreChangeMs != lastSnapScoreMs && (now - g.lastScoreChangeMs) < 3500UL &&
-            isFeatured(g) && (cycle.size() == 2 || !seenThisPass(g.key))) {
+            rules.featured(g) && (cycle.size() == 2 || !seenThisPass(g.key))) {
           snapPos = k;
           lastSnapScoreMs = g.lastScoreChangeMs;
           break;
@@ -518,7 +521,7 @@ class RotationEngine {
         next = pos == 0 && count > 1 ? 1 : 0;
       } else if (breakCards && next >= breakCards && peeksShown >= 3) {
         // Return to the featured games after three checks. Keep the rest of
-        // the pass intact even if a sweep reordered the games during halftime.
+        // the pass intact even if a sweep reordered the games during a delay.
         for (int i : featBreak) forget(games[i].key);
         next = 0;
       }

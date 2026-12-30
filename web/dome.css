@@ -94,6 +94,12 @@ nav.bottom-nav a{padding-top:3px}
 .golf-table td:last-child{color:var(--muted)}
 #queue .golf-table .game-score{font-size:18px}
 .league-pga{flex-wrap:wrap}
+#gamePriority{border-bottom:1px solid var(--line);padding-bottom:4px}
+#gamePriority summary,#gamePriority legend{color:var(--ac)}
+#gamePriority legend{font:400 17px/1.35 Diode;text-transform:uppercase;padding:16px 0 0}
+#gamePriority p,#gamePriority small{display:block;color:var(--muted);font:400 .94rem/1.4 system-ui,sans-serif;letter-spacing:normal;text-transform:none;margin:2px 0 0}
+#gamePriority .toggle{min-height:48px;padding:10px 0;scroll-margin-block:90px 160px}
+#gamePriority fieldset{padding-bottom:8px}
 #pgaPriority{flex-basis:100%;margin:0;font-size:.94rem;color:var(--muted)}
 @media(max-width:375px){.golf-head b,.golf-table tbody{font-size:15px}.golf-table thead th+th{width:2.9rem}}
 select,input:not([type=checkbox],[type=range],[type=radio]){background-color:#0b0e13;border-color:#45515e}

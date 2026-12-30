@@ -216,8 +216,42 @@ struct BroadcastSettings {
   }
 };
 
+// Kickoff, not network or day of week, distinguishes a night game from
+// a Saturday afternoon playoff or a holiday broadcast. 23:00-03:59 UTC
+// covers the evening NFL windows regardless of the board's own timezone.
+inline bool isPrimetimeNfl(const GameInfo& g) {
+  if (g.league != L_NFL || g.startEpoch <= MIN_VALID_EPOCH) return false;
+  int hour = (g.startEpoch / 3600) % 24;
+  return hour >= 23 || hour < 4;
+}
+
+struct GamePriority {
+  bool shareNfl = false;
+  bool boost[L_COUNT];
+
+  GamePriority() { for (auto& b : boost) b = true; }
+
+  bool operator!=(const GamePriority& other) const {
+    return shareNfl != other.shareNfl || memcmp(boost, other.boost, sizeof(boost)) != 0;
+  }
+  // Preserve the event's intrinsic marquee flag for OTA protection and
+  // re-evaluate user choices on cached and broadcast-delayed games.
+  bool top(const GameInfo& g) const {
+    return g.isFavorite || (shareNfl && isPrimetimeNfl(g));
+  }
+  bool featured(const GameInfo& g) const {
+    return top(g) || (boost[g.league] && g.isPrimetime);
+  }
+  int rank(const GameInfo& g) const {
+    if (g.isFavorite) return 3;
+    if (top(g)) return 2;
+    return boost[g.league] && g.isPrimetime ? 1 : 0;
+  }
+};
+
 struct Settings {
   BroadcastSettings broadcastSync;
+  GamePriority gamePriority;
   int configVersion = 0;
   bool userCustomized = false;
   int brightness = 160;

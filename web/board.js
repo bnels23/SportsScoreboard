@@ -164,6 +164,8 @@ function fill(s){
   for(const id of Object.keys(snapshotObj().values)){
     const val=s[mapping[id]||id]
     if(id.startsWith('pc_'))$(id).checked=!!(s.prefConfMask&Number(id.slice(3)))
+    else if(id.startsWith('boost_'))$(id).checked=s.gamePriority?.boost?.[id.slice(6)]??true
+    else if(id==='shareNfl')$(id).checked=s.gamePriority?.shareNfl??false
     else if(id==='collegeScope')$(id).selectedIndex=val===0?1:0
     else if(val!=null)$(id)[$(id).type==='checkbox'?'checked':'value']=val
   }
@@ -174,10 +176,12 @@ function fill(s){
 }
 function payload(){
   const {values,order,enabled,favs,broadcastSync}=snapshotObj()
-  const data={broadcastSync,leagueOrder:order,leagues:Object.fromEntries(order.map(k=>[k,enabled.includes(k)])),
+  const data={broadcastSync,gamePriority:{boost:{}},leagueOrder:order,leagues:Object.fromEntries(order.map(k=>[k,enabled.includes(k)])),
     favorites:favs.map(([l,id,abbr])=>({l,id,abbr})),prefConfMask:0}
   for(const [id,v] of Object.entries(values)){
     if(id.startsWith('pc_')){if(v)data.prefConfMask|=Number(id.slice(3))}
+    else if(id.startsWith('boost_'))data.gamePriority.boost[id.slice(6)]=v
+    else if(id==='shareNfl')data.gamePriority.shareNfl=v
     else if(id==='collegeScope')data.collegeScope=1-$('collegeScope').selectedIndex
     else data[mapping[id]||id]=$(id).type==='range'?Number(v):v
   }

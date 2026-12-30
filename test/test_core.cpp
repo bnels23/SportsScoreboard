@@ -40,6 +40,15 @@ static void testBoundedFeed() {
   assert(games.front().homeScore == 87 && games.size() == 12);
   assert(!staleBoard(150999, 150998, games));
   assert(staleBoard(151001, 151000, games));  // Other successful polls cannot mask a stale game.
+  assert(liveSweepWait(games, 10000, 60000) == 60000);
+  assert(liveSweepWait(games, 51000, 60000) == 25000);
+  assert(liveSweepWait(games, 72000, 60000) == 15000);
+  assert(liveSweepWait(games, 10000, 20000) == 20000);
+  GameInfo previous = games[0];
+  previous.observedMs = 0xfffffff0;
+  assert(liveSweepWait({previous}, 49984, 60000) == 25000);
+  previous.state = GS_FINAL;
+  assert(liveSweepWait({previous}, 49984, 60000) == 60000);
   assert(!scoresExpired(3, 0xfffffffcU, true));
   assert(!scoresExpired(5000, 5001, true));  // Cross-core sample straddled refresh.
   games.clear();
@@ -63,6 +72,36 @@ static void testGenericDefaultsAndBrightness() {
   assert(MAX_BRIGHTNESS == 220);
   assert(s.brightness >= MIN_BRIGHTNESS && s.brightness <= MAX_BRIGHTNESS);
   printf("[PASS] generic defaults & brightness cap\n");
+}
+
+static void testBootFetchOrder() {
+  Settings s = defaultSettings();
+  uint8_t order[L_COUNT] = {L_NFL, L_WCBB, L_NBA, L_MLB, L_CBB, L_CFB, L_WNBA, L_NHL, L_PGA};
+  memcpy(s.leagueOrder, order, L_COUNT);
+  assert(prioritizeFavoriteLeagues(order, s) == 0);
+  assert(!memcmp(order, s.leagueOrder, L_COUNT));
+  s.favorites = {{L_CBB, "66", "ISU"}, {L_NBA, "7", "DEN"}, {L_WCBB, "2294", "IOWA"},
+                 {L_CBB, "2460", "UNI"}};
+  assert(prioritizeFavoriteLeagues(order, s) == 2);
+  const uint8_t expected[L_COUNT] = {L_WCBB, L_CBB, L_NFL, L_NBA, L_MLB, L_CFB, L_WNBA, L_NHL, L_PGA};
+  assert(!memcmp(order, expected, L_COUNT));
+  assert(s.leagueOrder[0] == L_NFL && s.leagueOrder[4] == L_CBB);
+  memcpy(order, s.leagueOrder, L_COUNT);
+  s.gamePriority.shareNfl = true;
+  assert(prioritizeFavoriteLeagues(order, s) == 3);
+  assert(order[0] == L_NFL && order[1] == L_WCBB && order[2] == L_CBB);
+  GameInfo night;
+  night.state = GS_LIVE;
+  night.observedMs = 1;
+  night.league = L_NFL;
+  night.startEpoch = 1797091200 + 9*3600;
+  strcpy(night.eventId, "100");
+  BoardStartup startup;
+  assert(!startup.canStartLive(night) && startup.canStartLive(night, s.gamePriority));
+  night.startEpoch -= 6*3600;
+  night.isPrimetime = true; // A daytime playoff
+  assert(!startup.canStartLive(night, s.gamePriority));
+  printf("[PASS] favorite leagues fetch first without changing rotation order\n");
 }
 
 static void testCopyStrAndLayoutWidths() {
@@ -224,12 +263,21 @@ static void testSemverAndSplashRender() {
 
   FrameBuffer fb;
   DisplayRenderer r(fb);
-  r.splash(1200, 1.0f, "192.168.11.42");
   int litIpPixels = 0;
-  for (int y = 24; y <= 28; y++)
-    for (int x = 0; x < MATRIX_W; x++)
-      if (fb.px[y][x][2] > 100) litIpPixels++;
-  assert(litIpPixels > 40);
+  for (uint32_t ms : {1200U, 120000U, 180000U, 300000U}) {
+    r.splash(ms, 1.0f, "192.168.11.42");
+    litIpPixels = 0;
+    int titlePixels = 0;
+    for (int y = 0; y < MATRIX_H; y++) {
+      for (int x = 0; x < MATRIX_W; x++) {
+        const auto& pixel = fb.px[y][x];
+        assert(pixel[0] > 0);  // The entire wave and all lettering contain red.
+        if (y >= 24 && y <= 28 && pixel[2] > 100) litIpPixels++;
+        if (y >= 5 && y <= 11 && pixel[2] == 255) titlePixels++;
+      }
+    }
+    assert(litIpPixels > 40 && titlePixels > 40);
+  }
 
   // Verify idle clock renders crisp time + divider + date cleanly.
   r.drawIdleClock();
@@ -283,7 +331,7 @@ static void testMemoryGuardsAndLeagueOrder() {
   assert(rot2.current(games, 1000, 7000, out, elapsed, &multi, false, &dw, nullptr, order));
   assert(strEq(out.key, "0:99"));
 
-  // The fast feed stays backstage until favorites and conferences are loaded.
+  // A partial schedule stays backstage until favorites and conferences are loaded.
   BoardStartup startup;
   assert(!startup.canRotate());
   startup.finishPoll(false, false, false);
@@ -378,7 +426,7 @@ static void testRotationAcrossRefreshes() {
   assert(focus.current(games, 15000, 7000, out, elapsed) && strEq(out.key, "0:4"));
   assert(focus.current(games, 16000, 7000, out, elapsed, nullptr, true) && strEq(out.key, "0:2"));
 
-  // During a long halftime, rotate past the first three live games.
+  // A long halftime gives the entire active slate uninterrupted turns.
   RotationEngine halftime;
   int priority = 100;
   for (auto& game : games) {
@@ -387,13 +435,88 @@ static void testRotationAcrossRefreshes() {
   }
   games.front().isFavorite = true;
   games.front().state = GS_BREAK;
-  const char* sequence[] = {"0:6", "0:5", "0:4", "0:2", "0:6", "0:1"};
+  const char* sequence[] = {"0:5", "0:4", "0:2", "0:1", "0:5", "0:4"};
   for (int i = 0; i < 6; ++i) {
     if (i == 3) std::swap(games[1], games[4]);  // A refresh during the checks.
     assert(halftime.current(games, 1000 + i * 1000, 7000, out, elapsed, nullptr, i > 0));
     assert(strEq(out.key, sequence[i]));
   }
   printf("[PASS] refreshed order, removals, featured score changes and halftime coverage\n");
+}
+
+static void testFavoriteIntermissions() {
+  std::vector<GameInfo> games(6);
+  for (int i = 0; i < (int)games.size(); ++i) {
+    auto& g = games[i];
+    snprintf(g.key, sizeof(g.key), "%d:42", i);
+    g.league = (LeagueId)i;
+    g.state = GS_LIVE;
+    g.priority = 2000 - i;
+  }
+  auto& first = games[0];
+  auto& second = games[1];
+  first.isFavorite = second.isFavorite = true;
+  second.period = 4;
+  second.clockSec = 47;
+  second.homeScore = 35; // Near the end, but not classified as a close finish.
+  games[2].isPrimetime = true;
+  games[3].period = 4;
+  games[3].clockSec = 10;
+  games[3].homeScore = 1; // Normally eligible for a late-game peek.
+  games[5].state = GS_BREAK;
+  strcpy(games[5].statusText, "END Q1");
+
+  RotationEngine rotation;
+  GameInfo card;
+  uint32_t elapsed, dwell;
+  bool multiple;
+  auto show = [&](uint32_t at, int expected, bool advance = false, const char* pin = nullptr) {
+    assert(rotation.current(games, at, 7000, card, elapsed, &multiple, advance, &dwell, pin));
+    assert(strEq(card.key, games[expected].key));
+  };
+  show(1000, 0);
+  first.state = GS_BREAK;
+  first.isHalftime = true;
+  strcpy(first.statusText, "HALF");
+  show(1100, 1);
+  assert(!multiple && elapsed == 0);
+  first.lastScoreChangeMs = 9000; // Even a score correction must stay off screen.
+  show(9100, 1);
+  show(31000, 1);
+  show(40000, 1, true);
+  show(41000, 0, false, first.key); // Pinning a halftime score is still allowed.
+  show(42000, 1);
+  assert(!multiple && rotation.cycle.size() == 1);
+
+  second.state = GS_FINAL;
+  second.wentFinalMs = 43000;
+  show(43000, 2);
+  assert(multiple && rotation.cycle.size() == 3 && elapsed == 0);
+  show(50000, 3);
+  show(57000, 4);
+  show(64000, 2); // One pass through every active game, including marquee games.
+  first.state = GS_LIVE;
+  first.isHalftime = false;
+  first.period = 3;
+  strcpy(first.statusText, "Q3 14:59");
+  show(64100, 0);
+  assert(elapsed == 0);
+  show(64200, 0);
+
+  // A quarter break also hands off, even with the other favorite in timeout.
+  first.state = GS_BREAK;
+  strcpy(first.statusText, "END Q3");
+  second.state = GS_LIVE;
+  second.inTimeout = true;
+  show(65000, 1);
+  assert(!multiple);
+  second.state = GS_BREAK;
+  show(66000, 2);
+  assert(rotation.cycle.size() == 3);
+  second.state = GS_LIVE;
+  show(67000, 1);
+  assert(!multiple);
+  printf("[PASS] active favorite, halftime and quarter breaks, full live pass and resumption\n");
 }
 
 static void testFullBoardPass() {
@@ -583,54 +706,70 @@ static void testTieredPrioritiesAndLiveRegimes() {
   assert(rotHeavy.current(heavyLive, 50000, 7000, out, el, &multi, true, &dw, nullptr, nflFirst, false, wallToday));
   assert(strEq(out.key, "3:liveHigh"));
 
-  // 3. Multiple big live games:
-  // 3a. Favorite + Primetime NFL -> 50/50 split (equal dwell).
-  std::vector<GameInfo> favAndNfl;
-  favAndNfl.push_back(mk("2:favLive", L_CBB, GS_LIVE, true, false, wallToday, 1700));
-  favAndNfl.push_back(mk("0:snf", L_NFL, GS_LIVE, false, true, wallToday, 1550));
-  RotationEngine rotEq;
-  uint32_t d1 = 0, d2 = 0;
-  assert(rotEq.current(favAndNfl, 1000, 7000, out, el, &multi, false, &d1, nullptr, nflFirst, false, wallToday));
-  assert(strEq(out.key, "2:favLive"));
-  assert(rotEq.current(favAndNfl, 9000, 7000, out, el, &multi, true, &d2, nullptr, nflFirst, false, wallToday));
-  assert(strEq(out.key, "0:snf"));
-  assert(d1 == d2 && d1 == 21000UL);
+  // Even a ranked WBB thriller with a new score cannot interrupt a favorite.
+  GamePriority rules;
+  GameInfo favorite = mk("2:favLive", L_CBB, GS_LIVE, true, false, wallToday, 1700);
+  GameInfo ranked = mk("3:ranked", L_WCBB, GS_LIVE, false, true, wallToday, 3000);
+  ranked.awayRank = 2;
+  ranked.homeRank = 6;
+  ranked.period = 4;
+  ranked.clockSec = 45;
+  ranked.awayScore = 71;
+  ranked.homeScore = 70;
+  ranked.isCrunchTime = true;
+  GameInfo night = mk("0:snf", L_NFL, GS_LIVE, false, true, wallToday + 9*3600, 1550);
+  GameInfo playoff = mk("0:day", L_NFL, GS_LIVE, false, true, wallToday + 4*3600, 1600);
+  strcpy(playoff.broadcast, "NBC");
+  assert(isPrimetimeNfl(night) && !isPrimetimeNfl(playoff));
+  assert(higherPriority(favorite, ranked));
+  std::vector<GameInfo> mixed = {ranked, playoff, favorite, night};
+  RotationEngine rotation;
+  auto show = [&](uint32_t now, bool advance = false) {
+    assert(rotation.current(mixed, now, 7000, out, el, &multi, advance, &dw, nullptr, nflFirst,
+                            false, wallToday, false, rules));
+    return out.key;
+  };
+  assert(strEq(show(1000), favorite.key) && !multi);
+  mixed[0].lastScoreChangeMs = 7800;
+  assert(strEq(show(8000), favorite.key) && !multi);
+  assert(strEq(show(30000, true), favorite.key) && !multi);
+  rules.shareNfl = true;
+  assert(strEq(show(31000, true), night.key) && multi && dw == 21000);
+  assert(strEq(show(32000, true), favorite.key) && dw == 21000);
+  assert(rotation.cycle.size() == 2);
+  rules.boost[L_NFL] = false; // independent of the shared night-game option
+  assert(strEq(show(33000, true), night.key));
+  GameInfo halftime = mk("1:half", L_CFB, GS_BREAK, true, false, wallToday);
+  mixed.push_back(halftime);
+  assert(strEq(show(33100), favorite.key) && !multi);
+  mixed[2].state = GS_FINAL;
+  show(33200);
+  assert(rotation.cycle.size() == 3); // night game, ranked WBB and daytime playoff
+  mixed[2].state = GS_LIVE;
+  assert(strEq(show(33300), favorite.key) && !multi);
+  mixed.pop_back();
+  rules.shareNfl = false;
+  assert(strEq(show(34000), favorite.key) && !multi);
+  mixed[2].state = GS_FINAL;
+  assert(strEq(show(35000), ranked.key) && !multi);
+  rules.boost[L_WCBB] = false;
+  show(36000);
+  assert(rotation.cycle.size() == 3 && dw == 7000);
+  assert(RotationEngine::hasLiveImportant({ranked})); // OTA safety is independent
+  mixed[0].isFavorite = true;
+  assert(strEq(show(37000), ranked.key) && !multi);
 
-  // 3b. Favorite + non-NFL marquee (Top-25 vs Top-25) -> Favorite dominates (~28s vs ~7s).
-  std::vector<GameInfo> favAndTop25;
-  favAndTop25.push_back(mk("2:favLive", L_CBB, GS_LIVE, true, false, wallToday, 1700));
-  favAndTop25.push_back(mk("2:top25", L_CBB, GS_LIVE, false, true, wallToday, 1500));
-  RotationEngine rotDom;
-  assert(rotDom.current(favAndTop25, 1000, 7000, out, el, &multi, false, &d1, nullptr, nflFirst, false, wallToday));
-  assert(strEq(out.key, "2:favLive"));
-  assert(rotDom.current(favAndTop25, 9000, 7000, out, el, &multi, true, &d2, nullptr, nflFirst, false, wallToday));
-  assert(strEq(out.key, "2:top25"));
-  assert(d1 >= 26000UL && d2 <= 7000UL);
+  // With no favorites, enabled leagues still get a close-finish check.
+  mixed = {playoff, ranked};
+  rules.boost[L_NFL] = true;
+  mixed[1].isPrimetime = false;
+  assert(strEq(show(38000), playoff.key) && !multi);
+  rules.boost[L_WCBB] = true;
+  assert(strEq(show(39000, true), ranked.key) && multi && dw == 6000);
+  mixed[0].isCrunchTime = true;
+  assert(strEq(show(40000), playoff.key) && !multi);
 
-  // 4. Late-game thriller peek: <=2m left, 1-possession non-featured game briefly pops up (~6s),
-  //    UNLESS the active big game is also in crunch time!
-  std::vector<GameInfo> thrillerGames;
-  GameInfo bigFav = mk("2:favLive", L_CBB, GS_LIVE, true, false, wallToday, 1700);
-  bigFav.period = 1;
-  bigFav.clockSec = 600;
-  GameInfo thriller = mk("2:thriller", L_CBB, GS_LIVE, false, false, wallToday, 1400);
-  thriller.period = 2;
-  thriller.clockSec = 45;
-  thriller.awayScore = 71;
-  thriller.homeScore = 70;
-  thriller.isCrunchTime = true;
-  thrillerGames.push_back(bigFav);
-  thrillerGames.push_back(thriller);
-  RotationEngine rotThrill;
-  assert(rotThrill.current(thrillerGames, 1000, 7000, out, el, &multi, false, &d1, nullptr, nflFirst, false, wallToday));
-  assert(multi == true && strEq(out.key, "2:favLive"));
-  assert(rotThrill.current(thrillerGames, 9000, 7000, out, el, &multi, true, &d2, nullptr, nflFirst, false, wallToday));
-  assert(strEq(out.key, "2:thriller") && d2 == 6000UL);
-  // Now put bigFav in crunch time too -> thriller must NOT interrupt!
-  thrillerGames[0].isCrunchTime = true;
-  assert(rotThrill.current(thrillerGames, 16000, 7000, out, el, &multi, false, &d1, nullptr, nflFirst, false, wallToday));
-  assert(multi == false && strEq(out.key, "2:favLive"));
-
+  uint32_t d1 = 0;
   // 5. Previous-day finals clear once today's games start (both Favorite and non-favorite finals):
   time_t yestNight = wallToday - 16 * 3600;
   std::vector<GameInfo> prevFinGames;
@@ -653,7 +792,7 @@ static void testTieredPrioritiesAndLiveRegimes() {
   assert(multi && strEq(out.key, "3:todayFavPre"));
   assert(rotStarted.cycle.size() == 2);
 
-  printf("[PASS] 4-tier idle, live-only rotation, fav/NFL/marquee splits, thriller peek & prev-day final clear\n");
+  printf("[PASS] idle order, favorites, NFL opt-in, league boosts, close finishes and final clearing\n");
 }
 
 static void testTeamStripes() {
@@ -965,12 +1104,14 @@ static void testCfbMarqueeRule() {
 
 int main() {
   testBoundedFeed();
+  testBootFetchOrder();
   testOtaTriggers();
   testReleaseRules();
   testFootballPlayClock();
   testQuarterBreaks();
   testCfbMarqueeRule();
   testMemoryGuardsAndLeagueOrder();
+  testFavoriteIntermissions();
   testRotationAcrossRefreshes();
   testFullBoardPass();
   testLiveOnlyTransitions();

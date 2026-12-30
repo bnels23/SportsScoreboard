@@ -42,6 +42,11 @@ const leagues={
   pga:'PGA Tour'
 }
 const teamLeagues=Object.keys(leagues).filter(k=>k!=='pga')
+const featuredGames={
+  nfl:'Primetime and playoffs',cfb:'Ranked matchups, bowls and playoffs',
+  cbb:'Ranked matchups and tournaments',wcbb:'Ranked matchups and tournaments',
+  wnba:'Playoffs',mlb:'Playoffs',nba:'Playoffs',nhl:'Playoffs',pga:'Majors and featured events'
+}
 const zones=['Eastern','Central','Mountain','Arizona (no daylight saving)','Pacific','Alaska','Hawaii']
 
 let order=Object.keys(leagues)
@@ -93,7 +98,17 @@ const contents=[
   </details>`,
 
   // 2 leagues
-  `<div id="order"></div>
+  `<details id="gamePriority">
+    <summary>Game priority ${icon(7,18)}</summary>
+    <p>Live favorites come first. You can let NFL primetime games rotate with them.</p>
+    ${toggle('shareNfl','Include NFL primetime')}
+    <fieldset>
+      <legend>After favorites</legend>
+      <p>Choose which games get extra time when favorites are off. Unchecked leagues rotate normally.</p>
+      ${Object.keys(leagues).map(k=>toggle('boost_'+k,leagues[k]+'<small>'+featuredGames[k]+'</small>',true)).join('')}
+    </fieldset>
+  </details>
+  <div id="order"></div>
   <p id="clock"></p>
   <details class="details-sep"><summary>College coverage & conferences ${icon(7,18)}</summary>
     <label>Game coverage<select id="collegeScope">${options(['Power 4 / Power 5 + Top 25','Top 25 + favorites only'])}</select></label>
@@ -301,6 +316,7 @@ function describeChanges(){
   if(v.hostname!==bv.hostname)changed.add('Board name')
   if(v.autoRemoteSync!==bv.autoRemoteSync)changed.add('Auto updates')
   if(JSON.stringify(cur.broadcastSync)!==JSON.stringify(base.broadcastSync))changed.add('Broadcast sync')
+  if(v.shareNfl!==bv.shareNfl||Object.keys(leagues).some(k=>v['boost_'+k]!==bv['boost_'+k]))changed.add('Game priority')
   if(v.collegeScope!==bv.collegeScope||Object.keys(v).some(k=>k.startsWith('pc_')&&v[k]!==bv[k])||JSON.stringify(cur.order)!==JSON.stringify(base.order)||JSON.stringify(cur.enabled)!==JSON.stringify(base.enabled))changed.add('Leagues')
   if(JSON.stringify(cur.favs)!==JSON.stringify(base.favs))changed.add('Favorite teams')
   const list=[...changed]
@@ -339,7 +355,7 @@ function showOrder(){
 
 function clockHint(){
   $('clock').textContent=enabled.size?'':'Clock only'
-  $('pgaPriority').hidden=!enabled.has('pga')
+  $('pgaPriority').hidden=!enabled.has('pga')||!$('boost_pga').checked
 }
 
 function favorites(){
@@ -429,6 +445,7 @@ document.querySelector('main').oninput=e=>{
   if(id==='fq'||id==='fl')return hits()
   if(['ml','fid','fab'].includes(id))return
   if(id.startsWith('lg_')){enabled[el.checked?'add':'delete'](id.slice(3));clockHint()}
+  if(id==='boost_pga')clockHint()
   sync();edit()
 }
 

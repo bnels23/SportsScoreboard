@@ -5,6 +5,7 @@
 #include <esp_system.h>
 #include "Config.h"
 #include "BroadcastJson.h"
+#include "PriorityJson.h"
 #include "WifiProfiles.h"
 
 inline int leagueFromKey(const char* k) {
@@ -91,6 +92,7 @@ inline void settingsToJson(const Settings& s, JsonDocument& d) {
   d["tz"] = s.tzPosix;
   d["autoRemoteSync"] = s.autoRemoteSync;
   writeBroadcastSync(d["broadcastSync"].to<JsonObject>(), s.broadcastSync);
+  writeGamePriority(d["gamePriority"].to<JsonObject>(), s.gamePriority);
   JsonObject l = d["leagues"].to<JsonObject>();
   for (int i = 0; i < L_COUNT; i++) l[leagueInfo(i).key] = s.leagueOn[i];
   {
@@ -111,6 +113,7 @@ inline void settingsToJson(const Settings& s, JsonDocument& d) {
 
 // remote=true: only the fields accepted from GitHub (never wifi).
 inline bool settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
+  if (!remote && !readGamePriority(d["gamePriority"], s.gamePriority)) return false;
   if (d["configVersion"].is<int>() && !remote) s.configVersion = d["configVersion"];
   if (d["userCustomized"].is<bool>() && !remote) s.userCustomized = d["userCustomized"];
   if (d["brightness"].is<int>()) s.brightness = constrain((int)d["brightness"], MIN_BRIGHTNESS, MAX_BRIGHTNESS);

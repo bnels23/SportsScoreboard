@@ -9,8 +9,10 @@ An ESP32-powered live sports scoreboard for a **64×32 RGB HUB75 LED matrix** (w
 - **9 selectable leagues** include NFL, College Football (CFB), Men's College Basketball (MBB), Women's College Basketball (WBB), WNBA, MLB, NBA, NHL and PGA Tour. Each can be enabled and reordered independently.
 - **PGA Tour** starts off. Open **Leagues → PGA Tour → Save all** to show the three leaders, tournament totals and holes completed. Majors get the most display time, other featured events get extra time and regular tournaments use the normal rotation. [Tournament priorities and scoring](docs/ROTATION_AND_API.md#pga-tour)
 - **Live-only rotation**
-  - While any game is in progress, the display cycles only through live games, including breaks and delays. Scheduled games join when the feed marks them live. Finished games leave as soon as their final status is released, including any broadcast delay. The portal still lists the full schedule and supports manual pins.
-  - Favorite teams and Primetime/Playoff NFL or Top-25 marquee matchups automatically take priority when live (with 50/50 favorite + Primetime NFL splits, ~75–80% favorite dominance over other marquee games, halftime/break peeks, and brief final-2-minute thriller peeks).
+  - Startup checks favorites in league order. Every confirmed live favorite joins as soon as its scoreboard is ready. Your broadcast delay still applies while the rest of the schedule loads.
+  - While any game is in progress, the display cycles only through live games. Halftime and end-of-period scores sit out while another game is playing. Finished games leave as soon as their final status is released, including any broadcast delay. The portal still lists the full schedule and supports manual pins.
+  - Live favorites come first. **Settings → Leagues → Game priority** lets you include NFL primetime with favorites and choose which leagues get extra time after favorites. Ranked matchups, playoffs and golf majors cannot interrupt a playing favorite.
+  - When a favorite takes a break, the board stays with the other playing favorites. If none are playing, it rotates through all other active games until a favorite returns.
   - Non-live slates run one clean date-aware pass in 4 tiers (favorites today/finals → other leagues today/finals in your league order → favorites later this week → other leagues later this week).
   - Previous-day finals clear automatically once the next day's games begin.
 - **Conference-Aware College Coverage:** College favorites automatically pull from their conference scoreboard so mid-major / non-Top-25 teams stay live even when ESPN's default Top-25 scoreboard omits them. Optional Power 4/5 coverage and preferred conference boosts are configurable per board.
@@ -51,7 +53,7 @@ python -m platformio run -e esp32_hub75 -t upload
 1. On first boot (or if saved WiFi is unreachable), the display cycles `SETUP WIFI`, `JOIN SCOREBOARD SETUP`, a unique 8-character password, and `OPEN 192.168.4.1`.
 2. Join the **`Scoreboard-Setup`** WiFi network from your phone or laptop using the password shown on the display.
 3. Open `http://192.168.4.1` (captive portal opens automatically on most phones), pick your WiFi network, enter the password, and click **Save & connect**.
-4. Once connected, the board briefly displays its IP address on the splash screen and starts mDNS at **`http://scoreboard.local`** (or `http://<custom-hostname>.local` if renamed).
+4. Once connected, the board shows its IP address on the animated splash screen until the first game is ready. If there are no games, it shows the clock. You can also reach the board at **`http://scoreboard.local`** (or `http://<custom-hostname>.local` if renamed).
    The dashboard allows edits without a pairing code. Use a trusted network where everyone who can reach the board may change its settings.
 
 5. **Add a location** — Open **Settings → WiFi & board name → Add WiFi network** or hold BOOT for five seconds and release. Repeat steps 2–3. The board remembers up to eight networks, tries the most recent first, and returns to setup if none connect. It retries after five minutes. A failed password leaves working credentials intact. When full, forget an inactive network before adding another.

@@ -139,9 +139,14 @@ static void testRotation(const std::vector<GameInfo>& games) {
   auto split=slots({major,featured});
   assert(split.first>split.second);
   team.isFavorite=true;
-  assert(slots({team,major}).first==slots({team,major}).second);
-  assert(slots({team,featured}).first>slots({team,featured}).second);
   RotationEngine rotation;
+  assert(rotation.current({major,featured,team}, 0,7000,out,elapsed));
+  assert(rotation.cycle.size()==1 && out.isFavorite);
+  GamePriority rules;
+  rules.boost[L_PGA]=false;
+  assert(Golf::priority(major,false)==ordinary.priority);
+  assert(rotation.current({major,ordinary}, 1,7000,out,elapsed,nullptr,false,&dwell,nullptr,nullptr,false,0,false,rules));
+  assert(rotation.cycle.size()==2 && dwell==7000);
   assert(rotation.current({team,ordinary}, 1,7000,out,elapsed,nullptr,false,&dwell,ordinary.key));
   assert(strEq(out.key,ordinary.key));
   auto better=major;
@@ -162,7 +167,8 @@ static void testRotation(const std::vector<GameInfo>& games) {
   auto delayed=major;
   delayed.state=GS_BREAK;
   assert(!holdRegression(delayed,major));
-  assert(slots({team,delayed}).first>slots({team,delayed}).second);
+  assert(rotation.current({team,delayed},7000,7000,out,elapsed));
+  assert(rotation.cycle.size()==1 && out.isFavorite);
 }
 
 static void testSync(const std::vector<GameInfo>& samples) {

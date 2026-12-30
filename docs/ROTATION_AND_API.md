@@ -2,13 +2,17 @@
 
 ## Game Rotation Priority Rules
 
-`RotationEngine` (`include/RotationEngine.h`) evaluates the scores on every frame. **While any game is underway, only games in progress appear in automatic rotation.** Halftime, breaks and delays count as in progress. If just one game is underway, it stays on screen. The Games list still shows upcoming games and finals for browsing and manual pinning.
+`RotationEngine` (`include/RotationEngine.h`) evaluates the scores on every frame. **While any game is underway, only games in progress appear in automatic rotation.** Games at halftime or between periods sit out while other games are playing. If every game is on a break, the board keeps showing scores from those games. The Games list still shows all available games for browsing and manual pinning.
 
 **Time per game** sets the normal display interval, including when only two or three regular live games are rotating. Small idle schedules and featured breaks can hold games longer. Pins, featured games, fresh finals and late-game peeks follow the special rules below.
 
 ### Startup and refreshes
 
-The first poll starts tracking live games. The board displays **LOADING SCORES** while the full sweep checks favorites and conference schedules. If the sweep fails and the first poll found games, rotation starts with the available scores. A successful retry keeps the current game and its timer.
+The animated **SPORTS BOARD** splash stays on screen until the first game is ready, including any broadcast delay. The first game gets its full turn starting when it appears. If the search finishes with no games, the board shows the idle clock.
+
+The board checks favorites in league order, including every favorite college conference. Within a college league, it checks conferences in the order of your saved teams. Each playing favorite joins the rotation as soon as its scoreboard is verified. NFL primetime games can join this group if you enable that option. The current game keeps its turn while the rest of the schedule loads.
+
+Without a confirmed live game in that group, the board waits for team and conference schedules before choosing the first game. You can still pin a game. If discovery fails after games have loaded, rotation uses the available scores and keeps the current turn when the retry succeeds.
 
 Scheduled games become eligible when ESPN reports live play. The board keeps checking league and conference schedules near game time. A game leaves live rotation when its final status reaches the display, after any broadcast delay. The first live start and the last finish each start a new pass so time spent on a schedule card never counts against that game's first live turn.
 
@@ -17,11 +21,13 @@ The board remembers which games it has shown in the current pass by event key. W
 ### Case 0: Manual Pin Override
 - If a game is pinned from the Web Portal (`POST /api/pin`), it stays locked on screen until unpinned, manually skipped (`Next game`), or the game leaves the board.
 
-### What Counts as a "Featured / Marquee" Game?
-A game is **featured** (`isFeatured`) if it is either:
-- **Favorite team** (any team added in your Web Portal Favorites list), or
-- **Marquee game** (`isPrimetime`):
-  - **NFL:** Primetime games (TNF, SNF, MNF, standalone national windows, `PRIME`/`NBC`/`ESPN`/`ABC`/etc.) and all NFL Playoffs.
+### Game priority
+
+Open **Settings → Leagues → Game priority**. Live favorites get the first group. **Include NFL primetime** lets NFL night games join that group and defaults to off. The board uses scheduled kickoff from 23:00 through 03:59 UTC to identify NFL night games. A daytime playoff or holiday broadcast cannot share favorite time.
+
+**After favorites** controls extra time for each league. Clearing a checkbox keeps that sport in the ordinary rotation, disables close-finish peeks for that league and leaves its favorite teams, rankings and coverage intact. These options start enabled and are saved separately from league order and coverage. The following matchups qualify for extra time when enabled.
+
+  - **NFL** includes primetime and playoffs.
   - **CFB:** CFP/Playoff/Championship games, nationally broadcast Top-25 vs. Top-25 matchups, and nationally broadcast primetime ranked games.
   - **MBB / WBB:** Any **Top-25 vs. Top-25** matchup, plus NCAA Tournament / March Madness games.
   - **WNBA / MLB / NBA / NHL:** Postseason / playoff games.
@@ -41,20 +47,22 @@ The firmware assigns priority by tournament name in [Golf.h](../include/Golf.h).
 | Featured | The Players, recognized Signature Events, FedExCup Playoffs, Ryder Cup and Presidents Cup | 21 seconds |
 | Regular | Other tournaments, including opposite-field events | Normal live rotation |
 
-With a live favorite, a major shares time evenly and a featured tournament gets shorter checks. When golf is the only featured event, ordinary live games still get turns throughout the day. A pin takes precedence. New sponsor names may require updating the name list.
+Golf waits while a favorite is playing. When golf is the only featured event, ordinary live games still get turns throughout the day. A pin takes precedence. New sponsor names may require updating the name list.
 
 The board requests ESPN's PGA scoreboard for today through tomorrow in one sweep. It reuses a live result for at least 45 seconds and skips the fast team-game endpoint even when pinned. The actual interval depends on the rest of the schedule and network conditions. A quiet week can return an empty board.
 
-### Mode 1: Solo Featured Live Game
-- A solo featured team game stays locked on screen during active play and timeouts, subject to the thriller peek below.
-- A visible game entering a break gets a fresh display interval. If the feed advances directly to the next quarter at its full starting clock, the board shows the latest score with **END Q1**, **HALF** or **END Q3**. This requires a previous observation of the preceding quarter. The live clock returns as soon as the clock moves or football play data shows that play has resumed.
-- During a break, the board checks up to three other live games before returning to the featured game. If none are live, the featured game stays on screen.
-- **Final-2-Minute Thriller Peek:** If another live game is in the **final 2:00 of regulation or OT** and within **1 possession** (≤7 pts football, ≤3 pts basketball, ≤1 goal hockey), the board briefly peeks at it (~6s) unless the featured game itself is in crunch time.
+### Halftime and end of period
 
-### Mode 2: Multiple Featured Live Games
-- Two favorites, or a favorite and a primetime or playoff NFL game, share time evenly during active play. An off-screen score can bring a featured game forward after six seconds on the current game. With three or more cards, this applies only to featured games still waiting for a turn in the current pass.
-- **Favorite + Other Marquee (e.g., Top-25 vs. Top-25):** Favorite dominates (**~75–80%**) with periodic quick checks to the marquee game.
-- **Multiple Non-Favorite Marquee Games:** Alternate evenly with extra dwell for **Crunch Time** and **Upset Alert** games, preferring active play over paused/break games.
+- The switch takes effect when the break reaches the display, including any broadcast delay. **Next game** skips games at intermission. A manual pin can still show their scores.
+- When a favorite takes a break, only the other playing favorites rotate. A lone playing favorite stays on screen even if another sport has a marquee matchup or a close finish.
+- Once the last playing favorite goes final or takes a break, all other active games get turns in priority order. The board continues checking the favorites and returns when play resumes.
+- If the feed jumps to a new quarter at its full starting clock, the board keeps the updated score and labels it **END Q1**, **HALF** or **END Q3** until the clock moves or play data confirms a restart. This requires a previous observation of the preceding quarter. Timeouts still count as live play.
+
+### Mode 1: Live favorites
+One playing favorite stays on screen even through timeouts. Multiple favorites share time evenly during play. The optional NFL primetime setting adds night games to this rotation, subject to the intermission rules above. Score changes can bring another game in the same group forward after six seconds. **Next game** also stays within the group.
+
+### Mode 2: Other featured live games
+When the first group is empty, enabled marquee games take priority. A close finish or upset can earn extra time. A game within one possession in the final two minutes or overtime can get a six-second turn if the featured game is outside crunch time. This never interrupts the favorites group.
 
 ### Mode 3: Regular Live Games Only (No Featured Game Live)
 - All regular games in progress rotate in priority order. Close finishes and upset alerts move up, and late blowouts move down. **Next game** stays within the live rotation. Upcoming games and finals wait for idle rotation, including favorites.
@@ -78,7 +86,7 @@ Open **Settings → Broadcast sync**. Automatic uses the first station ESPN list
 
 Use **−** or **+** to adjust one second at a time. Tap a station to edit its sport, station or delay, or to remove the rule. **Add rule** accepts any of the nine leagues and a station, including **Any station**. Specific station and sport pairs take priority over station defaults, then sport defaults, then a rule for all games. A zero-second rule overrides broader rules. The order of the list has no effect. **Custom** sets a single delay for every game. **Off** releases any waiting updates immediately when saved. Both retain the automatic rules. Use **Save all** to apply changes or **Undo all** to discard them.
 
-The board delays score, status, clock, possession, score flashes and the live-to-final transition together. The Games list uses the same public scores. A new live game shows **SYNCING** until the first delayed update is ready. Increasing the delay holds the current score until the next eligible update. Decreasing it can skip forward. Games first discovered as completed show their final score immediately.
+The board delays score, status, clock, possession, score flashes and the live-to-final transition together. The Games list uses the same public scores. The splash covers the first game's broadcast delay at startup. Later live games show **SYNCING** until their first delayed update is ready. Increasing the delay holds the current score until the next eligible update. Decreasing it can skip forward. Games first discovered as completed show their final score immediately.
 
 The local `broadcastSync` setting contains `mode` (`auto`, `custom` or `off`), `seconds` for Custom and up to 20 unique `[station, sport, seconds]` rules. Delays are whole seconds from 0 to 60. Use the normalized `broadcast` code from the games endpoint and the settings league key, or `*` to match any. Omit the entire setting to keep existing values. New boards and older saved settings start on Automatic.
 
@@ -134,6 +142,10 @@ State includes target, uptimeSec, ready, mode, fetchAgeSec and sweepAgeSec. A ne
   "hostname": "scoreboard",
   "tz": "CST6CDT,M3.2.0,M11.1.0",
   "autoRemoteSync": true,
+  "gamePriority": {
+    "shareNfl": false,
+    "boost": {"nfl": true, "cfb": true, "cbb": true, "wcbb": true, "wnba": true, "mlb": true, "nba": true, "nhl": true, "pga": true}
+  },
   "broadcastSync": {
     "mode": "auto",
     "seconds": 15,
@@ -158,5 +170,6 @@ State includes target, uptimeSec, ready, mode, fetchAgeSec and sweepAgeSec. A ne
 }
 ```
 
+- `gamePriority` accepts partial boolean settings. For example, `{"gamePriority":{"boost":{"wcbb":false}}}` disables WBB highlights and preserves every other selection. The Games API's `primetime` field describes the matchup independently of these settings.
 - `collegeScope`: `1` = Power 4/5 + Top 25 + Favorites, `0` = Top 25 + Favorites only.
 - `prefConfMask`: bitmask (`1` = Big 12, `2` = Big Ten, `4` = SEC, `8` = ACC, `16` = Big East) to sort preferred conferences to the front of college slates.

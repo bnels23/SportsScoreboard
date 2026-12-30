@@ -3,6 +3,7 @@
 #define ENABLE_SERIAL_STREAM 0
 #include "BroadcastSync.h"
 #include "BroadcastJson.h"
+#include "PriorityJson.h"
 #include "DisplayRenderer.h"
 #include "RotationEngine.h"
 #include "ReleaseRules.h"
@@ -22,6 +23,29 @@ static GameInfo live(const char* key, LeagueId league = L_WCBB, const char* stat
   g.possessionSide = 1;
   g.priority = 1200;
   return g;
+}
+
+static void gamePrioritySettings() {
+  GamePriority rules;
+  JsonDocument doc;
+  auto apply = [&](const char* json) {
+    assert(!deserializeJson(doc, json));
+    return readGamePriority(doc.as<JsonVariantConst>()["gamePriority"], rules);
+  };
+  assert(apply("{}") && !rules.shareNfl);
+  for (bool enabled : rules.boost) assert(enabled);
+  assert(apply(R"({"gamePriority":{"boost":{"wcbb":false}}})"));
+  assert(apply(R"({"gamePriority":{"shareNfl":true}})"));
+  assert(rules.shareNfl && rules.boost[L_CBB] && !rules.boost[L_WCBB]);
+  assert(!apply(R"({"gamePriority":{"shareNfl":false,"boost":{"nba":0}}})"));
+  assert(!apply(R"({"gamePriority":{"boost":{"bogus":true}}})"));
+  assert(!apply(R"({"gamePriority":{"shareNfl":"true"}})"));
+  assert(!apply(R"({"gamePriority":null})"));
+  assert(rules.shareNfl && rules.boost[L_NBA]);
+  doc.clear();
+  writeGamePriority(doc.to<JsonObject>(), rules);
+  GamePriority restored;
+  assert(readGamePriority(doc.as<JsonVariantConst>(), restored) && !(rules != restored));
 }
 
 static void settings() {
@@ -256,19 +280,26 @@ static void quarterTransition(uint32_t delayMs) {
     assert(strEq(out.statusText, "Q1 0:03") && out.awayScore == 7);
   }
   if (delayMs) display(41000 + delayMs);
-  assert(strEq(out.key, first.key) && out.awayScore == 10 && out.homeScore == 10);
-  assert(out.state == GS_BREAK && strEq(out.statusText, "END Q1") && elapsed == 0);
+  assert(strEq(out.key, other.key) && elapsed == 0 && rotation.cycle.size() == 1);
+  // The portal retains the quarter-end score for a manual pin. The automatic
+  // rotation leaves it out as soon as the broadcast delay expires.
+  assert(board[1].awayScore == 10 && board[1].homeScore == 10);
+  assert(board[1].state == GS_BREAK && strEq(board[1].statusText, "END Q1"));
   display(44000 + delayMs);
-  assert(strEq(out.statusText, "END Q1") && elapsed == 3000);
+  assert(strEq(out.key, other.key) && elapsed == 3000);
   display(45000 + delayMs, true);
-  assert(strEq(out.key, other.key));  // Manual Next still works during a break.
+  assert(strEq(out.key, other.key));  // Next also skips the break.
   GameInfo resumed = opening;
   resumed.clockSec = 899;
   strcpy(resumed.statusText, "Q2 14:59");
   normalizeQuarterBreak(buffer.latest(board[1], 1), resumed);
   buffer.focus(board, 1, resumed, s, 60000);
+  if (delayMs) {
+    display(60000 + delayMs - 1);
+    assert(strEq(out.key, other.key));
+  }
   display(60000 + delayMs);
-  assert(strEq(out.key, first.key) && strEq(out.statusText, "Q2 14:59") && out.state == GS_LIVE);
+  assert(strEq(out.key, first.key) && strEq(out.statusText, "Q2 14:59") && out.state == GS_LIVE && !elapsed);
 }
 
 static void delayedFinalLeavesRotation() {
@@ -278,23 +309,23 @@ static void delayedFinalLeavesRotation() {
   settings.seconds = 10;
   RotationEngine rotation;
   std::vector<GameInfo> board, feed = {live("3:1"), live("3:2")};
-  feed[1].isFavorite = false;  // A one-point game with 78 seconds left qualifies for a peek.
+  feed[1].isFavorite = false;  // Even a one-point finish must wait for the favorite's delayed final.
   buffer.publish(board, feed, settings, 1000);
   buffer.release(board, 11000);
   GameInfo out;
   uint32_t elapsed;
   bool multiple;
-  auto show = [&](uint32_t now, const char* expected, bool bothLive) {
+  auto show = [&](uint32_t now, const char* expected, bool expectMultiple) {
     buffer.release(board, now);
     assert(rotation.current(board, now, 10000, out, elapsed, &multiple));
-    assert(multiple == bothLive && out.state == GS_LIVE && strEq(out.key, expected));
+    assert(multiple == expectMultiple && out.state == GS_LIVE && strEq(out.key, expected));
   };
-  show(11000, "3:1", true);
+  show(11000, "3:1", false);
   feed[0].state = GS_FINAL;
   feed[0].observedMs = 12000;
   buffer.publish(board, feed, settings, 12000);
   assert(board[0].finalPending);
-  show(21999, "3:1", true);
+  show(21999, "3:1", false);
   show(22000, "3:2", false);
   assert(board[0].state == GS_FINAL && elapsed == 0);
 }
@@ -343,6 +374,85 @@ static void interruptedSweep() {
   assert(board[1].state == GS_FINAL);
 }
 
+static void startupFavorite() {
+  BoardStartup startup;
+  BroadcastBuffer buffer;
+  BroadcastSettings s;
+  RotationEngine rotation;
+  std::vector<GameInfo> board;
+  board.reserve(HARD_MAX_BOARD_GAMES);
+  auto* storage = board.data();
+  GameInfo favorite = live("3:11");
+  strcpy(favorite.eventId, "11");
+  assert(!startup.canStartLive(favorite));  // no observation
+  favorite.observedMs = 1000;
+  GameInfo other = live("0:12", L_NFL, "ABC");
+  other.isPrimetime = true;
+  other.isFavorite = false;
+  other.observedMs = 1000;
+  strcpy(other.eventId, "12");
+  assert(!startup.canStartLive(other));
+  for (auto state : {GS_PRE, GS_FINAL, GS_BREAK, GS_LIVE}) {
+    favorite.state = state;
+    assert(startup.canStartLive(favorite) == (state == GS_LIVE));
+  }
+  assert(buffer.appendNew(board, favorite, s, 1200));
+  startup.startedLive = true;
+  assert(startup.canStartLive(favorite) && !startup.canRotate());
+  assert(!buffer.appendNew(board, favorite, s, 1300));
+  GameInfo card;
+  uint32_t elapsed, dwell;
+  auto display = [&](uint32_t now, const char* pin = "", bool next = false) {
+    buffer.release(board, now);
+    return startup.canDisplay(board, pin) &&
+           rotation.current(board, now, 7000, card, elapsed, nullptr, next, &dwell, pin, nullptr,
+                            false, 0, !startup.canRotate());
+  };
+  assert(display(2000) && card.syncing && !card.homeScore);
+  // A focus poll arrives while the first sweep is still running.
+  favorite.observedMs = 5100;
+  favorite.homeScore = 64;
+  assert(buffer.refreshLive(board, {favorite}, s, 5100));
+  std::vector<GameInfo> feed = {other, favorite};
+  buffer.publish(board, feed, s, 6000);
+  startup.finishPoll(true, false, true);
+  assert(display(7000) && strEq(card.key, "3:11") && elapsed == 5000 && card.syncing);
+  assert(display(16000) && !card.syncing && card.homeScore == 61);
+  startup.finishPoll(false, true, true); // interrupted by a settings save
+  assert(display(18000) && card.homeScore == 61 && elapsed == 16000);
+  std::reverse(feed.begin(), feed.end());
+  buffer.publish(board, feed, s, 19000);
+  startup.finishPoll(true, false, true);
+  assert(display(20100) && card.homeScore == 64 && elapsed == 18100 && strEq(card.key, "3:11"));
+  assert(board.data() == storage && startup.canRotate());
+
+  // A conference-only favorite can join an already published first sweep.
+  startup = BoardStartup{};
+  startup.finishPoll(true, false, true);
+  rotation = RotationEngine{};
+  feed = {other};
+  buffer.publish(board, feed, s, 21000);
+  assert(!display(21000));
+  assert(buffer.appendNew(board, favorite, s, 22000));
+  startup.startedLive = true;
+  assert(display(22000) && strEq(card.key, "3:11"));
+  assert(display(23000, "", true) && strEq(card.key, "3:11"));
+  assert(display(23033) && strEq(card.key, "3:11") && elapsed == 33);
+  assert(display(24000, "3:11") && strEq(card.key, "3:11"));
+  favorite.state = GS_FINAL;
+  favorite.observedMs = 25000;
+  buffer.focus(board, 1, favorite, s, 25000);
+  assert(display(39999) && strEq(card.key, "3:11") && card.state == GS_LIVE);
+  assert(display(40000) && strEq(card.key, "0:12"));
+  other.state = GS_PRE;
+  feed = {other};
+  buffer.publish(board, feed, s, 41000);
+  assert(!display(41000)); // no speculative idle rotation
+  assert(display(42000, "0:12") && card.state == GS_PRE);
+  startup.finishPoll(false, false, true);
+  assert(display(43000) && startup.stage == BoardStartup::Fallback);
+}
+
 static void capacity() {
   BroadcastSettings s;
   s.mode = SyncMode::Custom;
@@ -363,6 +473,7 @@ static void capacity() {
       assert(buffer.latest(board[i], i).homeScore == int(60 + n));
     }
   }
+  assert(!buffer.appendNew(board, live("0:99"), s, 21000));
   buffer.release(board, 61000);
   for (auto& g : board) assert(!g.syncing && g.homeScore == 61);
   buffer.release(board, 79999);
@@ -374,7 +485,85 @@ static void capacity() {
   assert(board.empty());
 }
 
+static void firstVisibleTurn() {
+  BroadcastSettings delays;
+  delays.mode = SyncMode::Custom;
+  delays.seconds = 60;
+  BroadcastBuffer buffer;
+  RotationEngine rotation;
+  std::vector<GameInfo> board;
+  std::vector<GameInfo> feed = {live("3:1"), live("3:2")};
+  buffer.publish(board, feed, delays, 1000);
+  GameInfo card;
+  uint32_t elapsed, dwell;
+  bool firstGameShown = false;
+  auto visible = [&](uint32_t now) {
+    buffer.release(board, now);
+    if (!firstGameShown) rotation.slotStart = now;
+    assert(rotation.current(board, now, 7000, card, elapsed, nullptr, false, &dwell));
+    if (!firstGameShown && card.syncing) return false;
+    firstGameShown = true;
+    return true;
+  };
+  assert(!visible(1000) && strEq(card.key, "3:1"));
+  std::reverse(feed.begin(), feed.end());
+  buffer.publish(board, feed, delays, 12000);
+  for (uint32_t now : {13000U, 23000U, 45000U, 60999U}) {
+    assert(!visible(now) && strEq(card.key, "3:1"));
+  }
+  assert(visible(61000) && strEq(card.key, "3:1") && elapsed == 0 && dwell == 21000);
+  assert(visible(81999) && strEq(card.key, "3:1") && elapsed == 20999);
+  assert(visible(82000) && strEq(card.key, "3:2") && elapsed == 0);
+}
+
+static void incrementalFavorites() {
+  BoardStartup startup;
+  BroadcastBuffer buffer;
+  BroadcastSettings delays;
+  RotationEngine rotation;
+  GamePriority rules;
+  std::vector<GameInfo> board;
+  board.reserve(HARD_MAX_BOARD_GAMES);
+  auto first = live("2:1", L_CBB, "ESPN");
+  auto second = live("2:2", L_CBB, "ESPN+");
+  strcpy(first.eventId, "1");
+  strcpy(second.eventId, "2");
+  first.observedMs = 1000;
+  second.observedMs = 3000;
+  auto join = [&](GameInfo game) {
+    assert(startup.canStartLive(game, rules));
+    assert(buffer.appendNew(board, game, delays, game.observedMs));
+    startup.startedLive = true;
+  };
+  GameInfo card;
+  uint32_t elapsed;
+  bool multiple;
+  auto show = [&](uint32_t now) {
+    buffer.release(board, now);
+    assert(rotation.current(board, now, 10000, card, elapsed, &multiple, false, nullptr, nullptr,
+                            nullptr, false, 0, !startup.canRotate(), rules));
+  };
+  join(first);
+  show(1000);
+  assert(!multiple && strEq(card.key, first.key));
+  join(second);
+  show(3000);
+  assert(multiple && elapsed == 2000 && strEq(card.key, first.key));
+  assert(board[1].syncing && !board[1].homeScore);
+  assert(!buffer.appendNew(board, first, delays, 4000));
+  show(31000);
+  assert(!card.syncing && strEq(card.key, second.key) && !startup.canRotate());
+  auto feed = std::vector<GameInfo>{second, first};
+  buffer.publish(board, feed, delays, 32000);
+  startup.finishPoll(true, false, true);
+  show(32000);
+  assert(strEq(card.key, second.key) && elapsed == 1000 && board.size() == 2);
+  startup.finishPoll(true, false, true);
+  assert(!startup.canStartLive(first, rules));
+}
+
 int main() {
+  gamePrioritySettings();
   settings();
   timing();
   changes();
@@ -383,6 +572,9 @@ int main() {
   quarterTransition(10000);
   delayedFinalLeavesRotation();
   interruptedSweep();
+  startupFavorite();
+  firstVisibleTurn();
+  incrementalFavorites();
   capacity();
   printf("Broadcast sync tests passed (%u bytes of queue storage)\n", unsigned(sizeof(BroadcastBuffer)));
 }

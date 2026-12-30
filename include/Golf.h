@@ -36,9 +36,10 @@ inline GolfTier classify(const char* title) {
   return GolfTier::Regular;
 }
 
-inline int priority(const GameInfo& g) {
+inline int priority(const GameInfo& g, bool boost = true) {
   const bool live = g.state == GS_LIVE || g.state == GS_BREAK;
   int base = live ? (g.state == GS_LIVE ? 1150 : 1080) : (g.state == GS_FINAL ? 110 : 80);
+  if (!boost) return base;
   if (g.golf.tier == GolfTier::Major) return base + (live ? 525 : 240);
   if (g.golf.tier == GolfTier::Featured) return base + (live ? 450 : 180);
   return base;

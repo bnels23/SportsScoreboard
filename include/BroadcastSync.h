@@ -188,6 +188,18 @@ class BroadcastBuffer {
     release(board, now);
   }
 
+  // Add one newly discovered game to the preallocated board. Existing delayed
+  // samples keep their indices until publish() merges the completed sweep.
+  bool appendNew(std::vector<GameInfo>& board, const GameInfo& fresh, const BroadcastSettings& s, uint32_t now) {
+    if (board.size() >= HARD_MAX_BOARD_GAMES || board.size() == board.capacity()) return false;
+    for (const auto& game : board)
+      if (strEq(game.key, fresh.key)) return false;
+    board.push_back(fresh);
+    accept(board.back(), nullptr, board.size() - 1, s, now);
+    release(board, now);
+    return true;
+  }
+
   // Focus polls and interrupted sweeps may update a score, never membership
   // or order. A fast poll may have overtaken the sweep for the same game.
   bool refreshLive(std::vector<GameInfo>& board, const std::vector<GameInfo>& samples,

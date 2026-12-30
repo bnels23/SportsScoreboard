@@ -31,7 +31,7 @@ static volatile bool netRunning = false;
 static uint32_t healthySince = 0;
 RTC_NOINIT_ATTR static uint32_t setupOnce;
 static constexpr uint32_t SETUP_ONCE = 0x53534231;
-static uint32_t splashUntil = 0, bootPressStart = 0, apStartMs = 0, wifiDownSince = 0;
+static uint32_t splashStart = 0, bootPressStart = 0, apStartMs = 0, wifiDownSince = 0;
 static uint32_t wifiProfileAttemptMs = 0;
 static volatile uint32_t g_wifiStableSince = 0;
 static char g_bootIp[20] = "";
@@ -165,6 +165,18 @@ static void netTask(void*) {
   // A watchdog, crash or software restart must not override live-game protection.
   const bool powerOn = esp_reset_reason() == ESP_RST_POWERON && app().settings.autoRemoteSync;
   uint32_t nextTimeSync = millis() + 60000UL;
+  fetcher.onLiveFavorite = [&](const GameInfo& game) {
+    LockGuard lock;
+    if (g_refetch || app().settingsChanged || networkPaused() || !app().startup.canStartLive(game, app().settings.gamePriority)) return;
+    const uint32_t now = millis();
+    GameInfo first = game;
+    SportsFetcher::applyLiveTracking(first, nullptr, now);
+    if (!app().broadcasts.appendNew(app().games, first, app().settings.broadcastSync, now)) return;
+    app().startup.startedLive = true;
+    app().lastFetchMs = now;
+    app().fetchStatus = "live favorite";
+    if (!nextFastFetch) nextFastFetch = now + 3000UL;
+  };
   fetcher.serviceFocus = [&]() {
     if (g_refetch || fetcher.memoryPressure || networkPaused()) return;
     // A new pin can be the first focus game, including midway through a sweep.
@@ -176,7 +188,7 @@ static void netTask(void*) {
     {
       LockGuard g;
       copyStr(pinCopy, sizeof(pinCopy), app().pinnedGameKey);
-      auto idxs = SportsFetcher::getFocusLiveIndices(app().games, pinCopy);
+      auto idxs = fetcher.getFocusLiveIndices(app().games, pinCopy);
       focusOnly.reserve(idxs.size());
       for (int idx : idxs) focusOnly.push_back(app().broadcasts.latest(app().games[idx], idx));
     }
@@ -198,7 +210,7 @@ static void netTask(void*) {
             app().fetchStatus = String(app().partial ? "partial, " : "live, ") + (int)app().games.size() + " games";
           }
         }
-        fastMs = SportsFetcher::fastFocusPollMs(app().games, pinCopy);
+        fastMs = fetcher.fastFocusPollMs(app().games, pinCopy);
       }
       uint32_t tNow = millis();
       nextFastFetch = fastMs ? (tNow + fastMs) : 0;
@@ -300,10 +312,15 @@ static void netTask(void*) {
               app().broadcasts.refreshLive(app().games, out, app().settings.broadcastSync, millis())) {
             app().lastFetchMs = millis();
           }
-          app().partial = true;
+          // Time sync is normal during startup, not a failed scoreboard request.
+          app().partial = fetcher.lastError != "waiting for time sync";
           app().fetchStatus = fetcher.lastError.length() ? fetcher.lastError : String("error");
         }
         app().startup.finishPoll(ok, pausedAbort, !app().games.empty());
+      }
+      if (!didFullBoot && app().startup.stage == BoardStartup::Ready) {
+        fetcher.onLiveFavorite = nullptr;
+        logf("Startup discovery finished at %lu ms", (unsigned long)millis());
       }
       char pinCopy[18] = "";
       {
@@ -311,25 +328,17 @@ static void netTask(void*) {
         copyStr(pinCopy, sizeof(pinCopy), app().pinnedGameKey);
       }
       if (ok && fast) {
-        // Keep the live feed and broadcast delay current during discovery.
-        bool fastChanged = false;
-        if (!out.empty() && fetcher.pollFastFocus(out, fastChanged, pinCopy)) {
-          LockGuard g;
-          if (!g_refetch) {
-            app().broadcasts.publish(app().games, out, app().settings.broadcastSync, millis());
-            app().lastFetchMs = millis();
-            app().fetchStatus = String(app().partial ? "partial, " : "live, ") + (int)out.size() + " games";
-          }
-        }
-        nextFullFetch = millis() + 200;  // run the full poll right away in the background
-        uint32_t interval = SportsFetcher::fastFocusPollMs(out, pinCopy);
-        nextFastFetch = interval ? millis() + interval : 0;
+        // Release the full output vector before the next TLS handshake. The
+        // normal focus service refreshes only the selected games between
+        // discovery requests and preserves any existing early-game deadline.
+        nextFullFetch = millis() + 200;
+        if (!nextFastFetch && fetcher.fastFocusPollMs(out, pinCopy)) nextFastFetch = millis();
       } else {
         if (ok && !didFullBoot && !didBootRemote) nextRemote = millis() + 12000UL;
         if (ok) {
           uint32_t tNow = millis();
-          nextFullFetch = tNow + SportsFetcher::nextFullPollMs(out, pinCopy);
-          uint32_t fastMs = SportsFetcher::fastFocusPollMs(out, pinCopy);
+          nextFullFetch = tNow + fetcher.nextFullPollMs(out, pinCopy);
+          uint32_t fastMs = fetcher.fastFocusPollMs(out, pinCopy);
           nextFastFetch = fastMs ? (tNow + fastMs) : 0;
         } else if (pausedAbort) {
           // Aborted intentionally because the user opened/saved settings; resume immediately after pause expires.
@@ -377,10 +386,7 @@ void setup() {
   bool forceSetup = setupOnce == SETUP_ONCE && esp_reset_reason() == ESP_RST_SW;
   setupOnce = 0;
   bool tryStation = (testing || g_hasSavedWifi) && !forceSetup;
-  splashUntil = t0 + 1500;
-  uint32_t ipShowUntil = 0;
-  bool connected = false;
-  bool ntpStarted = false;
+  splashStart = t0;
   uint8_t profileAttempt = 0;
   uint32_t profileStarted = t0;
   if (tryStation) {
@@ -394,7 +400,7 @@ void setup() {
   const uint32_t profileWindow = profileCount > 1 ? WIFI_PROFILE_CONNECT_MS : 20000U;
   const uint32_t connectWindow = profileCount * profileWindow + (testing ? 15000U : 0U);
   while (millis() - t0 < (tryStation ? connectWindow : 2000U)) {
-    if (tryStation && !connected && WiFi.status() != WL_CONNECTED &&
+    if (tryStation && WiFi.status() != WL_CONNECTED &&
         millis() - profileStarted >= (testing ? 15000U : profileWindow)) {
       if (testing) {
         storage.clearTrial();
@@ -404,23 +410,17 @@ void setup() {
       startStation(profiles.entries[profileAttempt]);
       profileStarted = millis();
     }
-    if (tryStation && !ntpStarted && WiFi.status() == WL_CONNECTED) {
-      configTzTime(app().settings.tzPosix.c_str(), "time.google.com", "pool.ntp.org", "time.nist.gov");
-      ntpStarted = true;
-      connected = true;
-      g_wifiStableSince = millis() ? millis() : 1;
-      copyStr(g_bootIp, sizeof(g_bootIp), WiFi.localIP().toString().c_str());
-      // Briefly show the IP along the bottom of the splash screen (~2.5s) before moving to games.
-      ipShowUntil = millis() + 2500;
-    }
-    renderer.splash(millis() - t0, 1.0f, g_bootIp[0] ? g_bootIp : nullptr);
+    if (tryStation && WiFi.status() == WL_CONNECTED) break;
+    renderer.splash(millis() - t0);
     fb.flush(app().settings.brightness);
-    if (connected && (int32_t)(millis() - ipShowUntil) >= 0 && millis() > splashUntil) break;
-    if (!tryStation && millis() > splashUntil) break;
+    if (!tryStation && millis() - t0 >= 1500) break;
     delay(33);
   }
-  connected = tryStation && WiFi.status() == WL_CONNECTED;
+  const bool connected = tryStation && WiFi.status() == WL_CONNECTED;
   if (connected) {
+    configTzTime(app().settings.tzPosix.c_str(), "time.google.com", "pool.ntp.org", "time.nist.gov");
+    g_wifiStableSince = millis() ? millis() : 1;
+    copyStr(g_bootIp, sizeof(g_bootIp), WiFi.localIP().toString().c_str());
     if (testing && WiFi.SSID() == trial.ssid) {
       if (profiles.remember(trial.ssid, trial.pass) && storage.saveWifiProfiles(profiles))
         storage.clearTrial();
@@ -431,18 +431,12 @@ void setup() {
     profileCount = profiles.count;
     g_hasSavedWifi = profileCount > 0;
     wifiProfileAttemptMs = 0;
-    if (!g_wifiStableSince) g_wifiStableSince = millis() ? millis() : 1;
-    if (!g_bootIp[0]) copyStr(g_bootIp, sizeof(g_bootIp), WiFi.localIP().toString().c_str());
-  }
-
-  if (connected) {
     String host;
     {
       LockGuard g;
       host = app().settings.hostname;
     }
     logf("WiFi connected, IP %s (http://%s.local)", g_bootIp, host.c_str());
-    if (!ntpStarted) configTzTime(app().settings.tzPosix.c_str(), "time.google.com", "pool.ntp.org", "time.nist.gov");
     portal.startMdns(host);
     watchGateway();
     kickNetWatchdog();
@@ -616,10 +610,12 @@ void loop() {
   } else if (wifiDownSince && (now - wifiDownSince > 45000)) {
     renderer.message("WIFI", "OFFLINE", "RETRYING", 0xFF6644);
   } else {
+    static bool firstGameShown = false;
     bool scoresStale = false;
     GameInfo g;
     uint32_t slotElapsed = 0;
     bool have;
+    bool waitingForScore;
     bool favLive;
     bool initialFetchFailed;
     BoardStartup startup;
@@ -636,10 +632,14 @@ void loop() {
       bool resetRot = app().resetRotation;
       app().resetRotation = false;
       if (stepNext) app().pinnedGameKey[0] = '\0';
+      // Keep the chosen game in place without spending its turn behind the splash.
+      if (!firstGameShown) rotation.slotStart = now;
       have = startup.canDisplay(app().games, app().pinnedGameKey) &&
              rotation.current(app().games, now, dwell, g, slotElapsed, &hasMultiple, stepNext, &slotDwell,
-                              app().pinnedGameKey, app().settings.leagueOrder, resetRot);
-      copyStr(app().activeGameKey, sizeof(app().activeGameKey), have ? g.key : "");
+                              app().pinnedGameKey, app().settings.leagueOrder, resetRot, 0, !startup.canRotate(),
+                              app().settings.gamePriority);
+      waitingForScore = have && !firstGameShown && g.syncing;
+      copyStr(app().activeGameKey, sizeof(app().activeGameKey), have && !waitingForScore ? g.key : "");
       favLive = RotationEngine::hasLiveFavorite(app().games);
       scoresStale = have && scoresExpired(now,
           (g.state == GS_LIVE || g.state == GS_BREAK) && g.observedMs ? g.observedMs : app().lastFetchMs,
@@ -650,18 +650,20 @@ void loop() {
       renderer.blank();
     } else if (scoresStale) {
       renderer.message("SCORES", "STALE", "RETRYING", 0xFF6644);
-    } else if (have) {
+    } else if (have && !waitingForScore) {
+      if (!firstGameShown) {
+        firstGameShown = true;
+        logf("First game on display at %lu ms", (unsigned long)now);
+      }
       renderer.drawGame(g, now, slotElapsed, slotDwell, hasMultiple);
-    } else if (!RemoteUpdater::clockReady()) {
-      if (now > 10000) renderer.message("WAITING", "FOR TIME", "SYNC");
-      else renderer.splash(now, 1.0f, g_bootIp[0] ? g_bootIp : nullptr);
-    } else if (startup.canRotate()) {
+    } else if (!have && (startup.canRotate() || firstGameShown)) {
       renderer.drawIdleClock();
-    } else if (initialFetchFailed && now > 30000) {
+    } else if (!have && now - splashStart >= 60000UL && !RemoteUpdater::clockReady()) {
+      renderer.message("WAITING", "FOR TIME", "SYNC");
+    } else if (!have && initialFetchFailed && now > 30000) {
       renderer.message("NO DATA", "RETRYING");
     } else {
-      // A healthy first sweep of all eight leagues can take more than 30 seconds.
-      renderer.message("LOADING", "SCORES");
+      renderer.splash(now - splashStart, 1.0f, g_bootIp);
     }
   }
   fb.flush(brightness);

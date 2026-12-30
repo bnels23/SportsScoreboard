@@ -49,7 +49,8 @@ class DisplayRenderer {
       for (int y = 0; y < MATRIX_H; y++) {
         float ph = x * 0.085f + y * 0.055f - t;
         float w = 0.5f + 0.5f * sinf(ph * 1.9f);
-        float idx = fmodf(ph * 0.55f + 100.0f, 5.0f);
+        float idx = fmodf(ph * 0.55f, 5.0f);
+        if (idx < 0.0f) idx += 5.0f;
         uint32_t a = pal[(int)idx % 5], b = pal[((int)idx + 1) % 5];
         float f = idx - (int)idx;
         uint32_t c = blend(a, b, f);
