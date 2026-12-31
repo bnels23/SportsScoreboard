@@ -48,6 +48,7 @@ constexpr int MAX_NONFAV_GAMES = 40;
 constexpr int MAX_FAVORITE_GAMES = 12;
 constexpr int HARD_MAX_BOARD_GAMES = MAX_NONFAV_GAMES + MAX_FAVORITE_GAMES;
 constexpr int MAX_FOCUS_GAMES = 4;
+constexpr size_t MIN_LIVE_FILL_GAMES = 6;
 constexpr int HARD_MAX_KEPT_GAMES = 56;
 constexpr int CONF_POOL_MAX = 28;
 constexpr int FAV_POOL_MAX = 12;
@@ -181,6 +182,7 @@ struct GameInfo {
   uint8_t possessionSide = 0;  // 0 none, 1 away, 2 home
   bool isFavorite = false;
   bool isPrimetime = false;
+  bool isSpotlight = false;
   bool isPowerConf = false;
   bool isPreferredConf = false;
   bool isCrunchTime = false;
@@ -253,18 +255,26 @@ struct GamePriority {
   bool operator!=(const GamePriority& other) const {
     return shareNfl != other.shareNfl || memcmp(boost, other.boost, sizeof(boost)) != 0;
   }
-  // Preserve the event's intrinsic marquee flag for OTA protection and
+  // Preserve the event's intrinsic marquee/spotlight flags for OTA protection and
   // re-evaluate user choices on cached and broadcast-delayed games.
   bool top(const GameInfo& g) const {
     return g.isFavorite || (shareNfl && isPrimetimeNfl(g));
   }
+  bool marquee(const GameInfo& g) const {
+    return boost[g.league] && g.isPrimetime;
+  }
+  bool spotlight(const GameInfo& g) const {
+    return boost[g.league] && g.isSpotlight;
+  }
   bool featured(const GameInfo& g) const {
-    return top(g) || (boost[g.league] && g.isPrimetime);
+    return top(g) || marquee(g) || spotlight(g);
   }
   int rank(const GameInfo& g) const {
-    if (g.isFavorite) return 3;
-    if (top(g)) return 2;
-    return boost[g.league] && g.isPrimetime ? 1 : 0;
+    if (g.isFavorite) return 4;
+    if (top(g)) return 3;
+    if (marquee(g)) return 2;
+    if (spotlight(g)) return 1;
+    return 0;
   }
 };
 

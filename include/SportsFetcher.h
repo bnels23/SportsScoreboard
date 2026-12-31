@@ -173,15 +173,7 @@ inline void computeDramaFlags(GameInfo& g) {
   }
 }
 
-inline bool isNationalBroadcast(const char* b) {
-  if (!b || !*b) return false;
-  static const char* L[] = {"ABC", "CBS", "NBC", "FOX", "ESPN", "ESPN2", "FS1", "TNT", "TBS",
-                            "TRUTV", "BTN", "PRIME", "PEACK", "NFLX", "NFLN", "CBSSN", "ESPN+"};
-  for (auto n : L)
-    if (strcasecmp(b, n) == 0) return true;
-  return false;
-}
-inline bool isNationalBroadcast(const String& b) { return isNationalBroadcast(b.c_str()); }
+using ::isNationalBroadcast;
 
 inline bool isPrimetimeEtWindow(time_t epoch) {
   if (epoch <= 0) return false;
@@ -222,6 +214,18 @@ inline bool isMarqueeGame(const GameInfo& g, int seasonType, const char* noteHea
   if (g.league == L_WNBA || g.league == L_MLB || g.league == L_NBA || g.league == L_NHL) {
     return post;
   }
+  return false;
+}
+
+// Spotlight games (Rank 1 — below Favorites and Marquee, above ordinary live rotation):
+// CFB bowls/postseason, regular-season nationally televised ranked CFB, regular-season NFL,
+// and linear-TV postseason college basketball.
+inline bool isSpotlightGame(const GameInfo& g, int seasonType) {
+  bool post = (seasonType == 3);
+  bool nat = isNationalBroadcast(g.broadcast);
+  if (g.league == L_NFL) return true;
+  if (g.league == L_CFB) return post || ((g.awayRank > 0 || g.homeRank > 0) && nat);
+  if (g.league == L_CBB || g.league == L_WCBB) return post && nat;
   return false;
 }
 
@@ -819,6 +823,7 @@ class SportsFetcher {
     const char* noteHeadline = comp["notes"][0]["headline"] | "";
     g.isPowerConf = isPowerConfGame(g);
     g.isPrimetime = isMarqueeGame(g, seasonType, noteHeadline);
+    g.isSpotlight = isSpotlightGame(g, seasonType);
 
     if (strcmp(tstate, "pre") == 0) {
       g.state = GS_PRE;
@@ -932,9 +937,11 @@ class SportsFetcher {
     if (g.state == GS_LIVE) p += 50;
     if (g.state == GS_LIVE && !g.inTimeout) p += 20;
     if (rules.top(g)) p += live ? 1600 : 600;
-    else if (rules.featured(g)) p += live ? 450 : 180;
-    // Non-Power-4/5 unranked non-national college games fill open space after primary games.
-    if (li.college && !isPrimaryCollegeGame(g, nat)) p -= 220;
+    else if (rules.marquee(g)) p += live ? 450 : 180;
+    else if (rules.spotlight(g)) p += live ? 280 : 110;
+    // Non-Power-4/5 unranked non-national-TV college games always rank below primary
+    // live games (even blowouts) while still ordering close mid-majors ahead of others.
+    if (li.college && !isPrimaryCollegeGame(g, nat)) p -= 500;
     // A league can retain coverage, scores and rankings without promotion.
     if (!rules.boost[g.league] && !rules.top(g)) return p;
     if (g.isCrunchTime) p += 320;
@@ -1061,13 +1068,16 @@ class SportsFetcher {
   }
 
   // Returns indices of focus live games eligible for ultra-fast single-event polling:
-  // pinned live game, live favorite teams, and live marquee games.
+  // pinned live game, live favorite teams, live marquee games, and live spotlight games.
   std::vector<int> getFocusLiveIndices(const std::vector<GameInfo>& games, const char* pinnedKey = nullptr) {
     std::vector<int> feat;
-    // Keep favorites current through intermissions. Lower-tier games can
-    // wait for the normal sweep while a favorite has exclusive screen time.
+    // Keep higher focus tiers current through intermissions while letting lower tiers wait
+    // for the normal sweep when a higher tier has exclusive screen time.
     const bool topLive = std::any_of(games.begin(), games.end(), [&](const GameInfo& g) {
       return g.state == GS_LIVE && !g.finalPending && rules.top(g);
+    });
+    const bool marqueeLive = !topLive && std::any_of(games.begin(), games.end(), [&](const GameInfo& g) {
+      return g.state == GS_LIVE && !g.finalPending && rules.marquee(g);
     });
     for (int i = 0; i < (int)games.size(); i++) {
       const auto& g = games[i];
@@ -1076,9 +1086,11 @@ class SportsFetcher {
       if (g.league == L_PGA || g.finalPending || (g.state != GS_LIVE && g.state != GS_BREAK)) continue;
       if (!SportsUtil::isDigitsOnly(g.eventId)) continue;
       bool pinned = pinnedKey && pinnedKey[0] && strEq(g.key, pinnedKey);
-      if (!pinned && !(topLive ? rules.top(g) : rules.featured(g))) continue;
-      // Fast updates can reorder games between full sweeps. Keep favorites
-      // ahead of every other candidate before applying the four-game cap.
+      const bool tierEligible = topLive ? rules.top(g)
+                                        : (marqueeLive ? (rules.top(g) || rules.marquee(g)) : rules.featured(g));
+      if (!pinned && !tierEligible) continue;
+      // Fast updates can reorder games between full sweeps. Keep higher-ranked focus
+      // games ahead of lower candidates before applying the four-game cap.
       auto pos = feat.end();
       while (pos != feat.begin() && rules.rank(games[*(pos - 1)]) < rules.rank(g)) --pos;
       feat.insert(pos, i);
@@ -1133,6 +1145,7 @@ class SportsFetcher {
         copyStr(fresh.broadcast, sizeof(fresh.broadcast), old.broadcast);
       }
       if (old.isPrimetime) fresh.isPrimetime = true;
+      if (old.isSpotlight) fresh.isSpotlight = true;
       SportsUtil::computeDramaFlags(fresh);
       applyLiveTracking(fresh, &old, nowMs);
       fresh.lastFastPollMs = nowMs;
@@ -1246,22 +1259,16 @@ class SportsFetcher {
       long finalMaxAge = (g.league == L_NFL) ? (56L * 3600L) : (28L * 3600L);
       if (g.state == GS_FINAL && g.startEpoch < now - finalMaxAge) return false;
       if (g.league == L_PGA) return true;
-      // Power 4/5 scope keeps Power 4/5 + Top 25 prioritized and allows non-Power-4/5 when space allows.
-      if (s.collegeScope == 1) return true;
-      bool fav = matchesAnyFavorite(s, g);
-      const LeagueInfo& li = leagueInfo(g.league);
-      bool ranked = g.awayRank || g.homeRank;
-      bool nat = isNationalBroadcast(g.broadcast);
-      if (!fav && li.college && !ranked && !nat) return false;
-      return true;
+      return keepCollegeCandidate(g, s.collegeScope, matchesAnyFavorite(s, g),
+                                  isPinnedKey(g.key), wasLiveOrFresh(g.key));
     };
 
     bool favoritesCleared = false;
     bool earlyFocusLive = false;
     auto emitEarlyLive = [&](const GameInfo& game) {
-      if (game.league == L_PGA) return;
+      if (game.league == L_PGA || !isPrimaryGame(game)) return;
       const bool focusLive = game.state == GS_LIVE &&
-                             (rules.top(game) || (game.league == L_CFB && rules.featured(game)));
+                             (rules.top(game) || (game.league == L_CFB && rules.marquee(game)));
       if (focusLive) earlyFocusLive = true;
       if (!onLiveFocus) return;
       const bool eligibleLive = focusLive || (favoritesCleared && (game.state == GS_LIVE || game.state == GS_BREAK));
@@ -1334,12 +1341,35 @@ class SportsFetcher {
     // Deduplicating accumulator (avoids holding all + uniq + kept simultaneously in RAM).
     // Day caches are populated once per league. Keep pointers until all TLS
     // calls finish. Do not clear or resize a contributing cache before copying.
-    bool anyTodayLive = false;
+    // Track total live games (up to MIN_LIVE_FILL_GAMES) and whether any primary game is live:
+    // - Full live (>= MIN_LIVE_FILL_GAMES): strip all upcoming games & old finals from storage.
+    // - Sparse live (< MIN_LIVE_FILL_GAMES with a primary game live): keep today's primary upcoming
+    //   games from todayCache for focus break/timeout cycling while skipping yesterday/tomorrow fetches.
+    bool anyPrimaryLive = false;
+    std::vector<KeyBuf> liveKeys;
+    liveKeys.reserve(MIN_LIVE_FILL_GAMES);
+    auto noteLive = [&](const GameInfo& g) {
+      if (g.state != GS_LIVE && g.state != GS_BREAK) return;
+      if (isPrimaryGame(g) || matchesAnyFavorite(s, g)) anyPrimaryLive = true;
+      if (liveKeys.size() >= MIN_LIVE_FILL_GAMES) return;
+      for (const auto& kb : liveKeys)
+        if (strEq(kb.k, g.key)) return;
+      KeyBuf kb;
+      copyStr(kb.k, sizeof(kb.k), g.key);
+      liveKeys.push_back(kb);
+    };
+    auto fullLiveNow = [&]() -> bool {
+      return liveLeaguesOnly || liveKeys.size() >= MIN_LIVE_FILL_GAMES;
+    };
+    auto liveDayNow = [&]() -> bool {
+      return fullLiveNow() || anyPrimaryLive;
+    };
     std::vector<const GameInfo*> candidates;
     candidates.reserve(HARD_MAX_KEPT_GAMES);
     auto pushUniq = [&](const GameInfo& g) {
       if (!keepGameCandidate(g)) return;
-      if ((liveLeaguesOnly || anyTodayLive) && g.state != GS_LIVE && g.state != GS_BREAK &&
+      noteLive(g);
+      if (fullLiveNow() && g.state != GS_LIVE && g.state != GS_BREAK &&
           !wasLiveOrFresh(g.key) && !isPinnedKey(g.key)) return;
       for (const auto* u : candidates)
         if (strEq(u->key, g.key)) return;
@@ -1420,9 +1450,12 @@ class SportsFetcher {
       tc.fastSubset = (s.collegeScope == 1) && fastBootSubset && (li == L_CBB || li == L_WCBB);
       tc.nextStartEpoch = nextStart;
       tc.hadLive = false;
-      for (const auto& g : tc.games)
-        if (g.state == GS_LIVE || g.state == GS_BREAK) tc.hadLive = true;
-      if (tc.hadLive) anyTodayLive = true;
+      for (const auto& g : tc.games) {
+        if (g.state == GS_LIVE || g.state == GS_BREAK) {
+          tc.hadLive = true;
+          noteLive(g);
+        }
+      }
       return true;
     };
 
@@ -1434,7 +1467,7 @@ class SportsFetcher {
       if (fetchLeagueToday(L_CFB, true, false)) {
         haveNationalCfb = fetchedToday[L_CFB] = true;
         for (const auto& g : todayCache[L_CFB].games) {
-          if (!priorityCount || (g.state == GS_LIVE && rules.featured(g))) pushUniq(g);
+          if (!priorityCount || (g.state == GS_LIVE && rules.marquee(g))) pushUniq(g);
         }
       }
     }
@@ -1487,7 +1520,7 @@ class SportsFetcher {
           copyStr(cc->key, sizeof(cc->key), key);
         }
         updateConference(*cc, fresh, dToday, now);
-        if (cc->todayHadLive) anyTodayLive = true;
+        for (const auto& g : fresh) noteLive(g);
       }
       return covered;
     };
@@ -1504,7 +1537,7 @@ class SportsFetcher {
         }
         if (leagueInfo(li).college && checkFavoriteGroups((LeagueId)li)) continue;
         if (li == L_CFB && haveNationalCfb) continue;
-        if (fetchLeagueToday(li, true, anyTodayLive, true)) fetchedToday[li] = true;
+        if (fetchLeagueToday(li, true, fullLiveNow(), true)) fetchedToday[li] = true;
         for (const auto& g : todayCache[li].games) pushUniq(g);
       }
 
@@ -1533,13 +1566,13 @@ class SportsFetcher {
             if ((pass == 0) == isBigCollege) continue;
             if (fetchedToday[li]) continue;
             if (scoresPaused() || memoryPressure || consecHttpFails >= 3) break;
-            if (fetchLeagueToday(li, true, anyTodayLive, true)) fetchedToday[li] = true;
+            if (fetchLeagueToday(li, true, fullLiveNow(), true)) fetchedToday[li] = true;
             for (const auto& g : todayCache[li].games) pushUniq(g);
           }
         }
         const bool needD1Upgrade = s.collegeScope == 1 && (s.leagueOn[L_CBB] || s.leagueOn[L_WCBB]);
-        // If live games exist and no pre-5am yesterday or D1 upgrade is needed, boot completes in Pass 1.
-        bootComplete = !partial && anyTodayLive && tt.tm_hour >= 5 && !needD1Upgrade;
+        // If a full live slate already fills the board and no pre-5am yesterday or D1 upgrade is needed, finish in Pass 1.
+        bootComplete = !partial && fullLiveNow() && tt.tm_hour >= 5 && !needD1Upgrade;
         // Once favorites and today's fast boards are checked, the display can dismiss the splash
         // immediately while Pass 2 enriches full D1, yesterday, tomorrow & upcoming schedules.
         todayFastChecked = favoritesCleared && (!partial || !candidates.empty() || !confPool.empty());
@@ -1571,17 +1604,16 @@ class SportsFetcher {
         // Always refresh if upgrading a fast-boot Top-25 subset to full D1 or transitioning from live-only cache.
         uint32_t freshWindow = leagueHasLiveOrSoon ? 15000UL : 90000UL;
         if (li == L_PGA && leagueHasLiveOrSoon) freshWindow = 45000UL;
-        bool freshCache = tc.at != 0 && tc.date == dToday && !tc.fastSubset && (!tc.liveOnly || liveLeaguesOnly) &&
+        bool freshCache = tc.at != 0 && tc.date == dToday && !tc.fastSubset && (!tc.liveOnly || fullLiveNow()) &&
                           (nowMs - tc.at < freshWindow);
-        bool needToday = !tc.at || tc.date != dToday || tc.fastSubset || (tc.liveOnly && !liveLeaguesOnly) ||
+        bool needToday = !tc.at || tc.date != dToday || tc.fastSubset || (tc.liveOnly && !fullLiveNow()) ||
                          (!freshCache && (!liveLeaguesOnly || leagueHasLiveOrSoon || (nowMs - tc.at > 180000UL)));
 
         if (needToday) {
-          fetchLeagueToday(li, liveLeaguesOnly || anyTodayLive, liveLeaguesOnly || anyTodayLive);
+          fetchLeagueToday(li, liveDayNow(), fullLiveNow());
         }
-        if (tc.hadLive) anyTodayLive = true;
         for (const auto& g : tc.games) {
-          if (g.state == GS_FINAL && isTodayLocal(g.startEpoch)) todayHasFinal = true;
+          if (g.state == GS_FINAL && isPrimaryGame(g) && isTodayLocal(g.startEpoch)) todayHasFinal = true;
           pushUniq(g);
         }
 
@@ -1589,7 +1621,7 @@ class SportsFetcher {
           String base = String("https://site.api.espn.com/apis/site/v2/sports/") + leagueInfo(li).path + "/scoreboard";
           const char* lim = leagueInfo(li).college ? "50" : "80";
           DayCache& yc = yestCache[li];
-          const bool liveNow = liveLeaguesOnly || anyTodayLive;
+          const bool liveNow = liveDayNow();
           if (liveNow && !yc.hadLive && tt.tm_hour >= 5) {
             if (!yc.games.empty()) {
               yc.games.clear();
@@ -1607,9 +1639,12 @@ class SportsFetcher {
                 yc.date = dYest;
                 yc.at = millis();
                 yc.hadLive = false;
-                for (const auto& g : yc.games)
-                  if (g.state == GS_LIVE || g.state == GS_BREAK) yc.hadLive = true;
-                if (yc.hadLive) anyTodayLive = true;
+                for (const auto& g : yc.games) {
+                  if (g.state == GS_LIVE || g.state == GS_BREAK) {
+                    yc.hadLive = true;
+                    noteLive(g);
+                  }
+                }
               }
             }
             for (const auto& g : yc.games) pushUniq(g);
@@ -1617,7 +1652,7 @@ class SportsFetcher {
 
           // Only fetch tomorrow's schedule when idle and today's slate isn't already busy (<16 cards).
           DayCache& tmc = tomCache[li];
-          if (liveLeaguesOnly || anyTodayLive || !heapRoomy || (int)candidates.size() >= 16) {
+          if (liveDayNow() || !heapRoomy || (int)candidates.size() >= 16) {
             if (!tmc.games.empty()) {
               tmc.games.clear();
               tmc.games.shrink_to_fit();
@@ -1675,7 +1710,7 @@ class SportsFetcher {
         confTargets.push_back({lg, String(gid), ckey, favsOnly, favsOnly});
       };
 
-      const bool liveSlate = liveLeaguesOnly || anyTodayLive;
+      const bool liveSlate = liveDayNow();
       // Favorites fallback: guarantee college conference groupIds and (when idle) upcoming games.
       // During live play, skip fetching next-week schedules for idle favorites.
       for (const auto& f : s.favorites) {
@@ -1736,9 +1771,9 @@ class SportsFetcher {
         if (need) {
           std::vector<GameInfo> fresh;
           String url = (t.league == L_CFB) ? base : (base + "&dates=" + dToday);
-          if (fetchBoard(url, t.league, fresh, t.favsOnly, maxNF, hardMax, liveSlate)) {
+          if (fetchBoard(url, t.league, fresh, t.favsOnly, maxNF, hardMax, fullLiveNow())) {
             updateConference(*cc, fresh, dToday, now);
-            if (cc->todayHadLive) anyTodayLive = true;
+            for (const auto& g : fresh) noteLive(g);
           }
         }
         // Yesterday's conference finals only for favorites' conferences when idle before today's games finish.
@@ -1867,31 +1902,6 @@ class SportsFetcher {
     if (memoryPressure) return false;  // out is safe for refreshLive only.
     lastError = "";
 
-    // When live games are active, do not store old finals or upcoming games on the board
-    // so they never consume board slots or memory while cycling live scores. Keep fresh
-    // and broadcast-pending finals so games flash FINAL before leaving live rotation.
-    bool hasLiveSlate = false;
-    for (const auto& g : kept) {
-      if (g.state == GS_LIVE || g.state == GS_BREAK) { hasLiveSlate = true; break; }
-    }
-    if (hasLiveSlate) {
-      kept.erase(std::remove_if(kept.begin(), kept.end(), [&](const GameInfo& g) {
-        return !keepDuringLiveSlate(g, trackNow, pinnedKey);
-      }), kept.end());
-      for (int i = 0; i < L_COUNT; i++) {
-        if (!tomCache[i].games.empty()) {
-          tomCache[i].games.clear();
-          tomCache[i].games.shrink_to_fit();
-          tomCache[i].at = 0;
-        }
-        if (!yestCache[i].hadLive && !yestCache[i].games.empty()) {
-          yestCache[i].games.clear();
-          yestCache[i].games.shrink_to_fit();
-          yestCache[i].at = 0;
-        }
-      }
-    }
-
     auto idleTier = [&](const GameInfo& g) -> int {
       bool todayOrFinal = (g.state == GS_FINAL) || isTodayLocal(g.startEpoch);
       if (g.isFavorite) return todayOrFinal ? 0 : 2;
@@ -1934,6 +1944,24 @@ class SportsFetcher {
       if (leagueRank[a.league] != leagueRank[b.league]) return leagueRank[a.league] < leagueRank[b.league];
       return a.priority > b.priority;
     });
+
+    // Apply live-slate filtering and mid-major live backfill cap after sorting so the
+    // highest-priority live mid-majors fill sparse live queues, full live slates keep
+    // storage lean, and sparse live slates retain today's primary upcoming games.
+    if (applyLiveSlateFilter(kept, trackNow, pinnedKey, isTodayLocal)) {
+      for (int i = 0; i < L_COUNT; i++) {
+        if (!tomCache[i].games.empty()) {
+          tomCache[i].games.clear();
+          tomCache[i].games.shrink_to_fit();
+          tomCache[i].at = 0;
+        }
+        if (!yestCache[i].hadLive && !yestCache[i].games.empty()) {
+          yestCache[i].games.clear();
+          yestCache[i].games.shrink_to_fit();
+          yestCache[i].at = 0;
+        }
+      }
+    }
 
     size_t selected = 0;
     int maxNonFavOut = constrain(s.maxGames, MIN_GAMES, MAX_NONFAV_GAMES);
@@ -1989,8 +2017,8 @@ class SportsFetcher {
       if (todayCache[i].nextStartEpoch > 0 && now > MIN_VALID_EPOCH && todayCache[i].nextStartEpoch <= now + 600)
         startingSoon = true;
     }
+    if (hasLiveOnlyCache && !isFullLiveSlate(games)) return 10000UL;  // Full live slate ended: reload upcoming schedules promptly
     if (anyLive) return liveSweepWait(games, millis(), 20000UL);
-    if (hasLiveOnlyCache) return 10000UL;  // Live slate just ended: load full idle schedule promptly
     if (startingSoon) return 25000UL;   // Game tips off within 10 min: catch kickoff fast
     return 180000UL;                    // Idle: 3 minutes
   }

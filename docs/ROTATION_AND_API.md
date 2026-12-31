@@ -2,9 +2,9 @@
 
 ## Game Rotation Priority Rules
 
-`RotationEngine` (`include/RotationEngine.h`) evaluates the scores on every frame. **While any game is underway, only live, break, and freshly finished games are stored and rotated** (old finals and upcoming schedules stay out of board storage until live play ends). Focus/featured games at halftime, end of period, or confirmed timeout sit out while other games are active, whereas cycling scores (regular live rotation or covering a focus break) include team games at halftime, period breaks, and timeouts. When a live game finishes, it stays on screen and flashes **FINAL** before leaving live rotation.
+`RotationEngine` (`include/RotationEngine.h`) evaluates the scores on every frame. **While at least 6 live games fill the board, only live, break, and freshly finished games are stored and rotated** (old finals and upcoming schedules stay out of board storage until live play thins out). When fewer than 6 games are live, today's primary upcoming games stay on the board so focus timeouts, quarter breaks, and halftimes (as well as sparse noon mid-major-only slates) can cycle through the rest of today's schedule alongside the other live games. Focus/featured games follow strict tier precedence (**Favorites / shared NFL → Marquee → Spotlight**) and hand off during halftime, end of period, or confirmed timeout, returning immediately when play resumes. When a live game finishes, it stays on screen and flashes **FINAL** before leaving live rotation.
 
-**Time per game** sets the normal display interval, including when only two or three regular live games are rotating. Small idle schedules, featured breaks, and fresh finals can hold games longer. Pins, featured games, fresh finals and late-game peeks follow the special rules below.
+**Time per game** sets the normal display interval. Small 2–3 game live rotations (21s for 2 games, 14s for 3 games at the 7s default), primary live games cycling alongside mid-major filler, small idle schedules, featured games, and fresh finals hold longer. Pins, featured games, fresh finals and late-game peeks follow the special rules below.
 
 ### Startup and refreshes
 
@@ -71,11 +71,11 @@ The board requests ESPN's PGA scoreboard for today through tomorrow in one sweep
 ### Mode 1: Live favorites
 One playing favorite stays on screen outside the breaks described above. Multiple favorites share time evenly during play. The optional NFL primetime setting adds night games to this rotation, subject to the break rules above. Score changes can bring another game in the same group forward after six seconds. **Next game** also stays within the group.
 
-### Mode 2: Other featured live games
-When the first group is empty, enabled marquee games take priority. A close finish or upset can earn extra time. A game within one possession in the final two minutes or overtime can get a six-second turn if the featured game is outside crunch time. This never interrupts the favorites group.
+### Mode 2: Marquee & Spotlight Live Games
+When the favorites group is empty, enabled **Marquee** games take primary focus (CFP/Top-25 bowls, NFL primetime & playoffs, Top-25 vs. Top-25 basketball & March Madness, pro playoffs, PGA majors/featured). When neither favorites nor marquee games are playing, enabled **Spotlight** games take primary focus (**CFB bowl/postseason games**, regular-season nationally televised ranked CFB, regular-season NFL games, and linear-TV postseason college basketball). Multiple games in the active tier share time evenly (21–30s with live score-change snaps). A game within one possession in the final two minutes or overtime can get a six-second peek if the focused game is outside crunch time. During timeouts, quarter breaks, and halftime, focused games hand off to other live games — and if fewer than 6 other live games are underway, they also cycle through today's primary upcoming games until play resumes.
 
 ### Mode 3: Regular Live Games Only (No Featured Game Live)
-- All regular games in progress rotate in priority order, including games at halftime, end of quarter/period, or timeout. Close finishes and upset alerts move up, and late blowouts move down. **Next game** stays within the live rotation. Non-Power-4/5 college games fill remaining board space when `collegeScope` is Power 4/5 + Top 25. Old finals and upcoming games are not stored while live scores are cycling, while freshly finished games get one flashing **FINAL** turn before leaving live rotation.
+- All regular games in progress rotate in priority order, including games at halftime, end of quarter/period, or timeout. Close finishes and upset alerts move up, and late blowouts move down. **Next game** stays within the live rotation. When only 2 or 3 regular live games are cycling, they hold longer (3× for 2 games, 2× for 3 games, capped at 30s); when 1–3 primary live games rotate alongside mid-major filler, the primary games hold longer while mid-majors stay at normal **Time per game**. When `collegeScope` is Power 4/5 + Top 25, non-Power-4/5 college games (unranked, non-favorite, not on linear national TV; `ESPN+` does not count as national TV) are excluded from idle/upcoming schedules and only backfill live queues up to 6 total live games when primary live coverage is sparse. Once 6+ primary games are live, unpinned mid-majors drop out automatically. If 0 primary games are live and fewer than 6 mid-majors are live, those live mid-majors cycle together with the primary upcoming schedule. Old finals and upcoming games are not stored once 6+ live games fill the board, while freshly finished games get one flashing **FINAL** turn before leaving live rotation.
 
 ### Mode 4: Idle (No Live Games) — 4-Tier Date-Aware Single Pass
 Runs one clean pass in priority order without repetitive favorite heartbeats:
@@ -186,5 +186,5 @@ State includes target, uptimeSec, ready, mode, fetchAgeSec and sweepAgeSec. A ne
 ```
 
 - `gamePriority` accepts partial boolean settings. For example, `{"gamePriority":{"boost":{"wcbb":false}}}` disables WBB highlights and preserves every other selection. The Games API's `primetime` field describes the matchup independently of these settings.
-- `collegeScope`: `1` = Power 4/5 + Top 25 + Favorites (plus non-Power-4/5 D1/FBS games when board space allows), `0` = Top 25 + Favorites only.
+- `collegeScope`: `1` = Power 4/5 + Top 25 + Favorites + linear national TV (with live-only non-Power-4/5 D1/FBS backfill up to 6 live games when live coverage is sparse), `0` = Top 25 + Favorites + linear national TV only.
 - `prefConfMask`: bitmask (`1` = Big 12, `2` = Big Ten, `4` = SEC, `8` = ACC, `16` = Big East) to sort preferred conferences to the front of college slates.

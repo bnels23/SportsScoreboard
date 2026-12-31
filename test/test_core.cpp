@@ -709,33 +709,33 @@ static void testLiveOnlyTransitions() {
   games[1].state = GS_LIVE;  // Same key, new live pass and timer.
   display(18000, "0:1");
   assert(!multiple && elapsed == 0);
-  games[0].state = GS_LIVE;  // Seen in the schedule, still eligible for a live turn.
-  display(27999, "0:1");
-  assert(multiple && elapsed == 9999);
-  display(28000, "0:0");
+  games[0].state = GS_LIVE;  // Seen in the schedule, still eligible for a live turn (2-game dwell = 30s).
+  display(47999, "0:1");
+  assert(multiple && elapsed == 29999 && dwell == 30000);
+  display(48000, "0:0");
   games[0].isFavorite = true;
   games[0].state = GS_FINAL;
-  games[0].wentFinalMs = 29000;
+  games[0].wentFinalMs = 49000;
   // Freshly finished favorite flashes FINAL for its hold before moving to the remaining live game.
-  display(29000, "0:0");
+  display(49000, "0:0");
   assert(!multiple && elapsed == 0 && dwell == FRESH_FINAL_HOLD_MS);
-  display(44000, "0:1");
+  display(64000, "0:1");
   assert(!multiple && elapsed == 0);
   games[1].isFavorite = true;
   games[1].state = GS_BREAK;
   games[2].state = GS_FINAL;
-  display(45000, "0:1");
+  display(65000, "0:1");
   assert(!multiple);          // No halftime fallback to the final or schedule.
-  display(46000, "0:2", "0:2");
-  display(47000, "0:3", "0:3");
-  display(48000, "0:1");
+  display(66000, "0:2", "0:2");
+  display(67000, "0:3", "0:3");
+  display(68000, "0:1");
   games[1].state = GS_FINAL;
-  games[1].wentFinalMs = 49000;
-  display(49000, "0:1");      // Freshly finished lone favorite holds for 45s.
+  games[1].wentFinalMs = 69000;
+  display(69000, "0:1");      // Freshly finished lone favorite holds for 45s.
   assert(!multiple && dwell == 45000UL);
   games[4].state = GS_LIVE;
-  display(50000, "0:1");      // Still within the 15s fresh-final flash window.
-  display(64000, "0:4");      // Once the 15s flash finishes, the new live game takes over immediately.
+  display(70000, "0:1");      // Still within the 15s fresh-final flash window.
+  display(84000, "0:4");      // Once the 15s flash finishes, the new live game takes over immediately.
   assert(!multiple && elapsed == 0);
   printf("[PASS] first start, new live arrivals, final flash handoff, halftime, pins and idle recovery\n");
 }
@@ -788,6 +788,7 @@ static void testTieredPrioritiesAndLiveRegimes() {
     g.state = st;
     g.isFavorite = fav;
     g.isPrimetime = pt;
+    g.isPowerConf = leagueInfo(lg).college;
     g.startEpoch = ep;
     g.priority = prio;
     return g;
@@ -820,8 +821,8 @@ static void testTieredPrioritiesAndLiveRegimes() {
   RotationEngine rotLight;
   const char* expectLight[2] = {"3:liveHigh", "2:liveLow"};
   for (int i = 0; i < 4; i++) {
-    assert(rotLight.current(lightLive, 1000 + i * 10000, 10000, out, el, &multi, false, &dw, nullptr, nflFirst, false, wallToday));
-    assert(strEq(out.key, expectLight[i % 2]) && multi && dw == 10000);
+    assert(rotLight.current(lightLive, 1000 + i * 30000, 10000, out, el, &multi, false, &dw, nullptr, nflFirst, false, wallToday));
+    assert(strEq(out.key, expectLight[i % 2]) && multi && dw == 30000);
   }
 
   // Larger live slates obey the same rule, including manual Next.
@@ -889,7 +890,7 @@ static void testTieredPrioritiesAndLiveRegimes() {
   assert(strEq(show(35000), ranked.key) && !multi);
   rules.boost[L_WCBB] = false;
   show(36000);
-  assert(rotation.cycle.size() == 3 && dw == 7000);
+  assert(rotation.cycle.size() == 3 && dw == 14000);
   assert(RotationEngine::hasLiveImportant({ranked})); // OTA safety is independent
   mixed[0].isFavorite = true;
   assert(strEq(show(37000), ranked.key) && !multi);
@@ -1443,6 +1444,361 @@ static void testLiveSlateStorageAndFastBoot() {
   printf("[PASS] live-only board storage, non-Power-4/5 classification, and fast progressive boot\n");
 }
 
+static void testMidMajorLiveBackfillAndMixedRotation() {
+  // ESPN+ must NOT count as a linear national broadcast, while linear TV networks still do.
+  assert(!isNationalBroadcast("ESPN+"));
+  assert(!isNationalBroadcast("espn+"));
+  assert(!isNationalBroadcast(""));
+  for (const char* net : {"ABC", "CBS", "NBC", "FOX", "ESPN", "ESPN2", "FS1", "TNT", "TBS", "CBSSN", "BTN"}) {
+    assert(isNationalBroadcast(net));
+  }
+
+  auto mkGame = [](const char* key, LeagueId lg, GameState st, bool pwr, const char* bc,
+                   int prio = 0, bool fav = false, time_t ep = 0) {
+    GameInfo g;
+    copyStr(g.key, sizeof(g.key), key);
+    g.league = lg;
+    g.state = st;
+    g.isPowerConf = pwr;
+    g.isFavorite = fav;
+    g.priority = prio;
+    g.startEpoch = ep;
+    g.observedMs = 1000;
+    copyStr(g.broadcast, sizeof(g.broadcast), bc);
+    return g;
+  };
+
+  // Primary classification & candidate filtering: ESPN+ mid-majors are non-primary and
+  // rejected when upcoming or old final, while live/break/fresh-final/pinned are allowed in scope 1.
+  GameInfo midPre = mkGame("2:10", L_CBB, GS_PRE, false, "ESPN+", 0);
+  GameInfo midOldFin = mkGame("2:11", L_CBB, GS_FINAL, false, "ESPN+", 0);
+  GameInfo midLive = mkGame("2:12", L_CBB, GS_LIVE, false, "ESPN+", 570);
+  GameInfo midBreak = mkGame("2:13", L_CBB, GS_BREAK, false, "ESPN+", 500);
+  GameInfo midTvPre = mkGame("2:14", L_CBB, GS_PRE, false, "CBSSN", 50);
+  GameInfo midFavPre = mkGame("2:15", L_CBB, GS_PRE, false, "ESPN+", 600, true);
+  GameInfo midRankedPre = mkGame("2:16", L_CBB, GS_PRE, false, "ESPN+", 120);
+  midRankedPre.homeRank = 18;
+  GameInfo p5Pre = mkGame("2:17", L_CBB, GS_PRE, true, "ESPN+", 40);
+
+  assert(!isPrimaryGame(midPre));
+  assert(!isPrimaryGame(midLive));
+  assert(isPrimaryGame(midTvPre));
+  assert(isPrimaryGame(midFavPre));
+  assert(isPrimaryGame(midRankedPre));
+  assert(isPrimaryGame(p5Pre));
+
+  assert(!keepCollegeCandidate(midPre, 1, false, false, false));
+  assert(!keepCollegeCandidate(midOldFin, 1, false, false, false));
+  assert(!keepCollegeCandidate(midPre, 0, false, false, false));
+  assert(keepCollegeCandidate(midOldFin, 1, false, false, true));   // Fresh final transitioning out of live.
+  assert(keepCollegeCandidate(midPre, 1, false, true, false));      // Manually pinned.
+  assert(keepCollegeCandidate(midLive, 1, false, false, false));    // Live backfill candidate.
+  assert(keepCollegeCandidate(midBreak, 1, false, false, false));   // Halftime/break backfill candidate.
+  assert(!keepCollegeCandidate(midLive, 0, false, false, false));   // Top 25 + favs only excludes live mid-majors.
+  assert(keepCollegeCandidate(midTvPre, 0, false, false, false));
+  assert(keepCollegeCandidate(midFavPre, 0, true, false, false));
+  assert(keepCollegeCandidate(midRankedPre, 0, false, false, false));
+  assert(keepCollegeCandidate(p5Pre, 1, false, false, false));
+  assert(!keepCollegeCandidate(p5Pre, 0, false, false, false));
+
+  // Scenario 1: Idle slate (0 live) keeps only primary upcoming/finals, zero mid-majors.
+  {
+    std::vector<GameInfo> kept = {p5Pre, midPre, midOldFin, midTvPre};
+    assert(!isFullLiveSlate(kept));
+    assert(!applyLiveSlateFilter(kept, 50000));
+    assert(kept.size() == 2 && strEq(kept[0].key, "2:17") && strEq(kept[1].key, "2:14"));
+  }
+
+  // Scenario 2: Sparse noon mid-majors (0 primary live, 2 live mid-majors) keep upcoming primary games too.
+  {
+    std::vector<GameInfo> kept = {midLive, midBreak, midFavPre, p5Pre, midPre};
+    assert(!isFullLiveSlate(kept));
+    assert(!applyLiveSlateFilter(kept, 50000));
+    assert(kept.size() == 4);
+    assert(strEq(kept[0].key, "2:12") && strEq(kept[1].key, "2:13") &&
+           strEq(kept[2].key, "2:15") && strEq(kept[3].key, "2:17"));
+  }
+
+  // Scenario 3: 8 live mid-majors (0 primary live) fill the queue (>= MIN_LIVE_FILL_GAMES):
+  // switches to full live slate, drops upcoming games, and keeps top 6 live mid-majors.
+  {
+    std::vector<GameInfo> kept;
+    for (int i = 0; i < 8; ++i) {
+      char k[12];
+      snprintf(k, sizeof(k), "2:%d", 100 + i);
+      kept.push_back(mkGame(k, L_CBB, GS_LIVE, false, "ESPN+", 800 - i * 10));
+    }
+    kept.push_back(p5Pre);
+    assert(isFullLiveSlate(kept));
+    assert(applyLiveSlateFilter(kept, 50000));
+    assert(kept.size() == MIN_LIVE_FILL_GAMES);
+    assert(strEq(kept.front().key, "2:100") && strEq(kept.back().key, "2:105"));
+  }
+
+  // Scenario 4: 2 primary live + 6 live mid-majors -> full live slate padded to MIN_LIVE_FILL_GAMES (2 + 4 = 6).
+  {
+    std::vector<GameInfo> kept;
+    kept.push_back(mkGame("2:200", L_CBB, GS_LIVE, true, "ESPN", 1160));
+    kept.push_back(mkGame("6:201", L_NBA, GS_LIVE, false, "TNT", 1150));
+    for (int i = 0; i < 6; ++i) {
+      char k[12];
+      snprintf(k, sizeof(k), "2:%d", 300 + i);
+      kept.push_back(mkGame(k, L_CBB, GS_LIVE, false, "ESPN+", 800 - i * 10));
+    }
+    kept.push_back(p5Pre);
+    assert(isFullLiveSlate(kept));
+    assert(applyLiveSlateFilter(kept, 50000));
+    assert(kept.size() == MIN_LIVE_FILL_GAMES);
+    assert(strEq(kept[0].key, "2:200") && strEq(kept[1].key, "6:201") && strEq(kept[5].key, "2:303"));
+  }
+
+  // Scenario 4b: Sparse primary live slate (2 primary + 1 mid-major = 3 live < 6) keeps
+  // today's primary upcoming games for break/timeout cycling while dropping old finals and future-day games.
+  {
+    const time_t todayTs = 1797091200;
+    const time_t tomorrowTs = todayTs + 86400;
+    std::vector<GameInfo> kept = {
+        mkGame("1:bowl", L_CFB, GS_LIVE, true, "ESPN", 1440, false, todayTs),
+        mkGame("3:wbb", L_WCBB, GS_LIVE, true, "ESPN+", 1230, false, todayTs),
+        mkGame("2:mid", L_CBB, GS_LIVE, false, "ESPN+", 570, false, todayTs),
+        mkGame("0:oldFin", L_NFL, GS_FINAL, false, "CBS", 110, false, todayTs - 86400),
+        mkGame("2:todayPre", L_CBB, GS_PRE, true, "ESPN", 90, false, todayTs + 3600),
+        mkGame("0:tomPre", L_NFL, GS_PRE, false, "CBS", 80, false, tomorrowTs),
+        mkGame("2:midPre", L_CBB, GS_PRE, false, "ESPN+", 0, false, todayTs + 3600),
+    };
+    assert(!isFullLiveSlate(kept));
+    auto isToday = [&](time_t ep) { return ep < tomorrowTs; };
+    assert(applyLiveSlateFilter(kept, 50000, nullptr, isToday));  // clears yest/tom caches
+    assert(kept.size() == 4);  // 3 live + 1 today primary upcoming (no old final, no tomorrow, no mid-major pre)
+    assert(strEq(kept[0].key, "1:bowl") && strEq(kept[1].key, "3:wbb") &&
+           strEq(kept[2].key, "2:mid") && strEq(kept[3].key, "2:todayPre"));
+  }
+
+  // Scenario 5: 6+ primary live -> drops all unpinned live mid-majors, keeps pinned live mid-major & fresh final.
+  {
+    std::vector<GameInfo> kept;
+    for (int i = 0; i < 6; ++i) {
+      char k[12];
+      snprintf(k, sizeof(k), "2:%d", 400 + i);
+      kept.push_back(mkGame(k, L_CBB, GS_LIVE, true, "ESPN", 1160 - i));
+    }
+    kept.push_back(mkGame("2:500", L_CBB, GS_LIVE, false, "ESPN+", 800));
+    kept.push_back(mkGame("2:501", L_CBB, GS_LIVE, false, "ESPN+", 790));  // pinned!
+    GameInfo freshMidFin = mkGame("2:502", L_CBB, GS_FINAL, false, "ESPN+", 500);
+    freshMidFin.wentFinalMs = 45000;
+    kept.push_back(freshMidFin);
+    kept.push_back(p5Pre);
+    assert(applyLiveSlateFilter(kept, 50000, "2:501"));
+    assert(kept.size() == 8);  // 6 primary live + pinned mid-major + fresh final mid-major.
+    assert(strEq(kept[6].key, "2:501") && strEq(kept[7].key, "2:502"));
+    // Once fresh final expires, it drops cleanly too.
+    assert(applyLiveSlateFilter(kept, 45000 + FRESH_FINAL_KEEP_MS, "2:501"));
+    assert(kept.size() == 7);
+  }
+
+  // RotationEngine mixed noon mode: 2 live mid-majors + primary upcoming games cycle together.
+  const time_t wallToday = 1797091200;  // 2026-12-12 16:00:00 UTC
+  const time_t futureDay = wallToday + 2 * 86400;
+  uint8_t order[L_COUNT] = {L_NFL, L_CFB, L_CBB, L_WCBB, L_WNBA, L_MLB, L_NBA, L_NHL, L_PGA};
+  std::vector<GameInfo> noon = {
+      mkGame("2:mid1", L_CBB, GS_LIVE, false, "ESPN+", 600, false, wallToday),
+      mkGame("2:mid2", L_CBB, GS_LIVE, false, "ESPN+", 550, false, wallToday),
+      mkGame("3:favPre", L_WCBB, GS_PRE, true, "ESPN+", 600, true, wallToday + 3600),
+      mkGame("2:p5Pre", L_CBB, GS_PRE, true, "ESPN", 90, false, wallToday + 7200),
+      mkGame("0:nflSun", L_NFL, GS_PRE, false, "CBS", 80, false, futureDay),
+  };
+  RotationEngine rot;
+  GameInfo out;
+  uint32_t el = 0, dw = 0;
+  bool multi = false;
+  const char* wantNoon[5] = {"2:mid1", "2:mid2", "3:favPre", "2:p5Pre", "0:nflSun"};
+  uint32_t t = 1000;
+  for (int i = 0; i < 5; ++i) {
+    assert(rot.current(noon, t, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+    assert(multi && rot.cycle.size() == 5 && strEq(out.key, wantNoon[i]) && dw == 7000);
+    t += 7000;
+  }
+
+  // When a live mid-major finishes during mixed mode, it flashes FINAL once (10s) and then
+  // does not reappear as an idle final while waiting to age out of the board.
+  noon[0].state = GS_FINAL;
+  noon[0].wentFinalMs = t;
+  assert(rot.current(noon, t, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(strEq(out.key, "2:mid1") && out.state == GS_FINAL && dw == 10000);
+  t += 10000;
+  assert(rot.current(noon, t, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(rot.cycle.size() == 4 && strEq(out.key, "2:mid2"));
+
+  // As soon as a primary game (whose upcoming card was already seen) tips off, rotation
+  // switches immediately to pure live mode (excluding upcoming games).
+  noon[3].state = GS_LIVE;
+  noon[3].priority = 1160;
+  noon[3].observedMs = t;
+  t += 1000;
+  assert(rot.current(noon, t, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(multi && rot.cycle.size() == 2 && strEq(out.key, "2:p5Pre") && el == 0);
+
+  // When 0 primary games are live and >= MIN_LIVE_FILL_GAMES mid-majors are live, upcoming games stay out.
+  std::vector<GameInfo> sixMids;
+  for (int i = 0; i < (int)MIN_LIVE_FILL_GAMES; ++i) {
+    char k[12];
+    snprintf(k, sizeof(k), "2:m%d", i);
+    sixMids.push_back(mkGame(k, L_CBB, GS_LIVE, false, "ESPN+", 600 - i, false, wallToday));
+  }
+  sixMids.push_back(mkGame("0:nflPre", L_NFL, GS_PRE, false, "CBS", 80, false, wallToday + 3600));
+  RotationEngine rotSix;
+  assert(rotSix.current(sixMids, 1000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(rotSix.cycle.size() == MIN_LIVE_FILL_GAMES && strEq(out.key, "2:m0"));
+
+  // Covering a favorite's confirmed timeout with only 2 live mid-majors (< 6) includes today's
+  // upcoming primary games, while >= 6 other live games keep upcoming games out.
+  std::vector<GameInfo> favBreak = {
+      mkGame("2:fav", L_CBB, GS_LIVE, true, "ESPN", 2700, true, wallToday),
+      mkGame("2:m1", L_CBB, GS_LIVE, false, "ESPN+", 600, false, wallToday),
+      mkGame("2:m2", L_CBB, GS_LIVE, false, "ESPN+", 550, false, wallToday),
+      mkGame("0:nflPre", L_NFL, GS_PRE, false, "CBS", 80, false, wallToday + 3600),
+      mkGame("0:nflFuture", L_NFL, GS_PRE, false, "CBS", 80, false, futureDay),
+  };
+  favBreak[0].confirmedTimeout = true;
+  RotationEngine rotBreak;
+  assert(rotBreak.current(favBreak, 2000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(rotBreak.cycle.size() == 3 && strEq(out.key, "2:m1") && dw == 7000);  // 2 live + 1 today upcoming (no future day)
+  for (int i = 3; i <= 6; ++i) {
+    char k[12];
+    snprintf(k, sizeof(k), "2:m%d", i);
+    favBreak.push_back(mkGame(k, L_CBB, GS_LIVE, false, "ESPN+", 550 - i, false, wallToday));
+  }
+  RotationEngine rotBusyBreak;
+  assert(rotBusyBreak.current(favBreak, 2000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(rotBusyBreak.cycle.size() == 6 && strEq(out.key, "2:m1"));
+
+  printf("[PASS] ESPN+ non-national, mid-major live-only backfill, and sparse noon mixed rotation\n");
+}
+
+static void testSpotlightFocusAndSmallSlateDwell() {
+  const time_t wallToday = 1797091200;  // 2026-12-12 16:00:00 UTC
+  const time_t futureDay = wallToday + 2 * 86400;
+  uint8_t order[L_COUNT] = {L_NFL, L_CFB, L_CBB, L_WCBB, L_WNBA, L_MLB, L_NBA, L_NHL, L_PGA};
+  auto mk = [&](const char* key, LeagueId lg, GameState st, bool pwr, const char* bc,
+                int prio, bool spot = false, bool marquee = false, bool fav = false, time_t ep = 0) {
+    GameInfo g;
+    copyStr(g.key, sizeof(g.key), key);
+    g.league = lg;
+    g.state = st;
+    g.isPowerConf = pwr;
+    g.isSpotlight = spot;
+    g.isPrimetime = marquee;
+    g.isFavorite = fav;
+    g.priority = prio;
+    g.startEpoch = ep ? ep : wallToday;
+    g.observedMs = 1000;
+    copyStr(g.broadcast, sizeof(g.broadcast), bc);
+    return g;
+  };
+
+  // Real-world slate: CFB bowl (Spotlight) + Top-25 WBB (primary) + Mid-major MBB + today upcoming + future upcoming.
+  GameInfo bowl = mk("1:nebFla", L_CFB, GS_LIVE, true, "ESPN", 1440, true);
+  GameInfo wbb = mk("3:top25", L_WCBB, GS_LIVE, true, "ESPN+", 1230);
+  wbb.awayRank = 14;
+  GameInfo mid = mk("2:midMbb", L_CBB, GS_LIVE, false, "ESPN+", 570);
+  GameInfo laterBowl = mk("1:later", L_CFB, GS_PRE, true, "ABC", 200, true, false, false, wallToday + 7200);
+  GameInfo tomNfl = mk("0:tomNfl", L_NFL, GS_PRE, false, "CBS", 80, true, false, false, futureDay);
+  std::vector<GameInfo> games = {bowl, wbb, mid, laterBowl, tomNfl};
+
+  RotationEngine rot;
+  GameInfo out;
+  uint32_t el = 0, dw = 0;
+  bool multi = false;
+  // 1. Bowl actively playing -> primary focus lock over WBB + mid-major MBB.
+  assert(rot.current(games, 2000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(!multi && rot.cycle.size() == 1 && strEq(out.key, "1:nebFla"));
+
+  // 2. Bowl confirmed timeout -> cycles WBB, mid-major MBB, AND today's upcoming game (not tomorrow's!).
+  games[0].confirmedTimeout = true;
+  assert(rot.current(games, 3000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(multi && rot.cycle.size() == 3 && strEq(out.key, "3:top25") && dw == 7000);
+  assert(rot.current(games, 10000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(strEq(out.key, "2:midMbb") && dw == 7000);
+  assert(rot.current(games, 17000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(strEq(out.key, "1:later") && dw == 7000);
+
+  // 3. Bowl resumes -> snaps straight back to Nebraska vs Florida.
+  games[0].confirmedTimeout = false;
+  assert(rot.current(games, 19000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(!multi && strEq(out.key, "1:nebFla") && el == 0);
+
+  // 4. Bowl halftime (GS_BREAK) -> cycles WBB, mid-major MBB, AND today's upcoming game.
+  games[0].state = GS_BREAK;
+  games[0].isHalftime = true;
+  assert(rot.current(games, 25000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(multi && rot.cycle.size() == 3 && strEq(out.key, "3:top25"));
+  games[0].state = GS_LIVE;
+  games[0].isHalftime = false;
+
+  // 5. Multiple big games live (2 bowls) -> cycles ONLY between those 2 bowls at extended dualDwell (21s).
+  games.push_back(mk("1:bowl2", L_CFB, GS_LIVE, true, "ABC", 1420, true));
+  assert(rot.current(games, 30000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(multi && rot.cycle.size() == 2 && strEq(out.key, "1:nebFla") && dw == 21000);
+
+  // 6. Higher tier precedence: Marquee (CFP, Rank 2) takes focus over Spotlight bowls (Rank 1),
+  // and Favorite (Rank 4) takes focus over Marquee!
+  games.push_back(mk("1:cfp", L_CFB, GS_LIVE, true, "ESPN", 1700, true, true));
+  assert(rot.current(games, 35000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(!multi && rot.cycle.size() == 1 && strEq(out.key, "1:cfp"));
+  games.back().confirmedTimeout = true;
+  assert(rot.current(games, 36000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(multi && strEq(out.key, "1:nebFla"));  // CFP timeout hands off to bowls first!
+  games.back().confirmedTimeout = false;
+  games.push_back(mk("2:fav", L_CBB, GS_LIVE, true, "ESPN", 2700, false, false, true));
+  assert(rot.current(games, 37000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(!multi && rot.cycle.size() == 1 && strEq(out.key, "2:fav"));
+
+  // 7. Solo bowl on halftime or confirmed timeout with 0 other live games cycles today's upcoming games.
+  std::vector<GameInfo> soloBowl = {bowl, laterBowl, tomNfl};
+  soloBowl[0].state = GS_BREAK;
+  soloBowl[0].isHalftime = true;
+  RotationEngine rotSoloHalf;
+  assert(rotSoloHalf.current(soloBowl, 2000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(multi && rotSoloHalf.cycle.size() == 2 && strEq(out.key, "1:nebFla"));
+  assert(rotSoloHalf.current(soloBowl, 25000, 7000, out, el, &multi, true, &dw, nullptr, order, false, wallToday));
+  assert(strEq(out.key, "1:later"));
+  soloBowl[0].state = GS_LIVE;
+  soloBowl[0].isHalftime = false;
+  soloBowl[0].confirmedTimeout = true;
+  RotationEngine rotSoloTo;
+  assert(rotSoloTo.current(soloBowl, 2000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(rotSoloTo.cycle.size() == 1 && strEq(out.key, "1:later"));
+  soloBowl[0].confirmedTimeout = false;
+  assert(rotSoloTo.current(soloBowl, 5000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(rotSoloTo.cycle.size() == 1 && strEq(out.key, "1:nebFla") && el == 0);
+
+  // 8. Weighted dwell when rotating ordinary live games: primary game stays longer (21s) than mid-major filler (7s),
+  // and 2-3 all-primary games use extended small-slate dwell (21s / 14s), while 4+ use baseDwellMs (7s).
+  std::vector<GameInfo> weighted = {wbb, mid, mk("2:mid2", L_CBB, GS_LIVE, false, "ESPN+", 560)};
+  RotationEngine rotW;
+  assert(rotW.current(weighted, 1000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(strEq(out.key, "3:top25") && dw == 21000);
+  assert(rotW.current(weighted, 22000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(strEq(out.key, "2:midMbb") && dw == 7000);
+  assert(rotW.current(weighted, 29000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(strEq(out.key, "2:mid2") && dw == 7000);
+
+  std::vector<GameInfo> threePrimary = {
+      wbb,
+      mk("2:p5a", L_CBB, GS_LIVE, true, "ESPN", 1160),
+      mk("6:nba1", L_NBA, GS_LIVE, false, "TNT", 1150),
+  };
+  RotationEngine rot3;
+  assert(rot3.current(threePrimary, 1000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(rot3.cycle.size() == 3 && dw == 14000);
+  threePrimary.push_back(mk("7:nhl1", L_NHL, GS_LIVE, false, "ESPN", 1140));
+  RotationEngine rot4;
+  assert(rot4.current(threePrimary, 1000, 7000, out, el, &multi, false, &dw, nullptr, order, false, wallToday));
+  assert(rot4.cycle.size() == 4 && dw == 7000);
+
+  printf("[PASS] spotlight focus (bowls/NFL), break upcoming cover, tier precedence, and small-slate dwell\n");
+}
+
 int main() {
   testBoundedFeed();
   testBootFetchOrder();
@@ -1456,6 +1812,8 @@ int main() {
   testConfirmedTimeoutRotation();
   testCyclingBreaksTimeoutsAndFreshFinals();
   testLiveSlateStorageAndFastBoot();
+  testMidMajorLiveBackfillAndMixedRotation();
+  testSpotlightFocusAndSmallSlateDwell();
   testRotationAcrossRefreshes();
   testFullBoardPass();
   testLiveOnlyTransitions();

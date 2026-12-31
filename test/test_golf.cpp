@@ -146,7 +146,7 @@ static void testRotation(const std::vector<GameInfo>& games) {
   rules.boost[L_PGA]=false;
   assert(Golf::priority(major,false)==ordinary.priority);
   assert(rotation.current({major,ordinary}, 1,7000,out,elapsed,nullptr,false,&dwell,nullptr,nullptr,false,0,false,rules));
-  assert(rotation.cycle.size()==2 && dwell==7000);
+  assert(rotation.cycle.size()==2 && dwell==21000 && rotation.cycle[0].dwellMs==rotation.cycle[1].dwellMs);
   assert(rotation.current({team,ordinary}, 1,7000,out,elapsed,nullptr,false,&dwell,ordinary.key));
   assert(strEq(out.key,ordinary.key));
   auto better=major;

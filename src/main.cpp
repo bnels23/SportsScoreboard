@@ -328,17 +328,15 @@ static void netTask(void*) {
     if (app().otaRequest.load() != OtaRequest::None) continue;
     if (deadlineDue(millis(), nextFullFetch)) {
       Settings s;
-      bool hasLiveNow = false;
+      bool hasFullLiveNow = false;
       {
         LockGuard g;
         s = app().settings;
-        for (const auto& gm : app().games) {
-          if (gm.state == GS_LIVE || gm.state == GS_BREAK) { hasLiveNow = true; break; }
-        }
+        hasFullLiveNow = isFullLiveSlate(app().games);
       }
       std::vector<GameInfo> out;
       bool fast = app().startup.stage == BoardStartup::Initial;
-      bool liveOnly = didFullBoot && hasLiveNow;
+      bool liveOnly = didFullBoot && hasFullLiveNow;
       bool ok = fetcher.poll(s, out, fast, liveOnly);
       if (fetcher.favGroupsDirty) {
         fetcher.favGroupsDirty = false;
