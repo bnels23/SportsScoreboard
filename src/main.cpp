@@ -2,6 +2,7 @@
 #include <WiFi.h>
 #include <ping/ping_sock.h>
 #include <esp_ota_ops.h>
+#include <esp_sntp.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <time.h>
@@ -30,6 +31,7 @@ extern "C" bool verifyRollbackLater() { return true; }
 static volatile bool g_otaConfirmed = false;
 static bool pendingImage = false, netStarted = false;
 static volatile bool netRunning = false;
+static TaskHandle_t g_netTaskHandle = nullptr;
 static uint32_t healthySince = 0;
 RTC_NOINIT_ATTR static uint32_t setupOnce;
 static constexpr uint32_t SETUP_ONCE = 0x53534231;
@@ -46,10 +48,20 @@ static IPAddress monitoredRouter;
 
 static constexpr uint32_t WIFI_PROFILE_RETRY_MS = 15000UL;
 static constexpr uint32_t WIFI_PROFILE_CONNECT_MS = 5000UL;
+static constexpr uint32_t WIFI_FAST_HINT_MS = 2500UL;
 
-static void startStation(const WifiProfile& entry) {
+static void onSntpSync(struct timeval*) {
+  TaskHandle_t h = g_netTaskHandle;
+  if (h) xTaskNotifyGive(h);
+}
+
+static void startStation(const WifiProfile& entry, const WifiFastHint* hint = nullptr) {
   WiFi.disconnect(false, false);
-  WiFi.begin(entry.ssid, entry.pass);
+  if (hint && hint->matches(entry.ssid)) {
+    WiFi.begin(entry.ssid, entry.pass, hint->channel, hint->bssid);
+  } else {
+    WiFi.begin(entry.ssid, entry.pass);
+  }
   wifiProfileAttemptMs = millis();
 }
 
@@ -169,8 +181,14 @@ static bool refreshLiveScores(const std::vector<GameInfo>& samples, bool fast) {
 }
 
 static void netTask(void*) {
+  g_netTaskHandle = xTaskGetCurrentTaskHandle();
   SportsFetcher fetcher;
   RemoteUpdater remote(storage);
+  {
+    std::vector<FavoriteTeam> favs;
+    { LockGuard g; favs = app().settings.favorites; }
+    fetcher.loadFavoriteGroups(storage.loadFavGroups(), favs);
+  }
   uint32_t nextFullFetch = 0, nextFastFetch = 0, nextRemote = 0;
   bool didBootRemote = false;
   // A watchdog, crash or software restart must not override live-game protection.
@@ -186,7 +204,8 @@ static void netTask(void*) {
     const uint32_t now = millis();
     GameInfo first = game;
     SportsFetcher::applyLiveTracking(first, nullptr, now);
-    if (!app().broadcasts.appendNew(app().games, first, app().settings.broadcastSync, now)) return;
+    // Fast boot: show the live score immediately on startup, then delay subsequent updates.
+    if (!app().broadcasts.appendNew(app().games, first, app().settings.broadcastSync, now, true)) return;
     app().startup.startedLive = true;
     app().lastFetchMs = now;
     app().fetchStatus = "live game";
@@ -246,7 +265,8 @@ static void netTask(void*) {
   netRunning = true;
   for (;;) {
     kickNetWatchdog();
-    vTaskDelay(pdMS_TO_TICKS(150));
+    const bool bootingNow = app().startup.stage != BoardStartup::Ready;
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(bootingNow ? 25 : 150));
     if (WiFi.status() != WL_CONNECTED) continue;
     uint32_t now = millis();
     fetcher.recoverMemory();
@@ -269,6 +289,9 @@ static void netTask(void*) {
     if (g_refetch) {
       g_refetch = false;
       fetcher.invalidateSchedule();
+      std::vector<FavoriteTeam> favs;
+      { LockGuard g; favs = app().settings.favorites; }
+      fetcher.loadFavoriteGroups(storage.loadFavGroups(), favs);
       nextFullFetch = now;
       nextFastFetch = 0;
       fetcher.resetConnection();
@@ -317,6 +340,10 @@ static void netTask(void*) {
       bool fast = app().startup.stage == BoardStartup::Initial;
       bool liveOnly = didFullBoot && hasLiveNow;
       bool ok = fetcher.poll(s, out, fast, liveOnly);
+      if (fetcher.favGroupsDirty) {
+        fetcher.favGroupsDirty = false;
+        storage.saveFavGroups(fetcher.exportFavoriteGroups(s.favorites));
+      }
       if (g_refetch) continue;
       bool pausedAbort = (!ok && fetcher.lastError == "paused");
       {
@@ -327,7 +354,8 @@ static void netTask(void*) {
             timeouts.select(out, fetcher.getFocusLiveIndices(out, app().pinnedGameKey),
                             app().games, app().broadcasts, received);
             for (auto& sample : out) timeouts.observe(sample, false, received);
-            app().broadcasts.publish(app().games, out, app().settings.broadcastSync, received);
+            // During startup discovery, show newly discovered live scores immediately; updates delay normally.
+            app().broadcasts.publish(app().games, out, app().settings.broadcastSync, received, !didFullBoot);
             if ((!fast || fetcher.bootComplete) && app().resetOnPublish) {
               app().resetOnPublish = false;
               app().resetRotation = true;
@@ -341,6 +369,10 @@ static void netTask(void*) {
               app().fetchStatus = String(fetcher.partial ? "partial, " : (fetcher.hadFreshData ? "ok, " : "cached, ")) +
                                   (int)out.size() + " games";
             }
+          } else if (fetcher.todayFastChecked) {
+            app().partial = fetcher.partial;
+            app().lastFetchMs = millis();
+            app().fetchStatus = "ok, 0 games";
           }
         } else if (!pausedAbort) {
           if (fetcher.memoryPressure && !app().resetOnPublish && refreshLiveScores(out, false)) {
@@ -350,24 +382,30 @@ static void netTask(void*) {
           app().partial = fetcher.lastError != "waiting for time sync";
           app().fetchStatus = fetcher.lastError.length() ? fetcher.lastError : String("error");
         }
-        app().startup.finishPoll(ok, pausedAbort, !app().games.empty(), fetcher.bootComplete);
+        app().startup.finishPoll(ok, pausedAbort, !app().games.empty(), fetcher.bootComplete, fetcher.todayFastChecked);
       }
       const bool nowFullBoot = app().startup.stage == BoardStartup::Ready;
+      if (ok && fast) {
+        logf("Fast boot pass finished at %lu ms (%d games, idleReady=%d, complete=%d)",
+             (unsigned long)millis(), (int)out.size(), (int)fetcher.todayFastChecked, (int)fetcher.bootComplete);
+      }
       if (!didFullBoot && nowFullBoot) {
         fetcher.onLiveFocus = nullptr;
         fetcher.onFavoritesChecked = nullptr;
         logf("Startup discovery finished at %lu ms", (unsigned long)millis());
       }
       char pinCopy[18] = "";
+      bool displayStarted = false;
       {
         LockGuard g;
         copyStr(pinCopy, sizeof(pinCopy), app().pinnedGameKey);
+        displayStarted = app().startup.startedLive || app().startup.fastIdleReady;
       }
       if (ok && fast && !nowFullBoot) {
         // Release the full output vector before the next TLS handshake. The
         // normal focus service refreshes only the selected games between
         // discovery requests and preserves any existing early-game deadline.
-        nextFullFetch = millis() + 200;
+        nextFullFetch = millis() + (displayStarted ? 200 : 50);
         if (!nextFastFetch && fetcher.fastFocusPollMs(out, pinCopy)) nextFastFetch = millis();
       } else {
         if (ok && !didFullBoot && !didBootRemote) nextRemote = millis() + 12000UL;
@@ -381,7 +419,7 @@ static void netTask(void*) {
           nextFullFetch = millis() + 200;
         } else {
           // An upstream outage is not a local radio failure. Keep the last good board.
-          nextFullFetch = millis() + (fetcher.lastError.startsWith("waiting") ? 500 : 15000);
+          nextFullFetch = millis() + (fetcher.lastError.startsWith("waiting") ? 25 : 15000);
         }
       }
     } else {
@@ -392,7 +430,7 @@ static void netTask(void*) {
 
 void setup() {
   Serial.begin(921600);
-  delay(200);
+  delay(20);
   app().resetReason = resetReasonStr(esp_reset_reason());
   logf("Scoreboard fw %s starting (hub75=%d, reset=%s, heap=%u, maxBlk=%u)", FW_VERSION, USE_HUB75,
        app().resetReason, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
@@ -425,38 +463,52 @@ void setup() {
   splashStart = t0;
   uint8_t profileAttempt = 0;
   uint32_t profileStarted = t0;
+  WifiFastHint wifiHint{};
+  bool usingFastHint = !testing && tryStation && storage.getWifiHint(wifiHint) &&
+                       wifiHint.matches(profiles.entries[0].ssid);
   if (tryStation) {
     WiFi.mode(WIFI_STA);
     WiFi.setHostname(app().settings.hostname.c_str());
     WiFi.setAutoReconnect(false);
     WiFi.setSleep(false);
-    startStation(testing ? trial : profiles.entries[0]);
-    logf("Connecting to saved WiFi");
+    startStation(testing ? trial : profiles.entries[0], usingFastHint ? &wifiHint : nullptr);
+    logf("Connecting to saved WiFi%s", usingFastHint ? " (fast channel)" : "");
   }
   const uint32_t profileWindow = profileCount > 1 ? WIFI_PROFILE_CONNECT_MS : 20000U;
-  const uint32_t connectWindow = profileCount * profileWindow + (testing ? 15000U : 0U);
+  const uint32_t connectWindow = profileCount * profileWindow + (testing ? 15000U : 0U) +
+                                 (usingFastHint ? WIFI_FAST_HINT_MS : 0U);
   while (millis() - t0 < (tryStation ? connectWindow : 2000U)) {
-    if (tryStation && WiFi.status() != WL_CONNECTED &&
-        millis() - profileStarted >= (testing ? 15000U : profileWindow)) {
-      if (testing) {
-        storage.clearTrial();
-        testing = false;
-      } else ++profileAttempt;
-      if (profileAttempt >= profileCount) break;
-      startStation(profiles.entries[profileAttempt]);
-      profileStarted = millis();
+    if (tryStation && WiFi.status() != WL_CONNECTED) {
+      if (usingFastHint && millis() - profileStarted >= WIFI_FAST_HINT_MS) {
+        // Cached channel/BSSID did not connect quickly; fall back to full scan on the same SSID.
+        usingFastHint = false;
+        startStation(profiles.entries[0]);
+        profileStarted = millis();
+      } else if (!usingFastHint && millis() - profileStarted >= (testing ? 15000U : profileWindow)) {
+        if (testing) {
+          storage.clearTrial();
+          testing = false;
+        } else ++profileAttempt;
+        if (profileAttempt >= profileCount) break;
+        startStation(profiles.entries[profileAttempt]);
+        profileStarted = millis();
+      }
     }
     if (tryStation && WiFi.status() == WL_CONNECTED) break;
     renderer.splash(millis() - t0);
     fb.flush(app().settings.brightness);
     if (!tryStation && millis() - t0 >= 1500) break;
-    delay(33);
+    delay(20);
   }
   const bool connected = tryStation && WiFi.status() == WL_CONNECTED;
   if (connected) {
+    sntp_set_time_sync_notification_cb(onSntpSync);
     configTzTime(app().settings.tzPosix.c_str(), "time.google.com", "pool.ntp.org", "time.nist.gov");
     g_wifiStableSince = millis() ? millis() : 1;
     copyStr(g_bootIp, sizeof(g_bootIp), WiFi.localIP().toString().c_str());
+    storage.saveWifiHint(WiFi.SSID().c_str(), (uint8_t)WiFi.channel(), WiFi.BSSID());
+    kickNetWatchdog();
+    netStarted = xTaskCreatePinnedToCore(netTask, "net", 16384, nullptr, 1, nullptr, 0) == pdPASS;
     if (testing && WiFi.SSID() == trial.ssid) {
       if (profiles.remember(trial.ssid, trial.pass) && storage.saveWifiProfiles(profiles))
         storage.clearTrial();
@@ -472,11 +524,9 @@ void setup() {
       LockGuard g;
       host = app().settings.hostname;
     }
-    logf("WiFi connected, IP %s (http://%s.local)", g_bootIp, host.c_str());
+    logf("WiFi connected in %lu ms, IP %s (http://%s.local)", (unsigned long)(millis() - t0), g_bootIp, host.c_str());
     portal.startMdns(host);
     watchGateway();
-    kickNetWatchdog();
-    netStarted = xTaskCreatePinnedToCore(netTask, "net", 16384, nullptr, 1, nullptr, 0) == pdPASS;
   } else {
     if (testing) storage.clearTrial();
     portal.startAp();
@@ -570,6 +620,7 @@ void loop() {
         wifiDownSince = 0;
         g_wifiStableSince = now ? now : 1;
         if (g_wifiProfileIndex) promoteStation();
+        storage.saveWifiHint(WiFi.SSID().c_str(), (uint8_t)WiFi.channel(), WiFi.BSSID());
         wifiProfileAttemptMs = 0;
         String host;
         {
@@ -673,7 +724,7 @@ void loop() {
       if (!firstGameShown) rotation.slotStart = now;
       have = startup.canDisplay(app().games, app().pinnedGameKey) &&
              rotation.current(app().games, now, dwell, g, slotElapsed, &hasMultiple, stepNext, &slotDwell,
-                              app().pinnedGameKey, app().settings.leagueOrder, resetRot, 0, !startup.canRotate(),
+                              app().pinnedGameKey, app().settings.leagueOrder, resetRot, 0, !startup.canShowIdle(),
                               app().settings.gamePriority);
       waitingForScore = have && !firstGameShown && g.syncing;
       copyStr(app().activeGameKey, sizeof(app().activeGameKey), have && !waitingForScore ? g.key : "");
@@ -693,7 +744,11 @@ void loop() {
         logf("First game on display at %lu ms", (unsigned long)now);
       }
       renderer.drawGame(g, now, slotElapsed, slotDwell, hasMultiple);
-    } else if (!have && (startup.canRotate() || firstGameShown)) {
+    } else if (!have && (startup.canShowIdle() || firstGameShown)) {
+      if (!firstGameShown) {
+        firstGameShown = true;
+        logf("Idle clock on display at %lu ms", (unsigned long)now);
+      }
       renderer.drawIdleClock();
     } else if (!have && now - splashStart >= 60000UL && !RemoteUpdater::clockReady()) {
       renderer.message("WAITING", "FOR TIME", "SYNC");

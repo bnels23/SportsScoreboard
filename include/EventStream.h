@@ -110,7 +110,7 @@ class ChunkedReader {
     size_t discarded = 0;
     while (!finished && !failed) {
       if (remaining == 0 && !nextChunk()) break;
-      char sink[128];
+      char sink[512];
       size_t want = remaining < sizeof(sink) ? remaining : sizeof(sink);
       if (discarded + want > maxBytes) return false;
       size_t r = source.readBytes(sink, want);
@@ -123,6 +123,23 @@ class ChunkedReader {
 
   bool clean() const { return finished && !failed; }
 };
+
+namespace EventStreamDetail {
+template<class S>
+auto readBlock(S& s, char* dst, size_t n, int) -> decltype(s.readBytes(dst, n)) {
+  return s.readBytes(dst, n);
+}
+template<class S>
+size_t readBlock(S& s, char* dst, size_t n, long) {
+  size_t i = 0;
+  for (; i < n; ++i) {
+    int b = s.read();
+    if (b < 0) break;
+    dst[i] = (char)b;
+  }
+  return i;
+}
+}  // namespace EventStreamDetail
 
 // Scan only top-level keys, ignoring quoted data and nested "events" fields.
 // ArduinoJson consumes exactly one object through its closing brace.
@@ -165,13 +182,14 @@ DeserializationError readBoardEvents(Reader& input, JsonDocument& doc, JsonDocum
               return '{';
             }
             size_t readBytes(char* dst, size_t n) {
-              size_t i = 0;
-              for (; i < n; ++i) {
-                int b = read();
-                if (b < 0) break;
-                dst[i] = (char)b;
+              if (!n) return 0;
+              size_t got = 0;
+              if (first) {
+                dst[got++] = '{';
+                first = false;
               }
-              return i;
+              if (got < n) got += EventStreamDetail::readBlock(source, dst + got, n - got, 0);
+              return got;
             }
           } object{input, true};
           auto err = deserializeJson(doc, object, DeserializationOption::Filter(filter),

@@ -13,8 +13,10 @@ struct BoardStartup {
   Stage stage = Initial;
   bool startedLive = false;
   bool favoritesChecked = false;
+  bool fastIdleReady = false;
 
   bool canRotate() const { return stage == Ready || stage == Fallback; }
+  bool canShowIdle() const { return canRotate() || fastIdleReady; }
 
   bool canStartLive(const GameInfo& g, const GamePriority& rules = GamePriority()) const {
     const bool startupMarquee = g.league == L_CFB && rules.featured(g) && !startedLive;
@@ -24,19 +26,24 @@ struct BoardStartup {
   }
 
   bool canDisplay(const std::vector<GameInfo>& games, const char* pin) const {
-    if (canRotate() || startedLive) return true;
+    if (canShowIdle() || startedLive) return true;
     if (strEmpty(pin)) return false;
     return std::any_of(games.begin(), games.end(), [&](const GameInfo& g) { return strEq(g.key, pin); });
   }
 
-  void finishPoll(bool ok, bool paused, bool haveGames, bool complete = false) {
+  void finishPoll(bool ok, bool paused, bool haveGames, bool complete = false, bool idleReady = false) {
     if (stage == Ready || paused) return;
     if (stage == Initial) {
-      if (ok) stage = complete ? Ready : Discovering;
+      if (ok) {
+        stage = complete ? Ready : Discovering;
+        if (complete || idleReady) fastIdleReady = true;
+      }
     } else if (ok) {
       stage = Ready;
-    } else if (haveGames) {
+      fastIdleReady = true;
+    } else if (haveGames || fastIdleReady) {
       stage = Fallback;
+      fastIdleReady = true;
     } else {
       stage = Initial;  // No usable feed. Retry from scratch with the no-data indicator.
     }

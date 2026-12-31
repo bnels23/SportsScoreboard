@@ -73,3 +73,42 @@ struct WifiProfiles {
 
 static_assert(sizeof(WifiProfiles) == 4 + WIFI_PROFILE_LIMIT * (WIFI_SSID_CAP + WIFI_PASS_CAP),
               "WiFi profile table must remain a compact, stable NVS record");
+
+constexpr uint8_t WIFI_FAST_HINT_VERSION = 1;
+
+// Cached AP channel + BSSID for skipping the 13-channel Wi-Fi scan on cold boot.
+struct WifiFastHint {
+  uint8_t version;
+  uint8_t channel;
+  uint8_t bssid[6];
+  char ssid[WIFI_SSID_CAP];
+
+  void clear() { memset(this, 0, sizeof(*this)); version = WIFI_FAST_HINT_VERSION; }
+
+  bool valid() const {
+    if (version != WIFI_FAST_HINT_VERSION || channel < 1 || channel > 14) return false;
+    if (!ssid[0] || !memchr(ssid, '\0', WIFI_SSID_CAP)) return false;
+    for (uint8_t b : bssid)
+      if (b) return true;
+    return false;
+  }
+
+  bool matches(const char* targetSsid) const {
+    return valid() && targetSsid && strcmp(ssid, targetSsid) == 0;
+  }
+
+  bool set(const char* targetSsid, uint8_t ch, const uint8_t* mac) {
+    if (!targetSsid || !mac || ch < 1 || ch > 14) return false;
+    size_t len = wifiBoundedLength(targetSsid, WIFI_SSID_CAP);
+    if (len == 0 || len >= WIFI_SSID_CAP) return false;
+    bool nonZero = false;
+    for (int i = 0; i < 6; ++i)
+      if (mac[i]) { nonZero = true; break; }
+    if (!nonZero) return false;
+    clear();
+    channel = ch;
+    memcpy(bssid, mac, 6);
+    memcpy(ssid, targetSsid, len);
+    return true;
+  }
+};

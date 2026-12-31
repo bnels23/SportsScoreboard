@@ -109,13 +109,21 @@ class BroadcastBuffer {
     pending[used++] = next;
   }
 
-  void accept(GameInfo& fresh, const GameInfo* old, size_t index, const BroadcastSettings& s, uint32_t now) {
+  void accept(GameInfo& fresh, const GameInfo* old, size_t index, const BroadcastSettings& s, uint32_t now,
+              bool immediateInitial = false) {
     if (old && strEmpty(fresh.broadcast)) copyStr(fresh.broadcast, sizeof(fresh.broadcast), old->broadcast);
     fresh.syncDelaySec = s.delayFor(fresh);
     fresh.syncing = fresh.finalPending = false;
     if (fresh.state == GS_PRE || (fresh.state == GS_FINAL && (!old || old->state == GS_FINAL))) return;
     const Update* queued = newest(index);
     if (!fresh.syncDelaySec && !queued) return;
+    if (immediateInitial && !old && !queued) {
+      // Fast boot: display the initial live score right away, then delay subsequent updates.
+      fresh.lastScoreChangeMs = 0;
+      fresh.scoredSide = 0;
+      fresh.wentFinalMs = 0;
+      return;
+    }
 
     Update next, shown;
     // Count time already spent finishing a multi-league sweep. Never put a
@@ -217,12 +225,13 @@ class BroadcastBuffer {
 
   // Add one newly discovered game to the preallocated board. Existing delayed
   // samples keep their indices until publish() merges the completed sweep.
-  bool appendNew(std::vector<GameInfo>& board, const GameInfo& fresh, const BroadcastSettings& s, uint32_t now) {
+  bool appendNew(std::vector<GameInfo>& board, const GameInfo& fresh, const BroadcastSettings& s, uint32_t now,
+                 bool immediateInitial = false) {
     if (board.size() >= HARD_MAX_BOARD_GAMES || board.size() == board.capacity()) return false;
     for (const auto& game : board)
       if (strEq(game.key, fresh.key)) return false;
     board.push_back(fresh);
-    accept(board.back(), nullptr, board.size() - 1, s, now);
+    accept(board.back(), nullptr, board.size() - 1, s, now, immediateInitial);
     release(board, now);
     return true;
   }
@@ -251,7 +260,7 @@ class BroadcastBuffer {
   }
 
   void publish(std::vector<GameInfo>& board, std::vector<GameInfo>& incoming,
-               const BroadcastSettings& s, uint32_t now) {
+               const BroadcastSettings& s, uint32_t now, bool immediateInitial = false) {
     // Full sweeps may reorder or remove games. Rebind pending samples by
     // event key before reusing the incoming vector as the public board.
     if (incoming.size() > HARD_MAX_BOARD_GAMES) incoming.resize(HARD_MAX_BOARD_GAMES);
@@ -275,7 +284,7 @@ class BroadcastBuffer {
     }
     used = keep;
     for (size_t i = 0; i < incoming.size(); ++i)
-      accept(incoming[i], previous[i] < 0 ? nullptr : &board[previous[i]], i, s, now);
+      accept(incoming[i], previous[i] < 0 ? nullptr : &board[previous[i]], i, s, now, immediateInitial);
     board = incoming;
     release(board, now);
     // The caller still needs feed state for boot polling and scheduling.

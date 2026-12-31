@@ -62,7 +62,8 @@ int main() {
     }
   };
   {
-    std::string json = R"({"leagues":[],"events":[{"id":1},{"id":2},{"id":3}],"provider":{"name":"espn"}})";
+    std::string trailing(400, ' ');
+    std::string json = R"({"leagues":[],"events":[{"id":1},{"id":2},{"id":3}],"provider":{"name":"espn"}})" + trailing;
     ChunkInput src{makeChunked(json, 7, true, true)};
     ChunkedReader<ChunkInput> chunked(src);
     JsonDocument filter, doc;

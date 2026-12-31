@@ -49,5 +49,20 @@ int main() {
   corrupt.version++;
   assert(!corrupt.valid());
 
-  printf("[PASS] remembered WiFi profiles, ordering, update and capacity\n");
+  WifiFastHint hint{};
+  hint.clear();
+  assert(!hint.valid() && !hint.matches("Home"));
+  const uint8_t mac[6] = {0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0x01};
+  const uint8_t zeroMac[6] = {0, 0, 0, 0, 0, 0};
+  assert(!hint.set("Home", 0, mac));
+  assert(!hint.set("Home", 15, mac));
+  assert(!hint.set("Home", 6, zeroMac));
+  assert(!hint.set("", 6, mac));
+  assert(hint.set("Home", 6, mac));
+  assert(hint.valid() && hint.matches("Home") && !hint.matches("Cabin"));
+  assert(hint.channel == 6 && memcmp(hint.bssid, mac, 6) == 0);
+  hint.version++;
+  assert(!hint.valid() && !hint.matches("Home"));
+
+  printf("[PASS] remembered WiFi profiles, fast-connect hint, ordering, update and capacity\n");
 }

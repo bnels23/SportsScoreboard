@@ -1002,6 +1002,69 @@ static void incrementalFavorites() {
   assert(!startup.canStartLive(first, rules));
 }
 
+static void fastBootImmediateScoreThenDelay() {
+  BroadcastSettings s;
+  s.mode = SyncMode::Custom;
+  s.seconds = 20;
+  BroadcastBuffer buffer;
+  std::vector<GameInfo> board;
+  board.reserve(HARD_MAX_BOARD_GAMES);
+
+  // Boot Pass 1: live game discovered via onLiveFocus shows immediately with zero delay.
+  GameInfo g1 = live("2:101", L_CBB, "ESPN+");
+  g1.observedMs = 5000;
+  assert(buffer.appendNew(board, g1, s, 5000, true));
+  assert(board.size() == 1 && !board[0].syncing);
+  assert(board[0].awayScore == 60 && board[0].homeScore == 61 && board[0].possessionSide == 1);
+  assert(board[0].syncDelaySec == 20 && !board[0].lastScoreChangeMs);
+
+  // Subsequent score update on that same game IS delayed by the full 20 seconds.
+  GameInfo g1Next = g1;
+  g1Next.homeScore = 64;
+  g1Next.possessionSide = 2;
+  g1Next.observedMs = 8000;
+  strcpy(g1Next.statusText, "4Q 1:05");
+  buffer.focus(board, 0, g1Next, s, 8000);
+  buffer.release(board, 27999);
+  assert(!board[0].syncing && board[0].homeScore == 61 && board[0].possessionSide == 1 && !board[0].lastScoreChangeMs);
+
+  // Boot Pass 2 publishes a second newly discovered live game while g1's update is still queued:
+  // g2 shows immediately, while g1 keeps its delayed baseline until t=28000.
+  GameInfo g2 = live("6:202", L_NBA, "TNT");
+  g2.isFavorite = false;
+  g2.awayScore = 88;
+  g2.homeScore = 91;
+  g2.observedMs = 10000;
+  std::vector<GameInfo> feed = {g2, g1Next};
+  buffer.publish(board, feed, s, 10000, true);
+  assert(board.size() == 2);
+  assert(strEq(board[0].key, "6:202") && !board[0].syncing && board[0].awayScore == 88 && board[0].homeScore == 91);
+  assert(strEq(board[1].key, "2:101") && !board[1].syncing && board[1].homeScore == 61);
+  buffer.release(board, 28000);
+  assert(board[1].homeScore == 64 && board[1].possessionSide == 2 && board[1].lastScoreChangeMs == 28000);
+
+  // Subsequent final transition on g2 is also delayed by 20s.
+  GameInfo g2Fin = g2;
+  g2Fin.state = GS_FINAL;
+  g2Fin.homeScore = 93;
+  g2Fin.observedMs = 30000;
+  strcpy(g2Fin.statusText, "FINAL");
+  buffer.focus(board, 0, g2Fin, s, 30000);
+  buffer.release(board, 49999);
+  assert(board[0].state == GS_LIVE && board[0].homeScore == 91 && board[0].finalPending);
+  buffer.release(board, 50000);
+  assert(board[0].state == GS_FINAL && board[0].homeScore == 93 && !board[0].finalPending);
+
+  // After startup is Ready (immediateInitial=false), a newly tipped-off game still delays via SYNCING.
+  GameInfo g3 = live("7:303", L_NHL, "ESPN");
+  g3.observedMs = 55000;
+  feed = {g3};
+  buffer.publish(board, feed, s, 55000, false);
+  assert(board[0].syncing && !board[0].homeScore);
+  buffer.release(board, 75000);
+  assert(!board[0].syncing && board[0].homeScore == 61);
+}
+
 int main() {
   gamePrioritySettings();
   standardDelay();
@@ -1028,6 +1091,7 @@ int main() {
   startupFavorite();
   firstVisibleTurn();
   incrementalFavorites();
+  fastBootImmediateScoreThenDelay();
   capacity();
   printf("Broadcast sync tests passed (%u bytes of queue storage)\n", unsigned(sizeof(BroadcastBuffer)));
 }

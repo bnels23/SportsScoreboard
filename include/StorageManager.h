@@ -176,31 +176,40 @@ class StorageManager {
  public:
 
   void begin() {
-    if (!LittleFS.begin(true)) logf("LittleFS mount failed");
+    // Settings and WiFi live in NVS; mount LittleFS lazily only if legacy migration is needed.
   }
 
   Settings load() {
     Preferences prefs;
     Settings s = defaultSettings();
     // Primary storage: ESP-IDF NVS (CRC-protected, atomic, fast — same rock-solid store as WiFi creds).
-    prefs.begin("cfg", true);
-    String raw = prefs.getString("json", "");
-    prefs.end();
-    if (raw.length() > 2) {
-      JsonDocument d;
-      if (!deserializeJson(d, raw)) {
-        loadStoredSettings(s, d);
-        logf("settings loaded from NVS (%d favs, host=%s)", (int)s.favorites.size(), s.hostname.c_str());
-        return s;
+    if (prefs.begin("cfg", true)) {
+      String raw = prefs.isKey("json") ? prefs.getString("json", "") : String();
+      prefs.end();
+      if (raw.length() > 2) {
+        JsonDocument d;
+        if (!deserializeJson(d, raw)) {
+          loadStoredSettings(s, d);
+          logf("settings loaded from NVS (%d favs, host=%s)", (int)s.favorites.size(), s.hostname.c_str());
+          return s;
+        }
+        logf("NVS settings corrupt, checking LittleFS");
       }
-      logf("NVS settings corrupt, checking LittleFS");
     }
     // One-time migration from legacy LittleFS /settings.json (preserves existing boards seamlessly).
+    if (!LittleFS.begin(true)) {
+      logf("LittleFS mount failed");
+      return s;
+    }
     File f = LittleFS.open("/settings.json", "r");
-    if (!f) return s;
+    if (!f) {
+      LittleFS.end();
+      return s;
+    }
     JsonDocument d;
     bool ok = !deserializeJson(d, f);
     f.close();
+    LittleFS.end();
     if (ok) {
       loadStoredSettings(s, d);
       logf("migrating settings from LittleFS to NVS (%d favs)", (int)s.favorites.size());
@@ -335,6 +344,48 @@ class StorageManager {
     }
     memset(&profiles.entries[--profiles.count], 0, sizeof(WifiProfile));
     return saveWifiProfiles(profiles);
+  }
+
+  // Fast-boot AP channel + BSSID hint (separate NVS namespace; skips flash writes when unchanged).
+  bool getWifiHint(WifiFastHint& out) {
+    out.clear();
+    Preferences prefs;
+    if (!prefs.begin("cache", true)) return false;
+    bool ok = prefs.isKey("whint") && prefs.getBytesLength("whint") == sizeof(out) &&
+              prefs.getBytes("whint", &out, sizeof(out)) == sizeof(out) && out.valid();
+    prefs.end();
+    if (!ok) out.clear();
+    return ok;
+  }
+
+  void saveWifiHint(const char* ssid, uint8_t channel, const uint8_t* bssid) {
+    WifiFastHint next{};
+    if (!next.set(ssid, channel, bssid)) return;
+    WifiFastHint cur{};
+    if (getWifiHint(cur) && memcmp(&cur, &next, sizeof(next)) == 0) return;
+    Preferences prefs;
+    if (!prefs.begin("cache", false)) return;
+    prefs.putBytes("whint", &next, sizeof(next));
+    prefs.end();
+  }
+
+  // Compact cached college conference IDs ("league:teamId=groupId,...") to skip boot /teams lookups.
+  String loadFavGroups() {
+    Preferences prefs;
+    if (!prefs.begin("cache", true)) return String();
+    String out = prefs.isKey("fgrp") ? prefs.getString("fgrp", "") : String();
+    prefs.end();
+    return out;
+  }
+
+  void saveFavGroups(const String& encoded) {
+    if (encoded.length() > 1024) return;
+    if (loadFavGroups() == encoded) return;
+    Preferences prefs;
+    if (!prefs.begin("cache", false)) return;
+    if (encoded.length()) prefs.putString("fgrp", encoded);
+    else if (prefs.isKey("fgrp")) prefs.remove("fgrp");
+    prefs.end();
   }
 
   // Returns true when applied. Never overwrites a user-customized board unless forced.

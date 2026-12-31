@@ -1413,8 +1413,34 @@ static void testLiveSlateStorageAndFastBoot() {
   assert(boot.canStartLive(nhlBreak));
   assert(!boot.canStartLive(golfLive));
   boot.finishPoll(true, false, true, true);
-  assert(boot.stage == BoardStartup::Ready && boot.canRotate());
-  printf("[PASS] live-only board storage, non-Power-4/5 classification, and fast boot without live favorites\n");
+  assert(boot.stage == BoardStartup::Ready && boot.canRotate() && boot.canShowIdle());
+
+  // Progressive idle boot: once Pass 1 checks favorites + today's fast boards (idleReady=true),
+  // idle games (or the idle clock on an empty day) display immediately while Pass 2 runs in background.
+  BoardStartup idleBoot;
+  GameInfo preGame;
+  strcpy(preGame.key, "0:201");
+  preGame.league = L_NFL;
+  preGame.state = GS_PRE;
+  std::vector<GameInfo> idleSlate = {preGame};
+  idleBoot.finishPoll(true, false, true, false, true);
+  assert(idleBoot.stage == BoardStartup::Discovering && !idleBoot.canRotate());
+  assert(idleBoot.canShowIdle() && idleBoot.canDisplay(idleSlate, ""));
+  RotationEngine idleRot;
+  GameInfo out;
+  uint32_t el = 0;
+  assert(idleRot.current(idleSlate, 5000, 7000, out, el, nullptr, false, nullptr, nullptr, nullptr,
+                         false, 0, !idleBoot.canShowIdle()));
+  assert(strEq(out.key, "0:201"));
+  idleBoot.finishPoll(true, false, true);
+  assert(idleBoot.stage == BoardStartup::Ready && idleBoot.canRotate());
+
+  BoardStartup emptyDay;
+  emptyDay.finishPoll(true, false, false, false, true);
+  assert(emptyDay.stage == BoardStartup::Discovering && emptyDay.canShowIdle());
+  emptyDay.finishPoll(false, false, false);  // Transient Pass 2 error keeps the idle clock visible.
+  assert(emptyDay.stage == BoardStartup::Fallback && emptyDay.canShowIdle());
+  printf("[PASS] live-only board storage, non-Power-4/5 classification, and fast progressive boot\n");
 }
 
 int main() {
