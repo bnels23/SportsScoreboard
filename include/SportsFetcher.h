@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <time.h>
 #include "Config.h"
-#include "BasketballTimeouts.h"
+#include "GameTimeouts.h"
 #include "TeamColors.h"
 #include "RootCerts.h"
 #include "RemoteUpdater.h"
@@ -315,7 +315,7 @@ class SportsFetcher {
   }
 
   std::function<void()> serviceFocus;
-  std::function<void(const GameInfo&)> onLiveFavorite;
+  std::function<void(const GameInfo&)> onLiveFocus;
   bool hadFreshData = false;
   bool partial = false;
 
@@ -472,7 +472,7 @@ class SportsFetcher {
     kickNetWatchdog();
     if (WiFi.status() != WL_CONNECTED) return false;
     // Let Core 1 finish a settings save before the next request.
-    if (networkPaused()) return false;
+    if (scoresPaused()) return false;
     if (memoryPressure || consecHttpFails >= 3) return false;
     if (!canHandshake()) {
       logf("low heap (%u/%u), skip %s", (unsigned)ESP.getFreeHeap(), (unsigned)largestDataBlock(), url.c_str());
@@ -530,7 +530,7 @@ class SportsFetcher {
   bool httpGetSmallJson(const String& url, JsonDocument& doc, JsonDocument& filter) {
     kickNetWatchdog();
     if (WiFi.status() != WL_CONNECTED) return false;
-    if (networkPaused()) return false;
+    if (scoresPaused()) return false;
     TlsBusyGuard tlsGuard;
     for (int attempt = 0; attempt < 2; attempt++) {
       if (memoryPressure || (!fastClient.connected() && !canHandshake())) {
@@ -596,7 +596,7 @@ class SportsFetcher {
     return ok;
   }
 
-  static void buildEventFilter(JsonObject ev) {
+  static void buildEventFilter(JsonObject ev, LeagueId lg) {
     ev["id"] = true;
     ev["date"] = true;
     ev["season"]["type"] = true;
@@ -621,6 +621,8 @@ class SportsFetcher {
     c["broadcasts"][0]["names"] = true;
     c["geoBroadcasts"][0]["media"]["shortName"] = true;
     c["situation"]["possession"] = true;
+    if (lg == L_NFL || lg == L_CFB) c["situation"]["down"] = true;
+    if (lg == L_NHL) c["situation"]["lastPlay"]["text"] = true;
     c["situation"]["lastPlay"]["id"] = true;
     c["situation"]["lastPlay"]["type"]["text"] = true;
     c["situation"]["lastPlay"]["probability"]["secondsLeft"] = true;
@@ -686,7 +688,10 @@ class SportsFetcher {
     const char* playId = comp["situation"]["lastPlay"]["id"] | "";
     if (strlen(playId) < sizeof(g.lastPlayId)) copyStr(g.lastPlayId, sizeof(g.lastPlayId), playId);
     const char* lpType = comp["situation"]["lastPlay"]["type"]["text"] | "";
-    if (supportsTimeoutRotation(lg)) g.timeoutPlay = basketballPlay(lpType);
+    if (supportsTimeoutRotation(lg)) {
+      g.timeoutPlay = timeoutPlayFor(lg, lpType, comp["situation"]["lastPlay"]["text"] | "",
+                                     comp["situation"]["down"] | 0);
+    }
     const char* bn = comp["broadcasts"][0]["names"][0] | (const char*)nullptr;
     if (!bn || !*bn) bn = comp["geoBroadcasts"][0]["media"]["shortName"] | "";
     copyStr(g.broadcast, sizeof(g.broadcast), normalizeBroadcast(bn).c_str());
@@ -742,6 +747,9 @@ class SportsFetcher {
         copyStr(g.statusText, sizeof(g.statusText), "DELAY");
       } else if (lg == L_MLB) {
         shortDetail.toUpperCase();
+        if (shortDetail.startsWith("MID ") || shortDetail.startsWith("MIDDLE ") ||
+            shortDetail.startsWith("END ") || name.indexOf("MIDDLE") >= 0 ||
+            name.indexOf("END_INNING") >= 0) g.state = GS_BREAK;
         copyStr(g.statusText, sizeof(g.statusText), shortDetail.substring(0, 10).c_str());
       } else {
         snprintf(g.statusText, sizeof(g.statusText), "%s %s", periodLabel(lg, period, so).c_str(), g.clockText);
@@ -854,7 +862,7 @@ class SportsFetcher {
     filter["team"]["groups"]["id"] = true;
     {
       JsonObject o = filter["team"]["nextEvent"][0].to<JsonObject>();
-      buildEventFilter(o);
+      buildEventFilter(o, f.league);
     }
     JsonDocument doc;
     String url = String("https://site.api.espn.com/apis/site/v2/sports/") + leagueInfo(f.league).path +
@@ -921,7 +929,7 @@ class SportsFetcher {
       if (memoryPressure) break;
       GameInfo old = games[idx];
       JsonDocument filter;
-      buildEventFilter(filter.to<JsonObject>());
+      buildEventFilter(filter.to<JsonObject>(), old.league);
       JsonDocument doc;
       String url = String("https://site.api.espn.com/apis/site/v2/sports/") + leagueInfo(old.league).path +
                    "/scoreboard/" + old.eventId;
@@ -985,14 +993,17 @@ class SportsFetcher {
 
   // Only between sweeps: poll holds pointers into these caches. Reclaim
   // them before the next focus request, even during the full-sweep backoff.
-  void recoverMemory() {
-    if (!memoryPressure) return;
+  void releaseFeedCaches() {
     resetConnection();
     invalidateSchedule();
     for (auto& cache : todayCache) cache = DayCache();
     std::vector<GameInfo>().swap(favPool);
     memoryPressure = false;
     logf("TLS recovery released caches dataBlock=%u", (unsigned)largestDataBlock());
+  }
+
+  void recoverMemory() {
+    if (memoryPressure) releaseFeedCaches();
   }
 
   bool poll(const Settings& s, std::vector<GameInfo>& out, bool fastBoot = false, bool liveLeaguesOnly = false) {
@@ -1043,7 +1054,7 @@ class SportsFetcher {
                           size_t maxNonFav, size_t hardMaxTotal) -> bool {
       JsonDocument filter;
       if (lg == L_PGA) Golf::buildFilter(filter.to<JsonObject>());
-      else buildEventFilter(filter.to<JsonObject>());
+      else buildEventFilter(filter.to<JsonObject>(), lg);
       JsonDocument doc;
       // Never grow a vector in readBoardEvents while mbedTLS owns its buffers.
       // Reserve before the request, and leave the previous cache intact on failure.
@@ -1079,9 +1090,10 @@ class SportsFetcher {
       std::sort(dst.begin(), dst.end(), higherPriority);
       // Only a complete, fresh scoreboard can start the display. A team's
       // nextEvent, cached games and partially decoded responses cannot.
-      if (onLiveFavorite && lg != L_PGA) {
+      if (onLiveFocus && lg != L_PGA) {
         for (const auto& game : dst)
-          if (rules.top(game) && game.state == GS_LIVE) onLiveFavorite(game);
+          if (game.state == GS_LIVE && (rules.top(game) || (lg == L_CFB && rules.featured(game))))
+            onLiveFocus(game);
       }
       if (dst.empty()) std::vector<GameInfo>().swap(dst);
       return true;
@@ -1133,6 +1145,27 @@ class SportsFetcher {
     // Professional leagues have a complete scoreboard. For college teams
     // resolve group IDs in one batch, then read each favorite conference once.
     const int priorityCount = fastBoot ? prioritizeFavoriteLeagues(order, s) : 0;
+    // A date filter keeps the initial CFP request small even when the
+    // national feed spans the entire bowl season. Include late games.
+    bool haveNationalCfb = false;
+    if (earlyCfbBoard(s, fastBoot, tt.tm_mon)) {
+      std::vector<GameInfo> fresh;
+      String url = "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?limit=50&dates=";
+      if (tt.tm_hour < 5) { url += dYest; url += "-"; }
+      url += dToday;
+      if (fetchBoard(url, L_CFB, fresh, false, 8, 12)) {
+        auto& tc = todayCache[L_CFB];
+        tc.games = std::move(fresh);
+        tc.date = dToday;
+        tc.at = 0;  // Discovery still needs the complete national schedule.
+        tc.hadLive = false;
+        for (const auto& g : tc.games) {
+          if (g.state == GS_LIVE || g.state == GS_BREAK) tc.hadLive = true;
+          if (!priorityCount || (g.state == GS_LIVE && rules.featured(g))) pushUniq(g);
+        }
+        haveNationalCfb = hadFreshData = true;
+      }
+    }
     if (fastBoot) {
       // Keep long-lived cache allocations out of the TLS record buffers'
       // address range. Growing these between requests fragments the heap.
@@ -1143,7 +1176,7 @@ class SportsFetcher {
       }
       for (const auto& f : s.favorites) {
         if (!s.leagueOn[f.league] || !leagueInfo(f.league).college || !isDigitsOnly(f.teamId)) continue;
-        if (networkPaused() || memoryPressure) break;
+        if (scoresPaused() || memoryPressure) break;
         auto& fc = favoriteCache(f);
         if (!fc.groupId[0]) fetchTeamInfo(f, fc, now, true);
       }
@@ -1197,6 +1230,7 @@ class SportsFetcher {
       // Unresolved teams still get a national-board fallback. The full
       // discovery pass always scans the remaining feeds and schedule.
       if (priorityCount && leagueInfo(li).college && checkFavoriteGroups((LeagueId)li)) continue;
+      if (li == L_CFB && haveNationalCfb) continue;
       DayCache& tc = todayCache[li];
       bool leagueHasLiveOrSoon = tc.hadLive;
       if (!leagueHasLiveOrSoon) {
@@ -1420,7 +1454,7 @@ class SportsFetcher {
     }  // !fastBoot
     for (const auto& g : confPool) pushUniq(g);
 
-    if (networkPaused()) {
+    if (scoresPaused()) {
       lastError = "paused";
       return false;
     }

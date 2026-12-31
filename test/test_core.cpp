@@ -334,6 +334,31 @@ static void testMemoryGuardsAndLeagueOrder() {
   // A partial schedule stays backstage until favorites and conferences are loaded.
   BoardStartup startup;
   assert(!startup.canRotate());
+  GameInfo cfpLive = mk("1:cfp", L_CFB, GS_LIVE, false);
+  cfpLive.isPrimetime = true;
+  cfpLive.observedMs = 1000;
+  strcpy(cfpLive.eventId, "9001");
+  GamePriority noBoost;
+  noBoost.boost[L_CFB] = false;
+  assert(startup.canStartLive(cfpLive));
+  assert(!startup.canStartLive(cfpLive, noBoost));
+  Settings playoff;
+  playoff.leagueOn[L_CFB] = true;
+  assert(earlyCfbBoard(playoff, true, 11) && earlyCfbBoard(playoff, true, 0));
+  assert(!earlyCfbBoard(playoff, false, 11) && !earlyCfbBoard(playoff, true, 4));
+  playoff.gamePriority.boost[L_CFB] = false;
+  assert(!earlyCfbBoard(playoff, true, 11));
+  playoff.gamePriority.boost[L_CFB] = true;
+  playoff.leagueOn[L_CFB] = false;
+  assert(!earlyCfbBoard(playoff, true, 0));
+  cfpLive.isPrimetime = false;
+  assert(!startup.canStartLive(cfpLive)); // Ordinary CFB games remain backstage.
+  cfpLive.isPrimetime = true;
+  startup.startedLive = true;
+  assert(!startup.canStartLive(cfpLive)); // A later marquee cannot displace the known startup game.
+  cfpLive.isFavorite = true;
+  assert(startup.canStartLive(cfpLive, noBoost)); // A playing favorite still joins during discovery.
+  startup.startedLive = false;
   startup.finishPoll(false, false, false);
   assert(startup.stage == BoardStartup::Initial);
   RotationEngine rotBoot;
@@ -832,6 +857,10 @@ static void testTieredPrioritiesAndLiveRegimes() {
   assert(strEq(show(31000, true), night.key) && multi && dw == 21000);
   assert(strEq(show(32000, true), favorite.key) && dw == 21000);
   assert(rotation.cycle.size() == 2);
+  mixed[2].observedMs = mixed[3].observedMs = 32000;
+  mixed[3].confirmedTimeout = true;
+  assert(strEq(show(32500, true), favorite.key) && !multi);
+  mixed[3].confirmedTimeout = false;
   rules.boost[L_NFL] = false; // independent of the shared night-game option
   assert(strEq(show(33000, true), night.key));
   GameInfo halftime = mk("1:half", L_CFB, GS_BREAK, true, false, wallToday);
@@ -986,10 +1015,15 @@ static void testPrimaryLedColors() {
 static void testOtaTriggers() {
   for (bool powerOn : {false, true}) {
     for (bool checked : {false, true}) {
-      auto manual = otaTrigger(true, powerOn, checked);
+      auto check = otaTrigger(OtaRequest::Check, powerOn, checked);
+      assert(requiresInstallChoice(check, "1.6.11", "1.6.11"));
+      auto manual = otaTrigger(OtaRequest::Install, powerOn, checked);
+      assert(requiresInstallChoice(manual, "", "1.6.11"));
+      assert(requiresInstallChoice(manual, "1.6.11", "1.6.12"));
+      assert(!requiresInstallChoice(manual, "1.6.11", "1.6.11"));
       assert(manual == OtaTrigger::Manual);
       assert(!deferForGame(manual, true));
-      auto automatic = otaTrigger(false, powerOn, checked);
+      auto automatic = otaTrigger(OtaRequest::None, powerOn, checked);
       assert((automatic == OtaTrigger::PowerOn) == (powerOn && !checked));
       assert(deferForGame(automatic, true) == (!powerOn || checked));
       assert(!deferForGame(automatic, false));

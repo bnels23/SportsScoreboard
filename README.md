@@ -7,12 +7,14 @@ An ESP32-powered live sports scoreboard for a **64×32 RGB HUB75 LED matrix** (w
 ## Features
 
 - **9 selectable leagues** include NFL, College Football (CFB), Men's College Basketball (MBB), Women's College Basketball (WBB), WNBA, MLB, NBA, NHL and PGA Tour. Each can be enabled and reordered independently.
+- **Broadcast sync** delays every live game by 20 seconds by default. Adjust **Settings → Broadcast sync → Custom → All games** to match your TV, choose **Automatic** for station rules or choose **Off** for immediate scores.
 - **PGA Tour** starts off. Open **Leagues → PGA Tour → Save all** to show the three leaders, tournament totals and holes completed. Majors get the most display time, other featured events get extra time and regular tournaments use the normal rotation. [Tournament priorities and scoring](docs/ROTATION_AND_API.md#pga-tour)
 - **Live-only rotation**
-  - Startup checks favorites in league order. Every confirmed live favorite joins as soon as its scoreboard is ready. Your broadcast delay still applies while the rest of the schedule loads.
+  - In December and January, enabled college football coverage with the game priority boost checks a short daily scoreboard first. A live playoff game can appear while favorites load in league order. Confirmed live favorites take precedence. Your broadcast delay still applies.
   - While any game is in progress, the display cycles only through live games. Halftime and end-of-period scores sit out while another game is playing. Finished games leave as soon as their final status is released, including any broadcast delay. The portal still lists the full schedule and supports manual pins.
   - Live favorites come first. **Settings → Leagues → Game priority** lets you include NFL primetime with favorites and choose which leagues get extra time after favorites. Ranked matchups, playoffs and golf majors cannot interrupt a playing favorite.
   - When a favorite takes a break, the board stays with the other playing favorites. If none are playing, it rotates through all other active games until a favorite returns.
+  - [Timeout rotation](docs/ROTATION_AND_API.md#timeouts-and-commercial-breaks) covers favorites and featured games across sports. Football includes scoring breaks and likely commercials after possession changes. A pin always wins.
   - Non-live slates run one clean date-aware pass in 4 tiers (favorites today/finals → other leagues today/finals in your league order → favorites later this week → other leagues later this week).
   - Previous-day finals clear automatically once the next day's games begin.
 - **Conference-Aware College Coverage:** College favorites automatically pull from their conference scoreboard so mid-major / non-Top-25 teams stay live even when ESPN's default Top-25 scoreboard omits them. Optional Power 4/5 coverage and preferred conference boosts are configurable per board.
@@ -22,7 +24,7 @@ An ESP32-powered live sports scoreboard for a **64×32 RGB HUB75 LED matrix** (w
   - Per-board brightness, rotation dwell (`3–30s`), max games (`10–40`), time zone, **Dim mode**, **Quiet hours**, custom `.local` mDNS hostname, and WiFi setup.
   - Settings are stored locally per board in **ESP32 NVS** (persisted across reboots and firmware updates).
 - **Team colors** — The two stripes use a [reviewed palette](docs/team-colors/audit.md) by league and team ID. Dark colors retain their hue, black displays as charcoal, and a final score keeps both teams’ colors intact.
-- **Recovery and OTA** — Watchdogs monitor both tasks. ESPN requests verify TLS certificates. GitHub firmware downloads use TLS and SHA-256, with confirmation deferred until local startup checks pass. Updates defer during known featured games.
+- **Recovery and OTA** — Watchdogs monitor both tasks. ESPN requests verify TLS certificates. GitHub firmware downloads use TLS and SHA-256, with confirmation deferred until local startup checks pass. In **Settings → Board updates**, choose **Check for updates** to see the available version. **Install now** asks before interrupting a live game and works even with automatic updates off. With automatic updates enabled, the first check after power-on can also install during play. Routine checks wait for featured games to finish.
 
 ---
 

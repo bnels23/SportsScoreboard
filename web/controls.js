@@ -129,7 +129,12 @@ const contents=[
 
   // 5 updates
   toggle('autoRemoteSync','Automatic updates',true)+
-  `<p id="version" role="status">Checking status…</p>${button('check','Check for updates',icon(5,18))}`,
+  `<p id="version">Checking status…</p>
+   <p id="updateStatus" role="status"></p>
+   <div class="update-buttons">
+     <button id="install" type="button" class="primary" hidden>Install now</button>
+     ${button('check','Check for updates',icon(5,18))}
+   </div>`,
 
   // 6 games
   `<div class="games-grid">

@@ -63,7 +63,7 @@ inline bool strEq(const char* a, const char* b) { return a && b && strcmp(a, b) 
 enum LeagueId : uint8_t { L_NFL, L_CFB, L_CBB, L_WCBB, L_WNBA, L_MLB, L_NBA, L_NHL, L_PGA, L_COUNT };
 
 inline bool supportsTimeoutRotation(LeagueId league) {
-  return league == L_NBA || league == L_WCBB;
+  return league < L_PGA;  // Golf uses tournament status in place of team plays.
 }
 
 struct LeagueInfo {
@@ -123,7 +123,10 @@ enum PrefConfBit : uint8_t {
 constexpr uint32_t LED_CHARCOAL = 0x404040;
 
 enum GameState : uint8_t { GS_PRE, GS_LIVE, GS_BREAK, GS_FINAL };
-enum class TimeoutPlay : uint8_t { Missing, Other, Substitution, Full, TV, Team };
+enum class TimeoutPlay : uint8_t {
+  Missing, Other, Substitution, Full, TV, Team, Touchdown, FieldGoal, Conversion,
+  FailedConversion, Safety, Turnover, FirstDown, Kickoff
+};
 
 enum class GolfTier : uint8_t { Regular, Featured, Major };
 struct GolfRow {
@@ -204,8 +207,8 @@ struct SyncRule {
 };
 
 struct BroadcastSettings {
-  SyncMode mode = SyncMode::Automatic;
-  uint8_t seconds = 15;
+  SyncMode mode = SyncMode::Custom;
+  uint8_t seconds = 20;
   uint8_t count = 3;
   SyncRule rules[MAX_SYNC_RULES] = {
     {"ESPN+", L_WCBB, 15}, {"ESPN+", L_CBB, 15}, {"ESPN+", L_COUNT, 10}

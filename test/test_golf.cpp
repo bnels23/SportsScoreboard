@@ -167,6 +167,8 @@ static void testRotation(const std::vector<GameInfo>& games) {
   auto delayed=major;
   delayed.state=GS_BREAK;
   assert(!holdRegression(delayed,major));
+  assert(rotation.current({ordinary,delayed},6000,7000,out,elapsed));
+  assert(rotation.cycle.size()==1 && strEq(out.key,ordinary.key));
   assert(rotation.current({team,delayed},7000,7000,out,elapsed));
   assert(rotation.cycle.size()==1 && out.isFavorite);
 }

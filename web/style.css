@@ -49,6 +49,12 @@ small{font-weight:400;display:block;color:var(--muted);font-size:var(--t-sm);lin
 .num,output{font-variant-numeric:tabular-nums}
 .line,.between{display:flex;align-items:center;gap:10px}
 .between{justify-content:space-between}
+.update-buttons{display:flex;flex-wrap:wrap;gap:10px}
+#updates #version{margin-bottom:0}
+#updateStatus{margin-top:4px}
+#updateStatus:empty{display:none}
+#updates #version:has(+ #updateStatus:empty){margin-bottom:14px}
+@media(max-width:439px){.update-buttons button{flex:1 0 100%}}
 button{
   display:inline-flex;align-items:center;justify-content:center;gap:8px;
   min-height:46px;padding:10px 16px;

@@ -12,6 +12,8 @@ The animated **SPORTS BOARD** splash stays on screen until the first game is rea
 
 The board checks favorites in league order, including every favorite college conference. Within a college league, it checks conferences in the order of your saved teams. Each playing favorite joins the rotation as soon as its scoreboard is verified. NFL primetime games can join this group if you enable that option. The current game keeps its turn while the rest of the schedule loads.
 
+In December and January the board first checks a date-filtered national scoreboard if college football and its game priority boost are enabled. It includes yesterday before 5 a.m. A live CFP matchup can appear before college team lookups finish. A playing favorite takes priority as soon as it is known. The regular discovery pass still loads the broader bowl schedule.
+
 Without a confirmed live game in that group, the board waits for team and conference schedules before choosing the first game. You can still pin a game. If discovery fails after games have loaded, rotation uses the available scores and keeps the current turn when the retry succeeds.
 
 Scheduled games become eligible when ESPN reports live play. The board keeps checking league and conference schedules near game time. A game leaves live rotation when its final status reaches the display, after any broadcast delay. The first live start and the last finish each start a new pass so time spent on a schedule card never counts against that game's first live turn.
@@ -58,12 +60,13 @@ The board requests ESPN's PGA scoreboard for today through tomorrow in one sweep
 - Once the last playing favorite goes final or takes a break, all other active games get turns in priority order. The board continues checking the favorites and returns when play resumes.
 - If the feed jumps to a new quarter at its full starting clock, the board keeps the updated score and labels it **END Q1**, **HALF** or **END Q3** until the clock moves or play data confirms a restart. This requires a previous observation of the preceding quarter.
 
-### NBA and women's college basketball timeouts
+### Timeouts and commercial breaks
 
-- When ESPN confirms a favorite's timeout, the board shows other playing favorites first. If all favorites are stopped, it cycles through fresh live scores in priority order at **Time per game**. With no eligible alternative, the favorite stays on screen. A pin always wins.
-- The board keeps checking the favorite using its existing fast polls. Full and TV timeouts can start a switch on the first report. Short and regular team calls, startup and recovery after a feed gap require confirmation within six seconds. A stalled clock alone never triggers a switch. ESPN can report a timeout late or skip it entirely.
-- The three-second scoring flash finishes before a switch. A clock change, score change or new play brings the favorite back as soon as the update reaches the display. Broadcast delay applies in both directions. Substitutions allow up to four seconds for play to resume.
-- A timeout ends after at most four minutes. If the favorite loses its fast polling slot or goes 15 seconds without a successful fast poll, the board falls back to the last public score. The game stays live for quiet hours and update protection.
+- A stopped favorite yields to other playing favorites first. When a whole priority group is stopped, the board cycles through fresh live scores in priority order at **Time per game**. This also works for a marquee game such as a CFP quarterfinal with no favorite playing. With no eligible alternative, the original score stays visible. A pin always wins.
+- The board follows explicit timeout and TV break signals in all eight team leagues. Short and regular basketball calls need a second report within six seconds. NHL icing and ordinary stoppages are ignored. MLB inning breaks and PGA round breaks or suspensions also yield to active games.
+- NFL and college football include official timeouts, two-minute warnings, field goals, safeties and completed touchdown conversions. A six-point touchdown stays on screen for the try. Following a punt, turnover or new first down, a change of possession and at least six seconds of unchanged play suggest a commercial. ESPN can miss calls and does not report the actual television ad schedule.
+- The three-second scoring flash finishes before a switch. A clock change, score change or new live play brings the game back as soon as the update reaches the display. Broadcast delay applies in both directions. Basketball substitutions allow up to four seconds for play to resume.
+- Timeout rotation uses the existing four fast polling slots. It ends after at most five minutes for football or four minutes for other team sports. Losing a slot or going 15 seconds without a successful fast poll brings back the last public score. Timeout games stay live for quiet hours and update protection.
 
 ### Mode 1: Live favorites
 One playing favorite stays on screen outside the breaks described above. Multiple favorites share time evenly during play. The optional NFL primetime setting adds night games to this rotation, subject to the break rules above. Score changes can bring another game in the same group forward after six seconds. **Next game** also stays within the group.
@@ -89,13 +92,17 @@ Runs one clean pass in priority order without repetitive favorite heartbeats:
 
 ## Broadcast sync
 
-Open **Settings → Broadcast sync**. Automatic uses the first station ESPN lists for each game, including unpinned games. ESPN+ college basketball starts at 15 seconds and other ESPN+ games at 10 seconds. Unmatched games have no added delay. These are tunable estimates because the board cannot measure the latency of the TV or streaming device.
+Open **Settings → Broadcast sync → Custom → All games**. The default delay is **20 seconds** from the time the board receives a live update, even if ESPN lists no station. Increase it if the board scores before your TV. Reduce it if the board falls behind.
+
+**Automatic** uses the first station ESPN lists for each game, including unpinned games. ESPN+ college basketball starts at 15 seconds and other ESPN+ games at 10 seconds. Unmatched games have no added delay in this mode.
 
 Use **−** or **+** to adjust one second at a time. Tap a station to edit its sport, station or delay, or to remove the rule. **Add rule** accepts any of the nine leagues and a station, including **Any station**. Specific station and sport pairs take priority over station defaults, then sport defaults, then a rule for all games. A zero-second rule overrides broader rules. The order of the list has no effect. **Custom** sets a single delay for every game. **Off** releases any waiting updates immediately when saved. Both retain the automatic rules. Use **Save all** to apply changes or **Undo all** to discard them.
 
 The board delays score, status, clock, possession, score flashes and the live-to-final transition together. The Games list uses the same public scores. The splash covers the first game's broadcast delay at startup. Later live games show **SYNCING** until their first delayed update is ready. Increasing the delay holds the current score until the next eligible update. Decreasing it can skip forward. Games first discovered as completed show their final score immediately.
 
-The local `broadcastSync` setting contains `mode` (`auto`, `custom` or `off`), `seconds` for Custom and up to 20 unique `[station, sport, seconds]` rules. Delays are whole seconds from 0 to 60. Use the normalized `broadcast` code from the games endpoint and the settings league key, or `*` to match any. Omit the entire setting to keep existing values. New boards and older saved settings start on Automatic.
+The local `broadcastSync` setting contains `mode` (`auto`, `custom` or `off`), `seconds` for Custom and up to 20 unique `[station, sport, seconds]` rules. Delays are whole seconds from 0 to 60. Use the normalized `broadcast` code from the games endpoint and the settings league key, or `*` to match any. Omit the entire setting to keep existing values.
+
+On upgrade, boards with no saved delay, the old Automatic preset or Custom at 15 seconds with the original three rules move to Custom at 20 seconds. Off, edited rules and other delay values are preserved. You can save any previous setting again after updating.
 
 ## Web Portal REST API
 
@@ -114,7 +121,8 @@ All endpoints are served on port `80` by `WebPortal` (`include/WebPortal.h`). Ev
 | `POST` | `/api/settings` | Updates and persists `Settings` to NVS (max 4096 bytes). Requests a 1.2-second polling pause. Limit 40 favorites and 12 digits per ID. Pass `"persist": false` for live brightness slider previews without flash writes. Returns `{"ok":true,"favs":N}` on success or `500` if NVS verification fails. |
 | `POST` | `/api/rotation/next` | Immediately advances the display to the next game in rotation (clears any active pin). |
 | `POST` | `/api/pin` | Pins a specific game (`{"key":"2:401234567"}`) or unpins (`{"key":""}`). |
-| `POST` | `/api/ota/check` | Queues a firmware check. Known featured games defer installation. |
+| `POST` | `/api/ota/check` | Checks for a release without installing it. Read `otaBusy`, `otaVersion` and `remote` from `/api/state`. |
+| `POST` | `/api/ota/install` | Queues the offered version with `{"version":"1.6.11"}`, even during a live game or with automatic updates off. A busy board or stale choice returns 409. The board rechecks the version before flashing. |
 | `GET` | `/api/wifi/scan` | Setup network only. Non-blocking WiFi scan. Returns `202 {"scanning":true}` while scanning or `200 {"scanning":false,"networks":[...]}`. Pass `?fresh=1` to force a new scan. |
 | `POST` | `/api/wifi/profiles` | Station mode. Send `{}` to list saved network names and the current SSID. Passwords stay on the board. |
 | `POST` | `/api/wifi/forget` | Station mode. Send `{"ssid":"..."}` to forget an inactive network. |

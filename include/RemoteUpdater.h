@@ -19,7 +19,9 @@ struct AppState {
   std::vector<GameInfo> games;
   BroadcastBuffer broadcasts;
   volatile bool forceSync = false;      // web: sync remote config now
-  std::atomic<bool> forceOta{false};       // web: check + install firmware now
+  std::atomic<OtaRequest> otaRequest{OtaRequest::None};
+  bool otaBusy = false;
+  String otaVersion;  // Version offered to the user. Revalidate before installing.
   std::atomic<bool> focusRequested{false}; // wake the network task's idle focus schedule
   volatile bool forceNextGame = false;  // web: advance rotation immediately
   bool resetRotation = false;          // explicit order or favorite edits only
@@ -63,9 +65,14 @@ inline bool networkPaused() {
   return false;
 }
 
+// Yield between ESPN requests so a manual update doesn't wait for a full sweep.
+inline bool scoresPaused() {
+  return app().otaRequest.load() != OtaRequest::None || networkPaused();
+}
+
 class RemoteUpdater {
  public:
-  enum class OtaResult : uint8_t { UpToDate, Deferred, Failed };
+  enum class OtaResult : uint8_t { UpToDate, Available, Deferred, Failed };
   StorageManager& storage;
   explicit RemoteUpdater(StorageManager& s) : storage(s) {}
 
@@ -124,7 +131,10 @@ class RemoteUpdater {
     http.useHTTP10(true);
     http.setConnectTimeout(8000);
     http.setTimeout(10000);
-    if (!http.begin(client, url)) return false;
+    if (!http.begin(client, url)) {
+      setStatus("Could not start update check. Try again.");
+      return false;
+    }
     http.addHeader("Cache-Control", "no-cache");
     http.addHeader("User-Agent", "Mozilla/5.0 ESP32Scoreboard");
     http.addHeader("Accept-Encoding", "identity");
@@ -342,20 +352,31 @@ class RemoteUpdater {
     const char* url = doc["url_sim"] | "";
     const char* sha = doc["sha256_sim"] | "";
 #endif
-    if (!semverNewer(ver, FW_VERSION) || !strlen(url)) {
-      setStatus(String("firmware up to date (") + FW_VERSION + ")");
+    if (!strlen(url) || strncmp(url, REMOTE_RELEASE_PREFIX, strlen(REMOTE_RELEASE_PREFIX)) ||
+        !isValidSha256Hex(sha) || !doc["version"].is<const char*>() || strlen(ver) > 23) {
+      setStatus("Invalid update information. Try again later.");
+      return OtaResult::Failed;
+    }
+    if (!semverNewer(ver, FW_VERSION)) {
+      LockGuard g;
+      app().otaVersion = "";
+      setStatus("Up to date");
       return OtaResult::UpToDate;
     }
-    bool live;
     {
       LockGuard g;
-      live = RotationEngine::hasLiveImportant(app().games);
+      const bool ask = requiresInstallChoice(trigger, app().otaVersion.c_str(), ver);
+      app().otaVersion = ver;
+      if (ask) {
+        setStatus("Update available");
+        return OtaResult::Available;
+      }
+      if (deferForGame(trigger, RotationEngine::hasLiveImportant(app().games))) {
+        setStatus("Automatic installation will wait until live play ends.");
+        return OtaResult::Deferred;
+      }
     }
-    if (deferForGame(trigger, live)) {
-      setStatus(String("firmware ") + ver + " deferred: live game in progress");
-      return OtaResult::Deferred;
-    }
-    setStatus(String("installing firmware ") + ver);
+    setStatus(String("Installing ") + ver);
     app().updating = true;
     delay(300);
     bool ok = downloadAndFlash(String(url), sha);

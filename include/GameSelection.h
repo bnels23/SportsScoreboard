@@ -2,6 +2,11 @@
 #include "Config.h"
 #include <algorithm>
 
+// tm_mon uses January = 0. The CFP is played in December and January.
+inline bool earlyCfbBoard(const Settings& s, bool fastBoot, int month) {
+  return fastBoot && s.leagueOn[L_CFB] && s.gamePriority.boost[L_CFB] && (month == 11 || month == 0);
+}
+
 inline bool higherPriority(const GameInfo& a, const GameInfo& b) {
   const bool aLive = a.state == GS_LIVE || a.state == GS_BREAK;
   const bool bLive = b.state == GS_LIVE || b.state == GS_BREAK;

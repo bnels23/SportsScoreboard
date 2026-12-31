@@ -1,11 +1,18 @@
 #pragma once
 #include "Config.h"
 
-enum class OtaTrigger : uint8_t { Manual, PowerOn, Background };
+enum class OtaRequest : uint8_t { None, Check, Install };
+enum class OtaTrigger : uint8_t { CheckOnly, Manual, PowerOn, Background };
 
-inline OtaTrigger otaTrigger(bool manual, bool powerOn, bool alreadyChecked) {
-  if (manual) return OtaTrigger::Manual;
+inline OtaTrigger otaTrigger(OtaRequest request, bool powerOn, bool alreadyChecked) {
+  if (request == OtaRequest::Check) return OtaTrigger::CheckOnly;
+  if (request == OtaRequest::Install) return OtaTrigger::Manual;
   return powerOn && !alreadyChecked ? OtaTrigger::PowerOn : OtaTrigger::Background;
+}
+
+inline bool requiresInstallChoice(OtaTrigger trigger, const char* offered, const char* latest) {
+  return trigger == OtaTrigger::CheckOnly ||
+         (trigger == OtaTrigger::Manual && (strEmpty(offered) || !strEq(offered, latest)));
 }
 
 inline bool deferForGame(OtaTrigger trigger, bool featuredLive) {

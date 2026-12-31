@@ -14,7 +14,8 @@ struct BoardStartup {
   bool canRotate() const { return stage == Ready || stage == Fallback; }
 
   bool canStartLive(const GameInfo& g, const GamePriority& rules = GamePriority()) const {
-    return !canRotate() && rules.top(g) && g.observedMs &&
+    const bool startupMarquee = g.league == L_CFB && rules.featured(g) && !startedLive;
+    return !canRotate() && (rules.top(g) || startupMarquee) && g.observedMs &&
            g.state == GS_LIVE && !strEmpty(g.eventId);
   }
 
@@ -127,8 +128,8 @@ class RotationEngine {
   FixedList<Slot, MAX_SLOTS> cycle;
 
   static bool isIntermission(const GameInfo& g) {
-    // Weather delays and PGA round breaks have their own existing rotation.
-    return g.state == GS_BREAK && g.league != L_PGA && !strEq(g.statusText, "DELAY");
+    // Golf reports a round break or suspension through tournament status.
+    return g.state == GS_BREAK && !strEq(g.statusText, "DELAY");
   }
   static bool stopped(const GameInfo& g) {
     return ENABLE_TIMEOUT_ROTATION && g.state == GS_LIVE && supportsTimeoutRotation(g.league) && g.confirmedTimeout;
@@ -205,28 +206,30 @@ class RotationEngine {
     // Decide eligibility from the public (broadcast-delayed) feed before
     // building any featured slots, score snaps or late-game peeks.
     bool playing = false, topPlaying = false, favoritePlaying = false, favoriteOnBreak = false;
-    bool favoriteTimeout = false, alternative = false;
+    int stoppedRank = 0, playingRank = -1;
     const GameInfo* flashing = nullptr;
     auto available = [&](const GameInfo& g) {
       return g.state == GS_LIVE && !stopped(g) && !g.syncing && g.observedMs && !scoresExpired(now, g.observedMs, true);
     };
     for (const auto& g : games) {
-      if (stopped(g) && g.isFavorite) {
-        favoriteTimeout = true;
+      if (stopped(g) && rules.featured(g)) {
+        const int rank = rules.rank(g);
+        if (rank > stoppedRank) { stoppedRank = rank; flashing = nullptr; }
         if (g.lastScoreChangeMs && now - g.lastScoreChangeMs < SCORE_FLASH_MS &&
-            (!flashing || strEq(curKey, g.key))) flashing = &g;
+            rank == stoppedRank && (!flashing || strEq(curKey, g.key))) flashing = &g;
       }
-      if (available(g)) alternative = true;
+      if (available(g) && rules.rank(g) > playingRank) playingRank = rules.rank(g);
     }
-    // Keep a stopped favorite on screen if no other score is usable. A
-    // released scoring play also gets its full flash before yielding the card.
-    const bool handoff = favoriteTimeout && alternative && !flashing;
+    // A lower-tier marquee break can never interrupt a playing favorite.
+    // If no alternative qualifies, retain the highest stopped group.
+    const bool focusStopped = stoppedRank > 0 && stoppedRank >= playingRank;
+    const bool handoff = focusStopped && playingRank >= 0 && !flashing;
     auto eligible = [&](const GameInfo& g) {
+      if (!focusStopped) return playingRank < 0 || !stopped(g);
       if (flashing) return &g == flashing;
-      if (favoriteTimeout) return handoff ? available(g) : (g.isFavorite && stopped(g));
-      return true;
+      return handoff ? available(g) : (stopped(g) && rules.rank(g) == stoppedRank);
     };
-    favoriteOnBreak = handoff;
+    favoriteOnBreak = handoff && stoppedRank == 3;
     for (const auto& g : games) {
       if (!eligible(g)) continue;
       if (g.state == GS_LIVE) {
@@ -237,8 +240,9 @@ class RotationEngine {
         favoriteOnBreak = true;
       }
     }
-    const bool resumed = coveringIntermission && favoritePlaying;
-    coveringIntermission = favoriteOnBreak && !favoritePlaying && playing;
+    const bool cover = (favoriteOnBreak && !favoritePlaying && playing) || (handoff && playingRank < stoppedRank);
+    const bool resumed = coveringIntermission && !cover && (favoritePlaying || playingRank > 0);
+    coveringIntermission = cover;
     const bool favoritesOnly = favoritePlaying &&
         (favoriteOnBreak || resumed || (discovering && !showingLive && !forceNext));
     featPlaying.clear();

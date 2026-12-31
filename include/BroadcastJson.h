@@ -25,7 +25,8 @@ inline bool readBroadcastSync(JsonVariantConst obj, BroadcastSettings& dest) {
   const char* mode = obj["mode"] | "";
   if (strEq(mode, "off")) next.mode = SyncMode::Off;
   else if (strEq(mode, "custom")) next.mode = SyncMode::Custom;
-  else if (!strEq(mode, "auto")) return false;
+  else if (strEq(mode, "auto")) next.mode = SyncMode::Automatic;
+  else return false;
   if (!validSyncSeconds(obj["seconds"]) || !obj["rules"].is<JsonArrayConst>() ||
       obj["rules"].size() > MAX_SYNC_RULES) return false;
   next.seconds = obj["seconds"].as<uint8_t>();
@@ -54,4 +55,20 @@ inline bool readBroadcastSync(JsonVariantConst obj, BroadcastSettings& dest) {
   }
   dest = next;
   return true;
+}
+
+// Old firmware stored the same three rules and 15-second slider in both
+// Auto and Custom. Only upgrade that exact preset from local storage.
+// The next normal save marks the choice, including a switch back to 15.
+inline void upgradeBroadcastPreset(JsonVariantConst stored, BroadcastSettings& s) {
+  if (stored.isNull() || !stored["v"].isUnbound() || s.mode == SyncMode::Off || s.seconds != 15) return;
+  const BroadcastSettings defaults;
+  if (s.count != defaults.count) return;
+  for (int i = 0; i < s.count; ++i) {
+    const auto& rule = s.rules[i];
+    const auto& original = defaults.rules[i];
+    if (!strEq(rule.station, original.station) || rule.league != original.league ||
+        rule.seconds != original.seconds) return;
+  }
+  s = defaults;
 }

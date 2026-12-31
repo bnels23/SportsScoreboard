@@ -166,6 +166,12 @@ inline bool settingsFromJson(Settings& s, JsonVariantConst d, bool remote) {
   return remote || d["broadcastSync"].isUnbound() || readBroadcastSync(d["broadcastSync"], s.broadcastSync);
 }
 
+inline void loadStoredSettings(Settings& s, JsonVariantConst d) {
+  s.configVersion = d["configVersion"] | 0;
+  if (settingsFromJson(s, d, false)) upgradeBroadcastPreset(d["broadcastSync"], s.broadcastSync);
+  if (!d["userCustomized"].is<bool>()) s.userCustomized = true;
+}
+
 class StorageManager {
  public:
 
@@ -183,9 +189,7 @@ class StorageManager {
     if (raw.length() > 2) {
       JsonDocument d;
       if (!deserializeJson(d, raw)) {
-        s.configVersion = d["configVersion"] | 0;
-        settingsFromJson(s, d, false);
-        if (!d["userCustomized"].is<bool>()) s.userCustomized = true;
+        loadStoredSettings(s, d);
         logf("settings loaded from NVS (%d favs, host=%s)", (int)s.favorites.size(), s.hostname.c_str());
         return s;
       }
@@ -198,9 +202,7 @@ class StorageManager {
     bool ok = !deserializeJson(d, f);
     f.close();
     if (ok) {
-      s.configVersion = d["configVersion"] | 0;
-      settingsFromJson(s, d, false);
-      if (!d["userCustomized"].is<bool>()) s.userCustomized = true;
+      loadStoredSettings(s, d);
       logf("migrating settings from LittleFS to NVS (%d favs)", (int)s.favorites.size());
       save(s);
     } else {
@@ -213,6 +215,7 @@ class StorageManager {
     Preferences prefs;
     JsonDocument d;
     settingsToJson(s, d);
+    d["broadcastSync"]["v"] = 2;
     String out;
     if (d.overflowed()) return false;
     size_t expected = measureJson(d);

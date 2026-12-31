@@ -6,7 +6,7 @@
 #include <esp_task_wdt.h>
 #include <time.h>
 #include "Config.h"
-#include "BasketballTimeouts.h"
+#include "GameTimeouts.h"
 #include "DisplayRenderer.h"
 #include "FrameBuffer.h"
 #include "RemoteUpdater.h"
@@ -20,7 +20,7 @@ static StorageManager storage;
 static DisplayRenderer renderer(fb);
 static WebPortal portal(fb, storage);
 static RotationEngine rotation;
-static BasketballTimeouts timeouts;
+static GameTimeouts timeouts;
 static volatile bool g_refetch = false;
 static bool g_hasSavedWifi = false;
 static uint8_t profileCount = 0;
@@ -176,7 +176,7 @@ static void netTask(void*) {
   // A watchdog, crash or software restart must not override live-game protection.
   const bool powerOn = esp_reset_reason() == ESP_RST_POWERON && app().settings.autoRemoteSync;
   uint32_t nextTimeSync = millis() + 60000UL;
-  fetcher.onLiveFavorite = [&](const GameInfo& game) {
+  fetcher.onLiveFocus = [&](const GameInfo& game) {
     LockGuard lock;
     if (g_refetch || app().settingsChanged || networkPaused() || !app().startup.canStartLive(game, app().settings.gamePriority)) return;
     const uint32_t now = millis();
@@ -185,7 +185,7 @@ static void netTask(void*) {
     if (!app().broadcasts.appendNew(app().games, first, app().settings.broadcastSync, now)) return;
     app().startup.startedLive = true;
     app().lastFetchMs = now;
-    app().fetchStatus = "live favorite";
+    app().fetchStatus = "live game";
     if (!nextFastFetch) nextFastFetch = now + 3000UL;
   };
   fetcher.serviceFocus = [&]() {
@@ -273,17 +273,32 @@ static void netTask(void*) {
     // Only the network task advances startup. Display and portal read it under the board lock.
     const bool didFullBoot = app().startup.stage == BoardStartup::Ready;
     const bool due = autoSync && (didFullBoot || now >= 120000UL) && deadlineDue(now, nextRemote);
-    if (g_otaConfirmed && (app().forceOta.load() || due) && RemoteUpdater::clockReady() && isWifiStableForOta()) {
-      // Consume the request only when ready. Retries are background checks.
-      const auto trigger = otaTrigger(app().forceOta.exchange(false), powerOn, didBootRemote);
+    if (g_otaConfirmed && (app().otaRequest.load() != OtaRequest::None || due) &&
+        RemoteUpdater::clockReady() && isWifiStableForOta()) {
+      // Reserve the worker before reading the offered version or starting TLS.
+      OtaRequest request;
+      {
+        LockGuard g;
+        request = app().otaRequest.exchange(OtaRequest::None);
+        app().otaBusy = true;
+        if (request == OtaRequest::None) app().remoteStatus = "Checking for updates…";
+      }
+      const auto trigger = otaTrigger(request, powerOn, didBootRemote);
       didBootRemote = true;
       fetcher.resetConnection();
       if (ESP.getMaxAllocHeap() < MIN_EXTRA_BOARD_HEAP) fetcher.freeSecondaryCaches();
+      if (request != OtaRequest::None && ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) {
+        // Reclaim only refetchable data. The displayed games stay intact.
+        fetcher.releaseFeedCaches();
+        nextFullFetch = millis();
+      }
       RemoteUpdater::OtaResult otaRes = remote.checkFirmware(trigger);
+      { LockGuard g; app().otaBusy = false; }
       nextRemote = millis() + (otaRes == RemoteUpdater::OtaResult::Failed ? 10UL * 60 * 1000
                                : (otaRes == RemoteUpdater::OtaResult::Deferred ? 15UL * 60 * 1000 : 6UL * 3600 * 1000));
     }
 
+    if (app().otaRequest.load() != OtaRequest::None) continue;
     if (deadlineDue(millis(), nextFullFetch)) {
       Settings s;
       bool hasLiveNow = false;
@@ -334,7 +349,7 @@ static void netTask(void*) {
         app().startup.finishPoll(ok, pausedAbort, !app().games.empty());
       }
       if (!didFullBoot && app().startup.stage == BoardStartup::Ready) {
-        fetcher.onLiveFavorite = nullptr;
+        fetcher.onLiveFocus = nullptr;
         logf("Startup discovery finished at %lu ms", (unsigned long)millis());
       }
       char pinCopy[18] = "";

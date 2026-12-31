@@ -89,7 +89,7 @@ ESP32 DevKits have ~320 KB total DRAM (~160 KB free after WiFi + HUB75 DMA initi
    - The oldest live observation can shorten the wait before the next sweep. The target is 75 seconds from that observation, with a minimum 15-second gap for focus polls. The 150-second stale warning still uses actual observation times. Slow requests can delay updates.
    - If a later TLS allocation fails, the board can still apply newer observations from that sweep to existing live games by event key. Broadcast delays still apply. The lineup and last successful sweep time stay intact. The network task releases caches after the sweep returns so focus polls can run during the retry delay.
    - The Arduino verifyRollbackLater override leaves pending images unconfirmed until after hardware initialization. Failed panel, AP or network task startup requests rollback. Pending images require 20 seconds of local runtime with a recent network heartbeat, or 10 seconds in setup. Successful confirmation does not certify remote service availability.
-   - An automatic firmware check follows the first full board or a two-minute fallback once time and network are ready. Manual and automatic checks defer installation during known featured games.
+   - An automatic firmware check follows the first full board or a two-minute fallback once time and network are ready. A manual check only offers the current release. A confirmed manual install rechecks the manifest and requires another choice if the offered version changed. Manual installs and the first check after a power-on with automatic updates enabled may install during featured games. Later automatic checks, retries and recovery boots defer during featured games.
 
 ---
 

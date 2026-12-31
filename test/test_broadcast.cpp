@@ -2,7 +2,7 @@
 #include <cstdio>
 #define ENABLE_SERIAL_STREAM 0
 #include "BroadcastSync.h"
-#include "BasketballTimeouts.h"
+#include "GameTimeouts.h"
 #include "BroadcastJson.h"
 #include "PriorityJson.h"
 #include "DisplayRenderer.h"
@@ -49,8 +49,72 @@ static void gamePrioritySettings() {
   assert(readGamePriority(doc.as<JsonVariantConst>(), restored) && !(rules != restored));
 }
 
+static void standardDelay() {
+  const auto defaults = defaultSettings().broadcastSync;
+  assert(defaults.mode == SyncMode::Custom && defaults.seconds == 20);
+  for (int league = 0; league < L_COUNT; ++league)
+    for (const char* station : {"", "ESPN", "ESPN+", "FOX"})
+      assert(defaults.delayFor(live("1:1", (LeagueId)league, station)) == 20);
+
+  JsonDocument doc;
+  auto stored = [&]() {
+    BroadcastSettings s;
+    JsonVariantConst sync = doc["broadcastSync"];
+    if (!sync.isUnbound()) assert(readBroadcastSync(sync, s));
+    upgradeBroadcastPreset(sync, s);
+    return s;
+  };
+  assert(stored().seconds == 20);
+  assert(!deserializeJson(doc, R"({"broadcastSync":{"mode":"auto","seconds":15,"rules":[["ESPN+","wcbb",15],["ESPN+","cbb",15],["ESPN+","*",10]]}})"));
+  JsonObject sync = doc["broadcastSync"];
+  assert(stored().mode == SyncMode::Custom && stored().seconds == 20);
+  sync["mode"] = "custom";
+  assert(stored().seconds == 20);
+  sync["mode"] = "off";
+  assert(stored().mode == SyncMode::Off && stored().seconds == 15);
+  sync["mode"] = "custom";
+  sync["seconds"] = 25;
+  assert(stored().seconds == 25);
+  sync["seconds"] = 15;
+  sync["rules"][0][2] = 16;
+  assert(stored().seconds == 15 && stored().rules[0].seconds == 16);
+  sync["mode"] = "auto";
+  assert(stored().mode == SyncMode::Automatic);
+  sync["rules"][0][2] = 15;
+  sync["v"] = 2;
+  assert(stored().mode == SyncMode::Automatic);
+  sync["mode"] = "custom";
+  assert(stored().seconds == 15);
+
+  BroadcastBuffer buffer;
+  std::vector<GameInfo> board, feed{live("1:1", L_CFB, "")};
+  feed[0].observedMs = 1000;
+  buffer.publish(board, feed, defaults, 5000);
+  buffer.release(board, 20999);
+  assert(board[0].syncing && !board[0].homeScore && !board[0].possessionSide);
+  buffer.release(board, 21000);
+  assert(!board[0].syncing && board[0].homeScore == 61 && !board[0].lastScoreChangeMs);
+  auto update = feed[0];
+  update.observedMs = 22000;
+  update.homeScore += 3;
+  update.possessionSide = 2;
+  buffer.focus(board, 0, update, defaults, 22000);
+  update.observedMs = 23000;
+  update.state = GS_FINAL;
+  buffer.focus(board, 0, update, defaults, 23000);
+  buffer.release(board, 41999);
+  assert(board[0].homeScore == 61 && board[0].possessionSide == 1 && !board[0].lastScoreChangeMs);
+  buffer.release(board, 42000);
+  assert(board[0].homeScore == 64 && board[0].possessionSide == 2 && board[0].lastScoreChangeMs == 42000);
+  buffer.release(board, 42999);
+  assert(board[0].state == GS_LIVE);
+  buffer.release(board, 43000);
+  assert(board[0].state == GS_FINAL);
+}
+
 static void settings() {
   BroadcastSettings s;
+  s.mode = SyncMode::Automatic;
   assert(s.delayFor(live("3:1")) == 15);
   assert(s.delayFor(live("2:1", L_CBB)) == 15);
   assert(s.delayFor(live("1:1", L_CFB)) == 10);
@@ -96,6 +160,7 @@ static void settings() {
 
 static void timing() {
   BroadcastSettings s;
+  s.mode = SyncMode::Automatic;
   BroadcastBuffer buffer;
   std::vector<GameInfo> board, feed = {live("3:1"), live("1:2", L_CFB, "ESPN")};
   feed[0].observedMs = 1000;
@@ -204,6 +269,7 @@ static void changes() {
 static void displayAndRotation() {
   BroadcastBuffer buffer;
   BroadcastSettings s;
+  s.mode = SyncMode::Automatic;
   RotationEngine rotation;
   FrameBuffer fb;
   DisplayRenderer renderer(fb);
@@ -236,14 +302,14 @@ static void displayAndRotation() {
 }
 
 static void timeoutEvidence() {
-  assert(basketballPlay("  Official TV\nTimeOut") == TimeoutPlay::TV);
-  assert(basketballPlay("full TIMEOUT") == TimeoutPlay::Full);
-  assert(basketballPlay("RegularTimeOut") == TimeoutPlay::Team);
-  assert(basketballPlay("ShortTimeOut") == TimeoutPlay::Team);
-  assert(basketballPlay("Official Review") == TimeoutPlay::Other);
-  assert(basketballPlay("Retains full timeout") == TimeoutPlay::Other);
-  assert(basketballPlay("") == TimeoutPlay::Missing);
-  BasketballTimeouts tracker;
+  assert(timeoutPlayFor(L_WCBB, "  Official TV\nTimeOut") == TimeoutPlay::TV);
+  assert(timeoutPlayFor(L_WCBB, "full TIMEOUT") == TimeoutPlay::Full);
+  assert(timeoutPlayFor(L_WCBB, "RegularTimeOut") == TimeoutPlay::Team);
+  assert(timeoutPlayFor(L_WCBB, "ShortTimeOut") == TimeoutPlay::Team);
+  assert(timeoutPlayFor(L_WCBB, "Official Review") == TimeoutPlay::Other);
+  assert(timeoutPlayFor(L_WCBB, "Retains full timeout") == TimeoutPlay::Other);
+  assert(timeoutPlayFor(L_WCBB, "") == TimeoutPlay::Missing);
+  GameTimeouts tracker;
   BroadcastBuffer buffer;
   std::vector<GameInfo> board{live("3:1")};
   tracker.select(board, {0}, board, buffer, 0);
@@ -251,7 +317,7 @@ static void timeoutEvidence() {
   auto poll = [&](uint32_t at, const char* id, const char* type, bool fast = true) {
     g.observedMs = at;
     copyStr(g.lastPlayId, sizeof(g.lastPlayId), id);
-    g.timeoutPlay = basketballPlay(type);
+    g.timeoutPlay = timeoutPlayFor(g.league, type);
     tracker.expire(board, buffer, at);
     tracker.observe(g, fast, at);
     return g.confirmedTimeout;
@@ -310,8 +376,110 @@ static void timeoutEvidence() {
   assert(!poll(286000, "401922870123649941", "Full Timeout"));
 }
 
+static void teamBreaks() {
+  assert(timeoutPlayFor(L_NHL, "Stoppage", "Icing") == TimeoutPlay::Other);
+  assert(timeoutPlayFor(L_NHL, "Stoppage", "Goalie Stopped") == TimeoutPlay::Other);
+  assert(timeoutPlayFor(L_NHL, "Stoppage", "TV Timeout") == TimeoutPlay::TV);
+  assert(timeoutPlayFor(L_NFL, "Two-minute warning") == TimeoutPlay::TV);
+  assert(timeoutPlayFor(L_CFB, "Official Timeout") == TimeoutPlay::TV);
+  assert(timeoutPlayFor(L_NFL, "Fumble Recovery (Own)") == TimeoutPlay::Other);
+  assert(timeoutPlayFor(L_CFB, "Fumble Recovery (Opponent)") == TimeoutPlay::Turnover);
+  assert(!supportsTimeoutRotation(L_PGA));
+  for (auto league : {L_NFL,L_CFB,L_CBB,L_WCBB,L_WNBA,L_NBA,L_NHL,L_MLB}) {
+    GameTimeouts tracker;
+    BroadcastBuffer buffer;
+    std::vector<GameInfo> board{live("focus", league)};
+    tracker.select(board, {0}, board, buffer, 0);
+    auto& g = board[0];
+    if (league == L_MLB) g.clockSec = -1;
+    auto poll = [&](uint32_t at, const char* id, const char* play) {
+      g.observedMs = at;
+      copyStr(g.lastPlayId, sizeof(g.lastPlayId), id);
+      g.timeoutPlay = timeoutPlayFor(league, play);
+      tracker.observe(g, true, at);
+      return g.confirmedTimeout;
+    };
+    assert(!poll(1000, "100", "Other"));
+    assert(poll(4000, "4018163520099990058", league == L_MLB ? "End Inning" : "Timeout"));
+    assert(!poll(7000, "4018163520100000059", "Start"));
+  }
+}
+
+static void footballBreaks(LeagueId league) {
+  GameTimeouts tracker;
+  BroadcastBuffer buffer;
+  RotationEngine rotation;
+  std::vector<GameInfo> board{live("football", league), live("other", L_NHL)};
+  auto& g = board[0];
+  g.homeScore = 21;
+  g.awayScore = 18;
+  g.isPrimetime = true;
+  g.isFavorite = league == L_NFL; // Miami-Utah was the leading marquee, not a saved favorite.
+  board[1].isFavorite = false;
+  tracker.select(board, {0}, board, buffer, 0);
+  GameInfo card;
+  uint32_t elapsed, dwell;
+  auto show = [&](uint32_t at, bool alternative) {
+    board[1].observedMs = at;
+    assert(rotation.current(board, at, 7000, card, elapsed, nullptr, false, &dwell));
+    assert(strEq(card.key, alternative ? "other" : "football"));
+    if (alternative) assert(dwell == 7000);
+  };
+  auto poll = [&](uint32_t at, const char* id, const char* type, int clock, int possession, int pts = 0, int down = 0) {
+    tracker.expire(board, buffer, at);
+    buffer.release(board, at);
+    g.observedMs = at;
+    g.clockSec = clock;
+    g.possessionSide = possession;
+    if (pts) { g.homeScore += pts; g.lastScoreChangeMs = at; }
+    copyStr(g.lastPlayId, sizeof(g.lastPlayId), id);
+    g.timeoutPlay = timeoutPlayFor(league, type, nullptr, down);
+    tracker.observe(g, true, at);
+    return g.confirmedTimeout;
+  };
+  assert(!poll(1000, "401874299655", "Timeout", 609, 2));
+  assert(poll(5000, "401874299655", "Timeout", 609, 2));
+  show(5000, true);
+  assert(!poll(9000, "401874299655", "Timeout", 608, 2));
+  show(9000, false);
+  assert(!poll(13000, "401874299653", "Pass Incompletion", 604, 2));
+  assert(poll(17000, "401874299659", "Timeout", 604, 2));
+  assert(!poll(21000, "401874299659", "Timeout", 598, 2, 6));
+  assert(!poll(25000, "401874299657", "Rushing Touchdown", 598, 0));
+  assert(!poll(29000, "-90066480", "Extra Point Good", 598, 0));
+  assert(poll(33000, "-90066480", "Extra Point Good", 598, 0, 1));
+  show(35999, false);
+  show(36000, true);
+  for (uint32_t t = 37000; t < 297000; t += 4000)
+    assert(poll(t, "-90066480", "Extra Point Good", 598, 0));
+  assert(!poll(297000, "-90066480", "Extra Point Good", 597, 0));
+  show(297000, false);
+  assert(!poll(301000, "668", "Kickoff", 589, 1));
+  assert(!poll(305000, "669", "Punt", 570, 0));
+  assert(!poll(309000, "669", "Punt", 570, 2));
+  assert(!poll(313000, "669", "Punt", 570, 2));
+  assert(poll(317000, "669", "Punt", 570, 2));
+  assert(!poll(321000, "670", "Rush", 570, 2));
+  assert(!poll(325000, "671", "Interception", 567, 1));
+  assert(!poll(329000, "672", "Pass Reception", 566, 1));
+  assert(!poll(333000, "673", "Punt", 560, 1)); // possession unchanged
+  assert(!poll(337000, "673", "Punt", 560, 1));
+  assert(!poll(341000, "673", "Punt", 560, 1));
+  assert(poll(345000, "674", "Field Goal Good", 550, 1, 3));
+  assert(!poll(349000, "675", "Kickoff", 550, 2));
+  assert(poll(353000, "676", "Passing Touchdown", 534, 2, 7));
+  assert(!poll(357000, "677", "Kickoff", 534, 1));
+  assert(!poll(361000, "678", "Pass Reception", 532, 2));
+  assert(!poll(365000, "678", "Pass Reception", 532, 2));
+  assert(!poll(369000, "692", "Pass Incompletion", 467, 2, 0, 4));
+  assert(!poll(373000, "695", "Pass Incompletion", 465, 1, 0, 1));
+  assert(!poll(377000, "695", "Pass Incompletion", 465, 1, 0, 1));
+  assert(poll(381000, "695", "Pass Incompletion", 465, 1, 0, 1));
+  assert(!poll(385000, "695", "Pass Incompletion", 463, 1, 0, 1));
+}
+
 static void timeoutLimits() {
-  BasketballTimeouts tracker;
+  GameTimeouts tracker;
   BroadcastBuffer buffer;
   std::vector<GameInfo> board;
   for (auto key : {"6:0", "6:1", "6:2", "6:3", "6:4"}) board.push_back(live(key, L_NBA));
@@ -368,7 +536,7 @@ static void timeoutTimeline(uint32_t delayMs) {
   BroadcastSettings settings;
   settings.mode = SyncMode::Custom;
   settings.seconds = delayMs / 1000;
-  BasketballTimeouts tracker;
+  GameTimeouts tracker;
   BroadcastBuffer buffer;
   RotationEngine rotation;
   std::vector<GameInfo> board{live("3:1"), live("0:2", L_NFL)};
@@ -423,7 +591,7 @@ static void timeoutTimeline(uint32_t delayMs) {
 // A complete break can already be in the queue when the viewer sees its
 // start. A pending final must not revoke coverage and reveal the end early.
 static void queuedTimeoutReturn(bool final) {
-  BasketballTimeouts tracker;
+  GameTimeouts tracker;
   BroadcastBuffer buffer;
   BroadcastSettings settings;
   settings.mode = SyncMode::Custom;
@@ -466,7 +634,7 @@ static void queuedTimeoutReturn(bool final) {
 }
 
 static void timeoutCoverageLoss() {
-  BasketballTimeouts tracker;
+  GameTimeouts tracker;
   BroadcastBuffer buffer;
   BroadcastSettings settings;
   settings.mode = SyncMode::Custom;
@@ -633,6 +801,7 @@ static void startupFavorite() {
   BoardStartup startup;
   BroadcastBuffer buffer;
   BroadcastSettings s;
+  s.mode = SyncMode::Automatic;
   RotationEngine rotation;
   std::vector<GameInfo> board;
   board.reserve(HARD_MAX_BOARD_GAMES);
@@ -775,6 +944,7 @@ static void incrementalFavorites() {
   BoardStartup startup;
   BroadcastBuffer buffer;
   BroadcastSettings delays;
+  delays.mode = SyncMode::Automatic;
   RotationEngine rotation;
   GamePriority rules;
   std::vector<GameInfo> board;
@@ -819,14 +989,19 @@ static void incrementalFavorites() {
 
 int main() {
   gamePrioritySettings();
+  standardDelay();
   settings();
   timing();
   changes();
   displayAndRotation();
   timeoutEvidence();
+  teamBreaks();
+  footballBreaks(L_CFB);
+  footballBreaks(L_NFL);
   timeoutLimits();
   timeoutTimeline(0);
   timeoutTimeline(15000);
+  timeoutTimeline(20000);
   timeoutTimeline(60000);
   queuedTimeoutReturn(false);
   queuedTimeoutReturn(true);

@@ -114,13 +114,19 @@ async function request(path,params={}){
 function send(path,data={}){
   return request('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
 }
+let writeGeneration=0
+function updateButtons(){
+  $('check').disabled=$('install').disabled=!!state.otaBusy||writing
+}
 async function write(fn){
   if(writing||!saved)return
+  writeGeneration++
   writing=true
+  updateButtons()
   try{
     await fn()
   }catch(e){toast(e.name==='AbortError'?'Board timed out':e.message)}
-  finally{writing=false;refresh()}
+  finally{writing=false;updateButtons();refresh()}
 }
 function pinGame(key){
   const next=pinnedKey===key?'':key
@@ -128,7 +134,31 @@ function pinGame(key){
 }
 $('keep').onclick=$('keepMini').onclick=()=>pinGame(pinnedKey||activeKey)
 $('next').onclick=$('nextMini').onclick=()=>write(async()=>{await send('rotation/next');pinnedKey='';game()})
-$('check').onclick=()=>write(async()=>{await send('ota/check');$('version').textContent='Checking…'})
+function updateFirmware(version){
+  return write(async()=>{
+    const message=version?'Preparing installation…':'Checking for updates…'
+    $('updateStatus').textContent=message
+    try{
+      await send(version?'ota/install':'ota/check',version?{version}:{})
+      state.otaBusy=true
+      state.remote=message
+      diagnostics()
+    }catch(e){
+      $('updateStatus').textContent='Could not contact the board. Try again.'
+      throw e
+    }
+  })
+}
+$('check').onclick=()=>updateFirmware()
+$('install').onclick=()=>{
+  if(dirty)return toast('Save or undo changes first')
+  const version=state.otaVersion
+  if(!version||state.otaBusy)return
+  modal('Install '+esc(version)+' now?','<p>The board will restart and interrupt any live game. Keep it plugged in until scores return.</p>','Install',()=>{
+    dialog.close()
+    updateFirmware(version)
+  })
+}
 $('setup').onclick=()=>{
   if(dirty)return toast('Save or undo changes first')
   modal('Restart for WiFi setup?','<p>Join Scoreboard-Setup with the password on the display. Open 192.168.4.1.</p>','Restart',()=>{
@@ -208,7 +238,12 @@ $('save').onclick=()=>{
 function diagnostics(){
   const s=state
   $('boardName').textContent=s.hostname||'scoreboard'
-  $('version').textContent=`Firmware ${s.fw} · ${s.remote||'Ready'}`
+  $('version').textContent='Installed firmware '+s.fw
+  const offered=s.otaVersion&&!s.otaBusy
+  const status=offered&&s.remote==='Update available'?'':s.remote
+  $('updateStatus').textContent=[offered?'Version '+s.otaVersion+' is available.':'',status].filter(Boolean).join(' ')
+  $('install').hidden=!s.otaVersion
+  updateButtons()
   const rows={Address:s.hostname+'.local','IP address':s.ip,WiFi:s.rssi+' dBm',Firmware:s.fw,Games:s.games,Status:s.mode,Scores:s.fetch,'Free heap':s.heap,'Min heap':s.minHeap}
   $('diagnostics').innerHTML=Object.entries(rows).map(([k,v])=>`<div class="diag-item"><small>${k}</small><b>${esc(v??'—')}</b></div>`).join('')
   const age=t=>t?Math.round((Date.now()-t)/1000)+'s':'—'
@@ -226,9 +261,10 @@ async function poll(){
     const home=!$('home').hidden,queue=!$('games').hidden
     const mirror=home||queue&&matchMedia('(min-width:860px)').matches
     const now=Date.now()
-    if(now-stateAt>(home||queue?3500:15000)){
+    if(now-stateAt>(!$('updates').hidden&&state.otaBusy?1500:home||queue?3500:15000)){
+      const generation=writeGeneration
       const s=await request('/api/state')
-      if(!s)return
+      if(!s||writing||generation!==writeGeneration)return
       state=s;stateAt=Date.now();diagnostics()
       const key=mirror&&frameAt&&now-frameAt<4000?activeKey:s.activeKey
       if(activeKey!==key||pinnedKey!==s.pinnedKey){
@@ -247,6 +283,7 @@ async function poll(){
       if(buf)drawFrame(buf)
     }
   }catch(e){
+    if(state.otaBusy&&!$('updates').hidden)$('updateStatus').textContent='Waiting for the board to reconnect…'
     if(!saved||Date.now()-stateAt>10000)$('boardName').textContent='Reconnecting…'
   }finally{polling=false}
 }

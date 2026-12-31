@@ -267,6 +267,32 @@ class WebPortal {
     return true;
   }
 
+  void requestUpdate(OtaRequest request) {
+    if (!requireValidPost(256)) return;
+    JsonDocument d;
+    if (request == OtaRequest::Install &&
+        deserializeJson(d, server.arg("plain"), DeserializationOption::NestingLimit(2))) {
+      server.send(400, "application/json", R"({"ok":false,"err":"Missing firmware version"})");
+      return;
+    }
+    const char* error = nullptr;
+    {
+      LockGuard g;
+      if (app().otaBusy || app().updating) error = "An update is already in progress";
+      else if (request == OtaRequest::Install &&
+               (app().otaVersion.isEmpty() || app().otaVersion != (d["version"] | "")))
+        error = "Update changed. Check again.";
+      else {
+        app().remoteStatus = request == OtaRequest::Install ? "Preparing installation…" : "Checking for updates…";
+        app().otaBusy = true;
+        app().otaRequest = request;
+      }
+    }
+    server.sendHeader("Connection", "close");
+    if (error) server.send(409, "application/json", String("{\"ok\":false,\"err\":\"") + error + "\"}");
+    else server.send(202, "application/json", "{\"ok\":true}");
+  }
+
   void serveDashboard() {
     app().lastTransportOk = millis();
     // Let the current handshake finish. Stop subsequent ones briefly while the
@@ -408,6 +434,8 @@ class WebPortal {
         d["games"] = (int)app().games.size();
         d["fetch"] = app().fetchStatus;
         d["remote"] = app().remoteStatus;
+        d["otaBusy"] = app().otaBusy;
+        d["otaVersion"] = app().otaVersion;
         d["activeKey"] = app().activeGameKey;
         d["pinnedKey"] = app().pinnedGameKey;
         d["loopStackFree"] = (uint32_t)uxTaskGetStackHighWaterMark(nullptr);
@@ -701,12 +729,8 @@ class WebPortal {
       rebootAtMs = millis() + 600;
     });
 
-    server.on("/api/ota/check", HTTP_POST, [this]() {
-      if (!requireValidPost(256)) return;
-      app().forceOta = true;
-      server.sendHeader("Connection", "close");
-      server.send(200, "application/json", "{\"ok\":true}");
-    });
+    server.on("/api/ota/check", HTTP_POST, [this]() { requestUpdate(OtaRequest::Check); });
+    server.on("/api/ota/install", HTTP_POST, [this]() { requestUpdate(OtaRequest::Install); });
 
     server.onNotFound([this]() {
       if (apMode) {  // captive portal redirect

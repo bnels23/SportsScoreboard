@@ -5,15 +5,15 @@
 }
 const stations=Object.assign({'*':'Any station'},...Object.values(stationGroups))
 const sports={'*':'All sports',wcbb:'Women’s college basketball',cbb:'Men’s college basketball',cfb:'College football',nfl:'NFL',wnba:'WNBA',nba:'NBA',mlb:'MLB',nhl:'NHL',pga:'PGA Tour'}
-const defaultBroadcast=()=>({mode:'auto',seconds:15,rules:[['ESPN+','wcbb',15],['ESPN+','cbb',15],['ESPN+','*',10]]})
+const defaultBroadcast=()=>({mode:'custom',seconds:20,rules:[['ESPN+','wcbb',15],['ESPN+','cbb',15],['ESPN+','*',10]]})
 let syncRules=[]
 function broadcastSection(){
   return `<div class="segmented" role="radiogroup" aria-label="Broadcast sync mode">
-    <label><input type="radio" name="syncMode" value="auto" checked>Automatic</label>
-    <label><input type="radio" name="syncMode" value="custom">Custom</label>
+    <label><input type="radio" name="syncMode" value="auto">Automatic</label>
+    <label><input type="radio" name="syncMode" value="custom" checked>Custom</label>
     <label><input type="radio" name="syncMode" value="off">Off</label>
   </div>
-  <div id="autoSync">
+  <div id="autoSync" hidden>
     <p>Delay updates by station and sport. Games without a rule stay live.</p>
     <div class="sync-head"><span>Station &amp; sport</span><span>Delay</span></div>
     <div id="syncRules"></div>
@@ -23,8 +23,8 @@ function broadcastSection(){
     <p>The board uses the first station listed by ESPN. A rule for both station and sport wins, followed by station, sport, then any game. Delays never add up.</p>
     <p>If the board scores first, increase the delay. If it falls behind, decrease it. The score, clock and final move together.</p></details>
   </div>
-  <div id="customSync" hidden><p>Use one delay for every live game. Your automatic rules are saved separately.</p>
-    ${range('syncSeconds','All games',0,60,15)}</div>
+  <div id="customSync"><p>Use one delay for every live game. If the board scores before your TV, increase the delay.</p>
+    ${range('syncSeconds','All games',0,60,defaultBroadcast().seconds)}</div>
   <p id="offSync" hidden>Show updates as soon as ESPN sends them. Your delay settings are kept.</p>`
 }
 function broadcastSnapshot(){

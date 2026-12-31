@@ -36,6 +36,7 @@ const games=[
  {key:'8:103',league:'PGA',state:'pre',status:'TOMORROW',tournament:'AT&T Pebble Beach Pro-Am',tier:'featured',leaders:[]}
 ]
 const requests=[]
+const ota={otaVersion:'',otaBusy:false,remote:'Up to date'}
 const json=(value,status=200)=>({status,contentType:'application/json',body:JSON.stringify(value)})
 let profiles=['HomeNet','CabinNet'],currentNetwork='HomeNet'
 const setupSource=fs.readFileSync(path.join(root,'include/WebPortal.h'),'utf8')
@@ -51,7 +52,7 @@ async function fixture(req,res,url){
  let result
  if(url.pathname==='/api/settings'&&method==='GET')result=json(state)
  else if(url.pathname==='/api/settings'&&method==='POST'){Object.assign(state,body);result=json({ok:true,favs:state.favorites.length})}
- else if(url.pathname==='/api/state')result=json({fw:'1.6.2',hostname:'scoreboard',ip:'192.168.1.41',rssi:-50,apMode:false,target:'hub75',uptimeSec:120,ready:true,mode:'LIVE ESPN',games:games.length,fetch:'ok',remote:'up to date',activeKey:mastersGame.key,pinnedKey:'',fetchAgeSec:3,heap:70000,minHeap:45000,maxAlloc:25000})
+ else if(url.pathname==='/api/state')result=json({fw:'1.6.2',hostname:'scoreboard',ip:'192.168.1.41',rssi:-50,apMode:false,target:'hub75',uptimeSec:120,ready:true,mode:'LIVE ESPN',games:games.length,fetch:'ok',...ota,activeKey:mastersGame.key,pinnedKey:'',fetchAgeSec:3,heap:70000,minHeap:45000,maxAlloc:25000})
  else if(url.pathname==='/api/games')result=json(games)
  else if(url.pathname==='/api/frame')result={status:200,contentType:'application/octet-stream',body:golfFrame?fs.readFileSync(golfFrame):Buffer.alloc(4096)}
  else if(url.pathname==='/api/rotation/next'||url.pathname==='/api/pin')result=json({ok:true})
@@ -66,7 +67,14 @@ async function fixture(req,res,url){
  else if(url.pathname==='/api/wifi/forget'&&method==='POST'){
   profiles=profiles.filter(x=>x!==body.ssid);result=json({ok:true})
  }
- else if(url.pathname==='/api/ota/check')result=json({ok:true})
+ else if(url.pathname==='/api/ota/check'){
+  Object.assign(ota,{otaBusy:true,remote:'Checking for updates…'})
+  result=json({ok:true},202)
+ }
+ else if(url.pathname==='/api/ota/install'){
+  Object.assign(ota,{otaBusy:true,remote:'Preparing installation…'})
+  result=json({ok:true},202)
+ }
  else result=json({err:'fixture route not found'},404)
  res.writeHead(result.status,{'Content-Type':result.contentType||'application/json','Cache-Control':'no-store'})
  res.end(result.body)
@@ -231,7 +239,7 @@ async function main(){
   await cold.goto(origin+'/#broadcast',{waitUntil:'domcontentloaded'})
   const visibleBeforeSettings=await cold.isVisible('#addSyncRule')
   releaseSettings()
-  await cold.waitForSelector('#syncRules .sync-rule:visible')
+  await cold.waitForSelector('#syncSeconds:visible')
   assert.equal(visibleBeforeSettings,false,'Add rule flashed above the missing rules while the board was connecting')
   await cold.close()
   const readsBeforeTaps=settingsCalls().length
@@ -244,7 +252,11 @@ async function main(){
   assert.equal(settingsCalls().length,readsBeforeTaps,'switching tabs must reuse the loaded settings')
   const factoryRules=[['ESPN+','wcbb',15],['ESPN+','cbb',15],['ESPN+','*',10]]
   const ruleCount=()=>p.locator('#syncRules .sync-rule').count()
-  assert.equal(await p.locator('input[name="syncMode"][value="auto"]').isChecked(),true,'missing broadcast settings default to Auto')
+  assert.equal(await p.inputValue('input[name=syncMode]:checked'),'custom')
+  assert.equal(await p.inputValue('#syncSeconds'),'20')
+  assert.match(await p.textContent('#syncSecondsVal'),/20 sec/i)
+  await capture('sync-default')
+  await p.locator('input[name=syncMode][value=auto]').check()
   assert.equal(await ruleCount(),3,'missing broadcast settings load the three factory rules')
   await p.locator('#addSyncRule').click()
   assert.equal(await p.locator('#sport option[value=pga]').textContent(),'PGA Tour','broadcast rules can target PGA Tour')
@@ -262,6 +274,8 @@ async function main(){
   assert.match(await p.locator('#syncRules .sync-rule').first().innerText(),/16/)
   await click('#undo')
   assert.equal(await p.isVisible('#pending'),false)
+  assert.equal(await p.inputValue('input[name=syncMode]:checked'),'custom')
+  await p.locator('input[name=syncMode][value=auto]').check()
   await p.locator('#syncRules .sync-rule').first().locator('[data-edit-rule]').click()
   await p.waitForSelector('#ruleSeconds:visible')
   await capture('sync-edit')
@@ -295,7 +309,7 @@ async function main(){
   await p.locator('#ok').click()
   const syncSaved=p.waitForResponse(r=>r.url().endsWith('/api/settings')&&r.request().method()==='POST')
   await click('#save');await syncSaved
-  assert.deepEqual(state.broadcastSync,{mode:'auto',seconds:15,rules:[['ESPN+','wcbb',17],['ESPN+','cbb',15],['ESPN+','*',10],['FOX','cfb',8]]})
+  assert.deepEqual(state.broadcastSync,{mode:'auto',seconds:20,rules:[['ESPN+','wcbb',17],['ESPN+','cbb',15],['ESPN+','*',10],['FOX','cfb',8]]})
   await p.waitForSelector('#pending',{state:'hidden'})
   await p.reload();await p.waitForFunction(()=>!document.querySelector('main')?.inert)
   await p.waitForSelector('#broadcast:visible')
@@ -307,32 +321,34 @@ async function main(){
    assert.equal(await p.locator('#syncSeconds').isVisible(),mode==='custom','custom seconds editor visibility follows mode')
    if(mode==='custom'){
     await click('#syncSecondsMore')
-    assert.equal(await p.inputValue('#syncSeconds'),'16')
-    assert.match(await p.textContent('#syncSecondsVal'),/16 sec/i)
+    assert.equal(await p.inputValue('#syncSeconds'),'21')
+    assert.match(await p.textContent('#syncSecondsVal'),/21 sec/i)
    }
    const sent=p.waitForResponse(r=>r.url().endsWith('/api/settings')&&r.request().method()==='POST')
    await click('#save');await sent
    await p.waitForSelector('#pending',{state:'hidden'})
    assert.equal(state.broadcastSync.mode,mode)
-   assert.equal(state.broadcastSync.seconds,16)
+   assert.equal(state.broadcastSync.seconds,21)
    await p.reload()
    await p.waitForFunction(()=>!document.querySelector('main')?.inert)
    assert.equal(await p.inputValue('input[name=syncMode]:checked'),mode)
-   assert.equal(await p.inputValue('#syncSeconds'),'16')
+   assert.equal(await p.inputValue('#syncSeconds'),'21')
   }
   assert.equal(await ruleCount(),4,'mode switches preserve configured rules')
   await p.locator('#resetSync').click()
   assert.equal(await ruleCount(),3,'reset restores factory rules without a dialog')
   assert.deepEqual((await ruleText()).map(t=>t.replace(/\s+/g,' ').trim()),expectedNames.map(n=>'ESPN+ '+n))
-  for(const width of [320,360,390,430,768,1280]){
+  assert.equal(await p.inputValue('input[name=syncMode]:checked'),'custom')
+  assert.equal(await p.inputValue('#syncSeconds'),'20')
+  for(const width of [320,360,390,430,768,859,860,1280]){
    await p.setViewportSize({width,height:844})
-   if(width===320||width===1280)await capture('sync-'+width)
+   if([320,390,859,860,1280].includes(width))await capture('sync-'+width)
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'broadcast overflow at '+width+'px')
   }
   await p.setViewportSize({width:390,height:844})
   const syncResetSaved=p.waitForResponse(r=>r.url().endsWith('/api/settings')&&r.request().method()==='POST')
   await click('#save');await syncResetSaved
-  assert.deepEqual(state.broadcastSync,{mode:'auto',seconds:15,rules:factoryRules})
+  assert.deepEqual(state.broadcastSync,{mode:'custom',seconds:20,rules:factoryRules})
   await p.locator('.bottom-nav a[href="#home"]').click()
   const brightness=p.locator('#brightness')
   const before=Number(await brightness.inputValue())
@@ -385,7 +401,29 @@ async function main(){
   }
   await p.locator('.bottom-nav a[href="#settings"]').click()
   await p.locator('#settings a[href="#updates"]').click()
+  assert(await p.locator('#install').isHidden())
+  await p.waitForFunction(()=>!writing)
+  await p.evaluate(()=>{write(()=>new Promise(resolve=>{window.finishSave=resolve}))})
+  assert(await p.locator('#check').isDisabled())
+  await p.evaluate(()=>window.finishSave())
+  await p.waitForFunction(()=>!writing)
   await action('#check','ota/check')
+  await p.waitForFunction(()=>$('check').disabled)
+  assert.match(await p.locator('#updateStatus').innerText(),/Checking/)
+  Object.assign(ota,{otaBusy:false,otaVersion:'1.6.11',remote:'Automatic installation will wait until live play ends.'})
+  await p.waitForSelector('#install:visible')
+  assert.match(await p.locator('#updateStatus').innerText(),/1\.6\.11.*live play/)
+  await click('#install')
+  assert.match(await p.locator('#modal').innerText(),/restart.*live game/)
+  await click('#cancel')
+  assert(!requests.some(r=>r.path==='/api/ota/install'))
+  await click('#install')
+  await action('#ok','ota/install')
+  assert.deepEqual(requests.filter(r=>r.path==='/api/ota/install').map(r=>r.body),[{version:'1.6.11'}])
+  assert(await p.locator('#install').isDisabled())
+  Object.assign(ota,{otaBusy:false,remote:'Update failed. Try again.'})
+  await p.waitForFunction(()=>!$('install').disabled && $('updateStatus').innerText.includes('failed'))
+  await capture('updates-retry')
   for(const width of [320,360,375,390,430,768,859,860,1040,1280]){
    await p.setViewportSize({width,height:844})
    for(const key of ['home','games','favorites','settings','leagues','broadcast','display','wifi','updates','schedule']){
@@ -423,6 +461,8 @@ async function main(){
   demo.on('request',req=>{if(/^https?:/.test(req.url()))network.push(req.url())})
   await demo.goto(require('node:url').pathToFileURL(demoPath).href)
   if(process.env.SYNC_SCREENSHOTS)await demo.screenshot({path:path.join(process.env.SYNC_SCREENSHOTS,'sync-demo.png')})
+  assert.equal(await demo.inputValue('#syncSeconds'),'20')
+  await demo.locator('input[name=syncMode][value=auto]').check()
   await demo.locator('#syncRules [data-step="1"]').first().click()
   await demo.click('#save')
   await demo.reload()
@@ -432,7 +472,7 @@ async function main(){
   assert.equal(await demo.locator('#syncRules output').first().textContent(),'16s')
   assert.deepEqual(network,[],'standalone demo stays offline')
   await demo.close()
-  const privileged=requests.filter(x=>['/api/settings','/api/pin','/api/rotation/next','/api/wifi/setup','/api/wifi/profiles','/api/wifi/forget','/api/ota/check'].includes(x.path)&&x.method==='POST')
+  const privileged=requests.filter(x=>['/api/settings','/api/pin','/api/rotation/next','/api/wifi/setup','/api/wifi/profiles','/api/wifi/forget','/api/ota/check','/api/ota/install'].includes(x.path)&&x.method==='POST')
   assert(privileged.length>=7,'fixture exercises all write routes')
   assert.equal(requests.some(x=>x.path==='/api/pair'),false,'no pairing requests are made')
   assert.equal(errors.length,0,errors.map(e=>e.message).join('\n'))
