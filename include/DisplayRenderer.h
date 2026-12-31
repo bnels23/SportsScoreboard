@@ -142,10 +142,11 @@ class DisplayRenderer {
                    uint32_t preTagColor, uint32_t scoreColor) {
     // Keep both 2x7 stripes and the name true to the team even after a loss.
     // The score, rank, winner caret and divider carry the final result.
-    uint32_t barCol = color;
-    if (scoreFlash && flashPulse) barCol = blend(color, 0xFFF4B8, 0.65f);
-    fb.rect(0, y, 2, 7, barCol);
-    fb.rect(2, y, 2, 7, secondary);
+    auto stripeColor = [scoreFlash, flashPulse](uint32_t base) {
+      return scoreFlash && flashPulse ? blend(base, 0xFFF4B8, 0.65f) : base;
+    };
+    fb.rect(0, y, 2, 7, stripeColor(color));
+    fb.rect(2, y, 2, 7, stripeColor(secondary));
 
     int x = 6;
     String sc = showScore ? String(score) : String();
@@ -239,7 +240,7 @@ class DisplayRenderer {
       else if (g.homeScore < g.awayScore) homeScoreCol = 0xB4BCC8;
     }
 
-    bool flash = g.lastScoreChangeMs && (nowMs - g.lastScoreChangeMs) < 3000 && g.state != GS_FINAL;
+    bool flash = g.lastScoreChangeMs && (nowMs - g.lastScoreChangeMs) < SCORE_FLASH_MS && g.state != GS_FINAL;
     bool pulse = ((nowMs / 240) % 2) == 0;
     if (flash && g.scoredSide == 1) awayScoreCol = pulse ? 0xFFD426 : 0xFFFFFF;
     if (flash && g.scoredSide == 2) homeScoreCol = pulse ? 0xFFD426 : 0xFFFFFF;

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <time.h>
 #include "Config.h"
+#include "ReleaseRules.h"
 
 // Confirmed top-priority games can join during the initial poll. Keep
 // schedules and ordinary games hidden until team/conference discovery finishes.
@@ -129,6 +130,9 @@ class RotationEngine {
     // Weather delays and PGA round breaks have their own existing rotation.
     return g.state == GS_BREAK && g.league != L_PGA && !strEq(g.statusText, "DELAY");
   }
+  static bool stopped(const GameInfo& g) {
+    return ENABLE_TIMEOUT_ROTATION && g.state == GS_LIVE && supportsTimeoutRotation(g.league) && g.confirmedTimeout;
+  }
   static bool isMajor(const GameInfo& g) {
     return g.league == L_PGA && g.golf.tier == GolfTier::Major;
   }
@@ -201,7 +205,30 @@ class RotationEngine {
     // Decide eligibility from the public (broadcast-delayed) feed before
     // building any featured slots, score snaps or late-game peeks.
     bool playing = false, topPlaying = false, favoritePlaying = false, favoriteOnBreak = false;
+    bool favoriteTimeout = false, alternative = false;
+    const GameInfo* flashing = nullptr;
+    auto available = [&](const GameInfo& g) {
+      return g.state == GS_LIVE && !stopped(g) && !g.syncing && g.observedMs && !scoresExpired(now, g.observedMs, true);
+    };
     for (const auto& g : games) {
+      if (stopped(g) && g.isFavorite) {
+        favoriteTimeout = true;
+        if (g.lastScoreChangeMs && now - g.lastScoreChangeMs < SCORE_FLASH_MS &&
+            (!flashing || strEq(curKey, g.key))) flashing = &g;
+      }
+      if (available(g)) alternative = true;
+    }
+    // Keep a stopped favorite on screen if no other score is usable. A
+    // released scoring play also gets its full flash before yielding the card.
+    const bool handoff = favoriteTimeout && alternative && !flashing;
+    auto eligible = [&](const GameInfo& g) {
+      if (flashing) return &g == flashing;
+      if (favoriteTimeout) return handoff ? available(g) : (g.isFavorite && stopped(g));
+      return true;
+    };
+    favoriteOnBreak = handoff;
+    for (const auto& g : games) {
+      if (!eligible(g)) continue;
       if (g.state == GS_LIVE) {
         playing = true;
         if (rules.top(g)) topPlaying = true;
@@ -221,6 +248,7 @@ class RotationEngine {
     freshFeatFinal.clear();
     for (int i = 0; i < (int)games.size(); i++) {
       const auto& g = games[i];
+      if (!eligible(g)) continue;
       // Filter before dwell, score snaps and thriller peeks. A numerical
       // excitement score can never put a lower group into this cycle.
       if (topPlaying && !coveringIntermission && (g.state != GS_LIVE || !rules.top(g))) continue;
@@ -351,7 +379,7 @@ class RotationEngine {
       // remain. A newly finished favorite must wait for the idle rotation.
       for (int i : otherLive) {
         uint32_t d = baseDwellMs;
-        if (rules.boost[games[i].league] && (games[i].isCrunchTime || games[i].isUpsetAlert)) {
+        if (!handoff && rules.boost[games[i].league] && (games[i].isCrunchTime || games[i].isUpsetAlert)) {
           d = baseDwellMs + 3000UL;
           if (d > 12000UL) d = 12000UL;
         }

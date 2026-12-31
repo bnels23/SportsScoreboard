@@ -519,6 +519,101 @@ static void testFavoriteIntermissions() {
   printf("[PASS] active favorite, halftime and quarter breaks, full live pass and resumption\n");
 }
 
+static void testConfirmedTimeoutRotation() {
+  auto game = [](const char* key, LeagueId league, bool favorite, int priority) {
+    GameInfo g;
+    copyStr(g.key, sizeof(g.key), key);
+    g.league = league;
+    g.state = GS_LIVE;
+    g.isFavorite = favorite;
+    g.priority = priority;
+    g.observedMs = 1000;
+    return g;
+  };
+  GameInfo out;
+  uint32_t elapsed = 0, dwell = 0;
+  bool multiple = false;
+
+  // A lone confirmed timeout may open a rotation, but falls back to its favorite
+  // when no other fresh live score is available.
+  std::vector<GameInfo> games = {game("2:fav", L_NBA, true, 100)};
+  games[0].confirmedTimeout = true;
+  RotationEngine solo;
+  assert(solo.current(games, 2000, 7000, out, elapsed, &multiple, false, &dwell));
+  assert(strEq(out.key, "2:fav") && !multiple);
+  games.push_back(game("0:other", L_NFL, false, 90));
+  assert(solo.current(games, 3000, 7000, out, elapsed, &multiple, false, &dwell));
+  assert(strEq(out.key, "0:other") && !multiple && dwell == 7000);
+
+  // A playing favorite keeps the normal favorite-only rotation while its peer
+  // is stopped; a halftime favorite is also omitted from timeout alternatives.
+  games = {game("2:stopped", L_NBA, true, 100), game("3:playing", L_WCBB, true, 90),
+           game("1:half", L_CFB, true, 80), game("0:other", L_NFL, false, 70)};
+  games[0].confirmedTimeout = true;
+  games[2].state = GS_BREAK;
+  RotationEngine favoritePeer;
+  assert(favoritePeer.current(games, 2000, 7000, out, elapsed, &multiple, false, &dwell));
+  assert(strEq(out.key, "3:playing") && !multiple && favoritePeer.cycle.size() == 1);
+
+  // With all favorites stopped, intermissions and confirmed timeouts are skipped
+  // and ordinary live games use the configured dwell and Next selection.
+  games = {game("2:timeout", L_NBA, true, 100), game("3:half", L_WCBB, true, 90),
+           game("0:first", L_NFL, false, 80), game("1:second", L_CFB, false, 70)};
+  games[0].confirmedTimeout = true;
+  games[1].state = GS_BREAK;
+  games[2].isCrunchTime = true;
+  RotationEngine allStopped;
+  assert(allStopped.current(games, 2000, 7000, out, elapsed, &multiple, false, &dwell));
+  assert(strEq(out.key, "0:first") && multiple && dwell == 7000);
+  assert(allStopped.current(games, 3000, 7000, out, elapsed, &multiple, true, &dwell));
+  assert(strEq(out.key, "1:second") && dwell == 7000);
+  games[1].state = GS_LIVE;
+  games[1].confirmedTimeout = true;
+  assert(allStopped.current(games, 3500, 7000, out, elapsed, &multiple, false, &dwell));
+  assert(strEq(out.key, "1:second") && elapsed == 500 && allStopped.cycle.size() == 2);
+
+  // Pins retain precedence. A resumed favorite interrupts an alternative turn
+  // immediately and receives a fresh slot; soft inTimeout alone never hands off.
+  assert(allStopped.current(games, 4000, 7000, out, elapsed, &multiple, false, &dwell, "3:half"));
+  assert(strEq(out.key, "3:half") && !multiple);
+  games[0].confirmedTimeout = false;
+  assert(allStopped.current(games, 5000, 7000, out, elapsed, &multiple, false, &dwell));
+  assert(strEq(out.key, "2:timeout") && elapsed == 0 && !multiple);
+  games[0].confirmedTimeout = true;
+  games[0].inTimeout = true;
+  RotationEngine softOnly;
+  assert(softOnly.current(games, 6000, 7000, out, elapsed, &multiple, false, &dwell));
+  assert(strEq(out.key, "0:first"));
+  games[0].confirmedTimeout = false;
+  assert(softOnly.current(games, 7000, 7000, out, elapsed, &multiple, false, &dwell));
+  assert(strEq(out.key, "2:timeout") && !multiple);
+
+  // Timeout score updates get the full 3000ms visible flash before handoff.
+  games = {game("2:flash", L_WCBB, true, 100), game("0:alt", L_NFL, false, 90)};
+  RotationEngine flash;
+  assert(flash.current(games, 1000, 7000, out, elapsed));
+  games[0].confirmedTimeout = true;
+  games[0].lastScoreChangeMs = 2000;
+  assert(flash.current(games, 2500, 7000, out, elapsed, &multiple, false, &dwell));
+  assert(strEq(out.key, "2:flash"));
+  assert(flash.current(games, 5000, 7000, out, elapsed, &multiple, false, &dwell));
+  assert(strEq(out.key, "0:alt"));
+
+  // Alternatives must have a fresh, released sample and must not be syncing.
+  games = {game("2:freshFav", L_NBA, true, 100), game("0:fresh", L_NFL, false, 90),
+           game("1:sync", L_CFB, false, 80), game("3:stale", L_WCBB, false, 70)};
+  games[0].confirmedTimeout = true;
+  games[0].observedMs = games[1].observedMs = games[2].observedMs = 199900;
+  games[2].syncing = true;
+  games[3].observedMs = 1;
+  RotationEngine freshness;
+  assert(freshness.current(games, 200000, 7000, out, elapsed, &multiple, false, &dwell));
+  assert(strEq(out.key, "0:fresh") && freshness.cycle.size() == 1);
+  games.erase(games.begin() + 1);
+  assert(freshness.current(games, 200010, 7000, out, elapsed) && strEq(out.key, "2:freshFav"));
+  printf("[PASS] confirmed timeout rotation, dwell, return, score flash, pin and freshness\n");
+}
+
 static void testFullBoardPass() {
   RotationEngine rot;
   std::vector<GameInfo> games(HARD_MAX_BOARD_GAMES);
@@ -832,10 +927,20 @@ static void testTeamStripes() {
     if (state == GS_FINAL) assert(pixel(48,14) == 0x38EE7C);
   }
   g.state = GS_LIVE;
-  g.lastScoreChangeMs = 950; g.scoredSide = 1;
-  renderer.drawGame(g, 1000, 0);
-  assert(pixel(0,1) == DisplayRenderer::blend(iowa.primary,0xFFF4B8,0.65f));
-  assert(pixel(2,1) == 0x404040);
+  g.lastScoreChangeMs = 950;
+  for (int side : {1, 2}) {
+    g.scoredSide = side;
+    for (int now : {1000, 1240, 3950}) {  // Pulse on, off, and expired during an on phase.
+      renderer.drawGame(g, now, 0);
+      const bool awayPulse = side == 1 && now == 1000;
+      const bool homePulse = side == 2 && now == 1000;
+      assert((pixel(0,1) != iowa.primary) == awayPulse);
+      assert((pixel(2,1) != iowa.secondary) == awayPulse);
+      assert((pixel(0,11) != isu.primary) == homePulse);
+      assert((pixel(2,11) != isu.secondary) == homePulse);
+      if (awayPulse) assert(pixel(0,1) == DisplayRenderer::blend(iowa.primary, 0xFFF4B8, 0.65f));
+    }
+  }
   g.awayRank = 25; g.awayScore = 102;
   strcpy(g.awayAbbr, "GRANDV");
   renderer.drawGame(g, 10000, 0);
@@ -1112,6 +1217,7 @@ int main() {
   testCfbMarqueeRule();
   testMemoryGuardsAndLeagueOrder();
   testFavoriteIntermissions();
+  testConfirmedTimeoutRotation();
   testRotationAcrossRefreshes();
   testFullBoardPass();
   testLiveOnlyTransitions();

@@ -2,6 +2,7 @@
 #include <cstdio>
 #define ENABLE_SERIAL_STREAM 0
 #include "BroadcastSync.h"
+#include "BasketballTimeouts.h"
 #include "BroadcastJson.h"
 #include "PriorityJson.h"
 #include "DisplayRenderer.h"
@@ -232,6 +233,260 @@ static void displayAndRotation() {
   renderer.drawGame(visible, 32000, 0);
   fb.toRgb565(after);
   assert(memcmp(before, after, sizeof(before)) != 0);
+}
+
+static void timeoutEvidence() {
+  assert(basketballPlay("  Official TV\nTimeOut") == TimeoutPlay::TV);
+  assert(basketballPlay("full TIMEOUT") == TimeoutPlay::Full);
+  assert(basketballPlay("RegularTimeOut") == TimeoutPlay::Team);
+  assert(basketballPlay("ShortTimeOut") == TimeoutPlay::Team);
+  assert(basketballPlay("Official Review") == TimeoutPlay::Other);
+  assert(basketballPlay("Retains full timeout") == TimeoutPlay::Other);
+  assert(basketballPlay("") == TimeoutPlay::Missing);
+  BasketballTimeouts tracker;
+  BroadcastBuffer buffer;
+  std::vector<GameInfo> board{live("3:1")};
+  tracker.select(board, {0}, board, buffer, 0);
+  auto& g = board[0];
+  auto poll = [&](uint32_t at, const char* id, const char* type, bool fast = true) {
+    g.observedMs = at;
+    copyStr(g.lastPlayId, sizeof(g.lastPlayId), id);
+    g.timeoutPlay = basketballPlay(type);
+    tracker.expire(board, buffer, at);
+    tracker.observe(g, fast, at);
+    return g.confirmedTimeout;
+  };
+  // Joined mid-break. Repeated cache entries, older samples and a held
+  // regression cannot serve as confirmation.
+  assert(!poll(1000, "90", "Full Timeout"));
+  assert(!poll(1000, "90", "Full Timeout", false));
+  assert(!poll(900, "91", "Full Timeout"));
+  g.regressStrikes = 1;
+  assert(!poll(2000, "90", "Full Timeout"));
+  g.regressStrikes = 0;
+  assert(poll(4000, "90", "Full Timeout"));
+  g.clockSec--;
+  assert(!poll(7000, "90", "Full Timeout"));
+  assert(!poll(10000, "90", "Full Timeout"));
+  assert(!poll(13000, "", "OfficialTVTimeOut"));
+  assert(!poll(16000, "x", "Full Timeout"));
+  assert(!poll(19000, "91", "Official Review"));
+  // A long stopped clock and a foul are insufficient, even in double OT.
+  g.inTimeout = true;
+  g.period = 6;
+  for (int i = 0; i < 60; ++i) assert(!poll(22000 + i*3000, "99", "PersonalFoul"));
+  g.clockSec--;
+  assert(poll(202000, "100", "Full Timeout"));
+  ++g.homeScore;
+  assert(!poll(205000, "100", "Full Timeout"));
+  assert(!poll(208000, "100", "Full Timeout"));
+  // College team label arrives before the clock and final free throw.
+  assert(!poll(211000, "401922870123649931", "ShortTimeOut"));
+  g.clockSec -= 6;
+  ++g.awayScore;
+  assert(poll(214000, "401922870123649931", "ShortTimeOut"));
+  assert(poll(217000, "401922870123649932", "OfficialTVTimeOut"));
+  assert(!poll(220000, "401922870123649933", "MadeFreeThrow"));
+  assert(!poll(223000, "401922870123649931", "ShortTimeOut"));
+  assert(!poll(226000, "401922870123649932", "OfficialTVTimeOut"));
+  // New call after a free throw at the same clock. A TV upgrade can confirm it.
+  assert(!poll(229000, "401922870123649934", "RegularTimeOut"));
+  assert(poll(232000, "401922870123649935", "OfficialTVTimeOut"));
+  assert(poll(235000, "401922870123649936", "Substitution"));
+  assert(!poll(236000, "401922870123649937", "PersonalFoul"));
+  assert(!poll(239000, "401922870123649938", "ShortTimeOut"));
+  assert(!poll(245001, "401922870123649938", "ShortTimeOut"));
+  assert(!poll(248000, "401922870123649938", "ShortTimeOut"));
+  assert(poll(251000, "401922870123649939", "Full Timeout"));
+  ++g.period;
+  assert(!poll(254000, "401922870123649939", "Full Timeout"));
+  assert(poll(257000, "401922870123649940", "Full Timeout"));
+  g.state = GS_BREAK;
+  assert(!poll(260000, "401922870123649940", "Full Timeout"));
+  g.state = GS_LIVE;
+  assert(!poll(280000, "401922870123649941", "Full Timeout"));
+  assert(poll(283000, "401922870123649941", "Full Timeout"));
+  g.state = GS_FINAL;
+  assert(!poll(286000, "401922870123649941", "Full Timeout"));
+}
+
+static void timeoutLimits() {
+  BasketballTimeouts tracker;
+  BroadcastBuffer buffer;
+  std::vector<GameInfo> board;
+  for (auto key : {"6:0", "6:1", "6:2", "6:3", "6:4"}) board.push_back(live(key, L_NBA));
+  std::vector<int> focus{0, 1, 2, 3, 4};
+  prioritizePin(focus, board, "6:4");
+  uint32_t base = UINT32_MAX - 11000;
+  tracker.select(board, focus, board, buffer, base);
+  for (auto& g : board) {
+    g.observedMs = g.lastFastPollMs = base;
+    tracker.observe(g, true, base);
+    g.observedMs = g.lastFastPollMs = base + 3000;
+    strcpy(g.lastPlayId, "19");
+    g.timeoutPlay = TimeoutPlay::Full;
+    tracker.observe(g, true, base + 3000);
+    assert(g.confirmedTimeout == !strEq(g.key, "6:3"));
+  }
+  // A fifth game loses coverage. Re-entry with the same ID cannot reopen it.
+  tracker.select(board, {0, 1, 2, 3}, board, buffer, base + 4000);
+  assert(!board[4].confirmedTimeout);
+  tracker.select(board, focus, board, buffer, base + 5000);
+  for (int i = 1; i <= 2; ++i) {
+    board[4].observedMs = base + 5000 + i * 3000;
+    tracker.observe(board[4], true, board[4].observedMs);
+    assert(!board[4].confirmedTimeout);
+  }
+  auto& g = board[0];
+  g.observedMs = base + 12000;
+  tracker.observe(g, false, g.observedMs);
+  tracker.expire(board, buffer, base + 17999);
+  assert(g.confirmedTimeout);
+  tracker.expire(board, buffer, base + 18000);
+  assert(!g.confirmedTimeout);
+  g.observedMs = base + 19000;
+  tracker.observe(g, true, g.observedMs);
+  assert(!g.confirmedTimeout);
+  // Repeated IDs, including a TV upgrade, cannot restart the four-minute cap.
+  for (uint32_t t = 0; t < 240000; t += 4000) {
+    g.observedMs = base + 22000 + t;
+    strcpy(g.lastPlayId, t < 40000 ? "20" : "21");
+    g.timeoutPlay = t < 40000 ? TimeoutPlay::Full : TimeoutPlay::TV;
+    tracker.expire(board, buffer, g.observedMs);
+    tracker.observe(g, true, g.observedMs);
+    assert(g.confirmedTimeout);
+  }
+  tracker.expire(board, buffer, base + 262000);
+  buffer.release(board, base + 262000);
+  assert(!g.confirmedTimeout);
+  g.observedMs = base + 263000;
+  tracker.observe(g, true, g.observedMs);
+  assert(!g.confirmedTimeout);
+}
+
+static void timeoutTimeline(uint32_t delayMs) {
+  BroadcastSettings settings;
+  settings.mode = SyncMode::Custom;
+  settings.seconds = delayMs / 1000;
+  BasketballTimeouts tracker;
+  BroadcastBuffer buffer;
+  RotationEngine rotation;
+  std::vector<GameInfo> board{live("3:1"), live("0:2", L_NFL)};
+  board[1].isFavorite = false;
+  board[1].observedMs = 1000;
+  tracker.select(board, {0}, board, buffer, 0);
+  GameInfo raw = board[0], card;
+  uint32_t elapsed;
+  auto poll = [&](uint32_t now, const char* id, TimeoutPlay play) {
+    raw.observedMs = raw.lastFastPollMs = now;
+    raw.timeoutPlay = play;
+    strcpy(raw.lastPlayId, id);
+    tracker.expire(board, buffer, now);
+    auto track = [&](GameInfo& sample) { tracker.observe(sample, true, now); };
+    assert(buffer.refreshLive(board, {raw}, settings, now, track));
+    assert(!buffer.refreshLive(board, {raw}, settings, now, [](GameInfo&) { assert(false); }));
+  };
+  auto show = [&](uint32_t now, const char* key) {
+    tracker.expire(board, buffer, now);
+    buffer.release(board, now);
+    assert(rotation.current(board, now, 7000, card, elapsed) && strEq(card.key, key));
+  };
+  poll(1000, "10", TimeoutPlay::Other);
+  ++raw.homeScore;
+  raw.lastScoreChangeMs = 4000;
+  poll(4000, "11", TimeoutPlay::TV);
+  assert(buffer.latest(board[0], 0).confirmedTimeout);
+  // Reordering and a cached sweep must preserve, but never confirm, evidence.
+  std::vector<GameInfo> feed{board[1], raw};
+  const size_t index = 1;
+  tracker.select(feed, {1}, board, buffer, 4500);
+  tracker.observe(feed[index], false, 4500);
+  buffer.publish(board, feed, settings, 4500);
+  if (delayMs) assert(!board[index].confirmedTimeout && board[index].homeScore == 61);
+  for (uint32_t t = 7000; t < 4000 + delayMs; t += 3000) poll(t, "11", TimeoutPlay::TV);
+  if (delayMs) show(3999 + delayMs, "3:1");
+  show(4000 + delayMs, "3:1");
+  assert(card.confirmedTimeout && card.homeScore == 62 && card.lastScoreChangeMs == 4000 + delayMs);
+  show(6999 + delayMs, "3:1");
+  show(7000 + delayMs, "0:2");
+  uint32_t sub = 8000 + delayMs;
+  poll(sub, "12", TimeoutPlay::Substitution);
+  poll(sub + 3000, "13", TimeoutPlay::Substitution);
+  show(sub + 3999, "0:2");
+  tracker.expire(board, buffer, sub + 4000);
+  assert(!buffer.latest(board[index], index).confirmedTimeout);
+  if (delayMs) show(sub + 3999 + delayMs, "0:2");
+  show(sub + 4000 + delayMs, "3:1");
+  assert(!elapsed && !card.confirmedTimeout);
+}
+
+// A complete break can already be in the queue when the viewer sees its
+// start. A pending final must not revoke coverage and reveal the end early.
+static void queuedTimeoutReturn(bool final) {
+  BasketballTimeouts tracker;
+  BroadcastBuffer buffer;
+  BroadcastSettings settings;
+  settings.mode = SyncMode::Custom;
+  settings.seconds = 15;
+  RotationEngine rotation;
+  std::vector<GameInfo> board{live("6:1", L_NBA), live("0:2", L_NFL)};
+  board[1].isFavorite = false;
+  board[0].observedMs = board[1].observedMs = 1000;
+  tracker.select(board, {0}, board, buffer, 1000);
+  GameInfo raw = board[0];
+  tracker.observe(raw, true, 1000);
+  auto poll = [&](uint32_t now) {
+    raw.observedMs = now;
+    assert(buffer.refreshLive(board, {raw}, settings, now,
+        [&](GameInfo& sample) { tracker.observe(sample, true, now); }));
+  };
+  strcpy(raw.lastPlayId, "42");
+  raw.timeoutPlay = TimeoutPlay::Full;
+  poll(4000);
+  raw.state = final ? GS_FINAL : GS_LIVE;
+  --raw.clockSec;  // The old label persists through the restart.
+  poll(8000);
+  if (final) tracker.select(board, {}, board, buffer, 9000);
+  assert(board[0].finalPending == final && !board[0].confirmedTimeout);
+  assert(!buffer.latest(board[0], 0).confirmedTimeout);
+  GameInfo card;
+  uint32_t elapsed;
+  auto show = [&](uint32_t now, const char* key) {
+    tracker.expire(board, buffer, now);
+    buffer.release(board, now);
+    assert(rotation.current(board, now, 7000, card, elapsed) && strEq(card.key, key));
+  };
+  show(18999, "6:1");
+  show(19000, "0:2");
+  show(22999, "0:2");
+  assert(board[0].confirmedTimeout && board[0].state == GS_LIVE);
+  show(23000, final ? "0:2" : "6:1");
+  assert(board[0].state == raw.state && !board[0].confirmedTimeout);
+  if (!final) assert(!elapsed);
+}
+
+static void timeoutCoverageLoss() {
+  BasketballTimeouts tracker;
+  BroadcastBuffer buffer;
+  BroadcastSettings settings;
+  settings.mode = SyncMode::Custom;
+  settings.seconds = 60;
+  std::vector<GameInfo> board{live("3:1")};
+  tracker.select(board, {0}, board, buffer, 0);
+  GameInfo raw = board[0];
+  raw.observedMs = 1000;
+  tracker.observe(raw, true, 1000);
+  raw.observedMs = 4000;
+  raw.timeoutPlay = TimeoutPlay::TV;
+  strcpy(raw.lastPlayId, "20");
+  ++raw.awayScore;
+  tracker.observe(raw, true, 4000);
+  buffer.focus(board, 0, raw, settings, 4000);
+  assert(buffer.latest(board[0], 0).confirmedTimeout);
+  tracker.expire(board, buffer, 19000);
+  assert(!buffer.latest(board[0], 0).confirmedTimeout && board[0].awayScore == 60);
+  buffer.release(board, 64000);
+  assert(!board[0].confirmedTimeout && board[0].awayScore == 61);
 }
 
 static void quarterTransition(uint32_t delayMs) {
@@ -568,6 +823,14 @@ int main() {
   timing();
   changes();
   displayAndRotation();
+  timeoutEvidence();
+  timeoutLimits();
+  timeoutTimeline(0);
+  timeoutTimeline(15000);
+  timeoutTimeline(60000);
+  queuedTimeoutReturn(false);
+  queuedTimeoutReturn(true);
+  timeoutCoverageLoss();
   quarterTransition(0);
   quarterTransition(10000);
   delayedFinalLeavesRotation();

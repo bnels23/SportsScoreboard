@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <time.h>
 #include "Config.h"
+#include "BasketballTimeouts.h"
 #include "TeamColors.h"
 #include "RootCerts.h"
 #include "RemoteUpdater.h"
@@ -682,8 +683,10 @@ class SportsFetcher {
     if (!haveAway || !haveHome) return false;
     const char* poss = comp["situation"]["possession"] | "";
     if (*poss) g.possessionSide = strEq(poss, g.awayId) ? 1 : (strEq(poss, g.homeId) ? 2 : 0);
-    copyStr(g.lastPlayId, sizeof(g.lastPlayId), comp["situation"]["lastPlay"]["id"] | "");
+    const char* playId = comp["situation"]["lastPlay"]["id"] | "";
+    if (strlen(playId) < sizeof(g.lastPlayId)) copyStr(g.lastPlayId, sizeof(g.lastPlayId), playId);
     const char* lpType = comp["situation"]["lastPlay"]["type"]["text"] | "";
+    if (supportsTimeoutRotation(lg)) g.timeoutPlay = basketballPlay(lpType);
     const char* bn = comp["broadcasts"][0]["names"][0] | (const char*)nullptr;
     if (!bn || !*bn) bn = comp["geoBroadcasts"][0]["media"]["shortName"] | "";
     copyStr(g.broadcast, sizeof(g.broadcast), normalizeBroadcast(bn).c_str());
@@ -783,7 +786,7 @@ class SportsFetcher {
         if (clockMoved) g.inTimeout = false;
       } else if (!strEmpty(g.clockText) && (nowMs - g.lastClockChangeMs >= 60000UL)) {
         // Time-based soft stoppage detection (60s unchanged clock -> timeout/commercial break).
-        // Never demotes GS_LIVE to GS_BREAK so a solo featured game stays locked on screen!
+        // This soft hint alone must never switch away from a favorite.
         g.inTimeout = true;
       }
     } else {

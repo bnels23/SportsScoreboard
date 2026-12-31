@@ -6,6 +6,9 @@
 // while the score, clock, possession, rotation hints and final are held back.
 // All calls on the shared board run under the existing global lock.
 class BroadcastBuffer {
+  struct Unchanged {
+    void operator()(GameInfo&) const {}
+  };
   struct Update {
     uint32_t at;
     char status[16];
@@ -23,7 +26,8 @@ class BroadcastBuffer {
       period = g.period;
       possession = g.possessionSide;
       flags = g.state | (g.isHalftime << 2) | (g.inTimeout << 3) |
-              (g.isCrunchTime << 4) | (g.isUpsetAlert << 5) | ((g.league == L_PGA) << 6);
+              (g.isCrunchTime << 4) | (g.isUpsetAlert << 5) | ((g.league == L_PGA) << 6) |
+              ((g.league != L_PGA && g.confirmedTimeout) << 7);
     }
 
     bool matches(const Update& b) const {
@@ -47,6 +51,7 @@ class BroadcastBuffer {
       g.state = (GameState)(flags & 3);
       g.isHalftime = flags & 4;
       g.inTimeout = flags & 8;
+      if (g.league != L_PGA) g.confirmedTimeout = flags & 128;
       g.isCrunchTime = flags & 16;
       g.isUpsetAlert = flags & 32;
     }
@@ -145,6 +150,25 @@ class BroadcastBuffer {
   }
 
  public:
+  // A timer can expire between polls. Queue only the change to the timeout
+  // bit, preserving the newest feed state and its order in the delayed stream.
+  void endTimeout(GameInfo& shown, size_t index, uint32_t at, bool lostCoverage) {
+    if (lostCoverage) {
+      // Return to the last public score without exposing any queued points.
+      shown.confirmedTimeout = false;
+      for (size_t i = 0; i < used; ++i)
+        if (pending[i].index == index) pending[i].flags &= ~128;
+      return;
+    }
+    Update stop;
+    if (const Update* p = newest(index)) stop = *p;
+    else stop.capture(shown, index, at);
+    if (!(stop.flags & 128)) return;
+    if ((int32_t)(at - stop.at) > 0) stop.at = at;
+    stop.flags &= ~128;
+    enqueue(stop);
+  }
+
   GameInfo latest(const GameInfo& visible, size_t index) const {
     GameInfo raw = visible;
     if (const Update* p = newest(index)) p->apply(raw, standings(*p));
@@ -182,7 +206,10 @@ class BroadcastBuffer {
     release(board, now);
   }
 
-  void focus(std::vector<GameInfo>& board, size_t i, GameInfo fresh, const BroadcastSettings& s, uint32_t now) {
+  template <typename Prepare = Unchanged>
+  void focus(std::vector<GameInfo>& board, size_t i, GameInfo fresh, const BroadcastSettings& s, uint32_t now,
+             Prepare prepare = Prepare()) {
+    prepare(fresh);
     accept(fresh, &board[i], i, s, now);
     board[i] = fresh;
     release(board, now);
@@ -202,8 +229,10 @@ class BroadcastBuffer {
 
   // Focus polls and interrupted sweeps may update a score, never membership
   // or order. A fast poll may have overtaken the sweep for the same game.
+  // Run feed tracking only on observations that pass the same freshness gate.
+  template <typename Prepare = Unchanged>
   bool refreshLive(std::vector<GameInfo>& board, const std::vector<GameInfo>& samples,
-                   const BroadcastSettings& s, uint32_t now) {
+                   const BroadcastSettings& s, uint32_t now, Prepare prepare = Prepare()) {
     bool refreshed = false;
     for (const auto& fresh : samples) {
       if (fresh.state == GS_PRE) continue;
@@ -212,7 +241,7 @@ class BroadcastBuffer {
         if (!strEq(old.key, fresh.key)) continue;
         if ((old.state == GS_LIVE || old.state == GS_BREAK) && !old.finalPending &&
             (int32_t)(fresh.observedMs - old.observedMs) > 0) {
-          focus(board, i, fresh, s, now);
+          focus(board, i, fresh, s, now, prepare);
           refreshed = true;
         }
         break;

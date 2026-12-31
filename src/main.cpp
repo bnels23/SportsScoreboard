@@ -6,6 +6,7 @@
 #include <esp_task_wdt.h>
 #include <time.h>
 #include "Config.h"
+#include "BasketballTimeouts.h"
 #include "DisplayRenderer.h"
 #include "FrameBuffer.h"
 #include "RemoteUpdater.h"
@@ -19,6 +20,7 @@ static StorageManager storage;
 static DisplayRenderer renderer(fb);
 static WebPortal portal(fb, storage);
 static RotationEngine rotation;
+static BasketballTimeouts timeouts;
 static volatile bool g_refetch = false;
 static bool g_hasSavedWifi = false;
 static uint8_t profileCount = 0;
@@ -157,6 +159,15 @@ static bool isWifiStableForOta() {
   return since != 0 && (millis() - since >= 3000UL);
 }
 
+// Caller holds the board lock. Failed focus requests leave an unchanged copy
+// in samples, which refreshLive drops before invoking the tracker.
+static bool refreshLiveScores(const std::vector<GameInfo>& samples, bool fast) {
+  const uint32_t now = millis();
+  timeouts.expire(app().games, app().broadcasts, now);
+  return app().broadcasts.refreshLive(app().games, samples, app().settings.broadcastSync, now,
+      [fast, now](GameInfo& sample) { timeouts.observe(sample, fast, now); });
+}
+
 static void netTask(void*) {
   SportsFetcher fetcher;
   RemoteUpdater remote(storage);
@@ -189,6 +200,7 @@ static void netTask(void*) {
       LockGuard g;
       copyStr(pinCopy, sizeof(pinCopy), app().pinnedGameKey);
       auto idxs = fetcher.getFocusLiveIndices(app().games, pinCopy);
+      timeouts.select(app().games, idxs, app().games, app().broadcasts, millis());
       focusOnly.reserve(idxs.size());
       for (int idx : idxs) focusOnly.push_back(app().broadcasts.latest(app().games[idx], idx));
     }
@@ -204,7 +216,7 @@ static void netTask(void*) {
       {
         LockGuard g;
         if (!g_refetch) {
-          app().broadcasts.refreshLive(app().games, focusOnly, app().settings.broadcastSync, millis());
+          refreshLiveScores(focusOnly, true);
           if (ok) {
             app().lastFetchMs = millis();
             app().fetchStatus = String(app().partial ? "partial, " : "live, ") + (int)app().games.size() + " games";
@@ -292,7 +304,11 @@ static void netTask(void*) {
         LockGuard g;
         if (ok) {
           if (!fast || !out.empty()) {
-            app().broadcasts.publish(app().games, out, app().settings.broadcastSync, millis());
+            const uint32_t received = millis();
+            timeouts.select(out, fetcher.getFocusLiveIndices(out, app().pinnedGameKey),
+                            app().games, app().broadcasts, received);
+            for (auto& sample : out) timeouts.observe(sample, false, received);
+            app().broadcasts.publish(app().games, out, app().settings.broadcastSync, received);
             if (!fast && app().resetOnPublish) {
               app().resetOnPublish = false;
               app().resetRotation = true;
@@ -308,8 +324,7 @@ static void netTask(void*) {
             }
           }
         } else if (!pausedAbort) {
-          if (fetcher.memoryPressure && !app().resetOnPublish &&
-              app().broadcasts.refreshLive(app().games, out, app().settings.broadcastSync, millis())) {
+          if (fetcher.memoryPressure && !app().resetOnPublish && refreshLiveScores(out, false)) {
             app().lastFetchMs = millis();
           }
           // Time sync is normal during startup, not a failed scoreboard request.
@@ -623,6 +638,7 @@ void loop() {
     uint32_t dwell, slotDwell = 0;
     {
       LockGuard lg;
+      timeouts.expire(app().games, app().broadcasts, now);
       app().broadcasts.release(app().games, now);
       startup = app().startup;
       initialFetchFailed = startup.stage == BoardStartup::Initial && app().partial;

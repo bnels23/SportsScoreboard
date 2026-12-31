@@ -12,6 +12,9 @@
 #ifndef ENABLE_SERIAL_STREAM
 #define ENABLE_SERIAL_STREAM 1
 #endif
+#ifndef ENABLE_TIMEOUT_ROTATION
+#define ENABLE_TIMEOUT_ROTATION 1
+#endif
 
 #define GITHUB_OWNER "bnels23"
 #define GITHUB_REPO "SportsScoreboard"
@@ -32,6 +35,7 @@ constexpr int BOOT_BTN = 0;
 
 constexpr int MATRIX_W = 64;
 constexpr int MATRIX_H = 32;
+constexpr uint32_t SCORE_FLASH_MS = 3000;
 constexpr int MIN_BRIGHTNESS = 10;
 constexpr int MAX_BRIGHTNESS = 220;
 
@@ -40,6 +44,7 @@ constexpr int MIN_GAMES = 10;
 constexpr int MAX_NONFAV_GAMES = 40;
 constexpr int MAX_FAVORITE_GAMES = 12;
 constexpr int HARD_MAX_BOARD_GAMES = MAX_NONFAV_GAMES + MAX_FAVORITE_GAMES;
+constexpr int MAX_FOCUS_GAMES = 4;
 constexpr int HARD_MAX_KEPT_GAMES = 56;
 constexpr int CONF_POOL_MAX = 28;
 constexpr int FAV_POOL_MAX = 12;
@@ -56,6 +61,10 @@ inline bool strEmpty(const char* s) { return !s || !s[0]; }
 inline bool strEq(const char* a, const char* b) { return a && b && strcmp(a, b) == 0; }
 
 enum LeagueId : uint8_t { L_NFL, L_CFB, L_CBB, L_WCBB, L_WNBA, L_MLB, L_NBA, L_NHL, L_PGA, L_COUNT };
+
+inline bool supportsTimeoutRotation(LeagueId league) {
+  return league == L_NBA || league == L_WCBB;
+}
 
 struct LeagueInfo {
   const char* key;
@@ -114,6 +123,7 @@ enum PrefConfBit : uint8_t {
 constexpr uint32_t LED_CHARCOAL = 0x404040;
 
 enum GameState : uint8_t { GS_PRE, GS_LIVE, GS_BREAK, GS_FINAL };
+enum class TimeoutPlay : uint8_t { Missing, Other, Substitution, Full, TV, Team };
 
 enum class GolfTier : uint8_t { Regular, Featured, Major };
 struct GolfRow {
@@ -146,12 +156,15 @@ struct GameInfo {
       int awayScore, homeScore;
       uint32_t awaySecondary, homeSecondary;
       uint8_t awayRank, homeRank;
+      TimeoutPlay timeoutPlay;  // Raw evidence. Only the fetch-side tracker reads it.
+      bool confirmedTimeout;    // Released with the score through broadcast sync.
     };
     GolfBoard golf;
   };
   GameInfo() : awayId{}, homeId{}, awayAbbr{}, homeAbbr{}, awayConfId(0), homeConfId(0),
                awayColor(0xFFFFFF), homeColor(0xFFFFFF), awayScore(0), homeScore(0),
-               awaySecondary(LED_CHARCOAL), homeSecondary(LED_CHARCOAL), awayRank(0), homeRank(0) {}
+               awaySecondary(LED_CHARCOAL), homeSecondary(LED_CHARCOAL), awayRank(0), homeRank(0),
+               timeoutPlay(TimeoutPlay::Missing), confirmedTimeout(false) {}
   int clockSec = -1;       // numeric seconds remaining in current period (-1 if N/A, e.g. MLB)
   bool isHalftime = false;
   bool inTimeout = false;  // soft stoppage: explicit TV/official timeout or unchanged clock >= 60s

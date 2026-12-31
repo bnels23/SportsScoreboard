@@ -56,10 +56,17 @@ The board requests ESPN's PGA scoreboard for today through tomorrow in one sweep
 - The switch takes effect when the break reaches the display, including any broadcast delay. **Next game** skips games at intermission. A manual pin can still show their scores.
 - When a favorite takes a break, only the other playing favorites rotate. A lone playing favorite stays on screen even if another sport has a marquee matchup or a close finish.
 - Once the last playing favorite goes final or takes a break, all other active games get turns in priority order. The board continues checking the favorites and returns when play resumes.
-- If the feed jumps to a new quarter at its full starting clock, the board keeps the updated score and labels it **END Q1**, **HALF** or **END Q3** until the clock moves or play data confirms a restart. This requires a previous observation of the preceding quarter. Timeouts still count as live play.
+- If the feed jumps to a new quarter at its full starting clock, the board keeps the updated score and labels it **END Q1**, **HALF** or **END Q3** until the clock moves or play data confirms a restart. This requires a previous observation of the preceding quarter.
+
+### NBA and women's college basketball timeouts
+
+- When ESPN confirms a favorite's timeout, the board shows other playing favorites first. If all favorites are stopped, it cycles through fresh live scores in priority order at **Time per game**. With no eligible alternative, the favorite stays on screen. A pin always wins.
+- The board keeps checking the favorite using its existing fast polls. Full and TV timeouts can start a switch on the first report. Short and regular team calls, startup and recovery after a feed gap require confirmation within six seconds. A stalled clock alone never triggers a switch. ESPN can report a timeout late or skip it entirely.
+- The three-second scoring flash finishes before a switch. A clock change, score change or new play brings the favorite back as soon as the update reaches the display. Broadcast delay applies in both directions. Substitutions allow up to four seconds for play to resume.
+- A timeout ends after at most four minutes. If the favorite loses its fast polling slot or goes 15 seconds without a successful fast poll, the board falls back to the last public score. The game stays live for quiet hours and update protection.
 
 ### Mode 1: Live favorites
-One playing favorite stays on screen even through timeouts. Multiple favorites share time evenly during play. The optional NFL primetime setting adds night games to this rotation, subject to the intermission rules above. Score changes can bring another game in the same group forward after six seconds. **Next game** also stays within the group.
+One playing favorite stays on screen outside the breaks described above. Multiple favorites share time evenly during play. The optional NFL primetime setting adds night games to this rotation, subject to the break rules above. Score changes can bring another game in the same group forward after six seconds. **Next game** also stays within the group.
 
 ### Mode 2: Other featured live games
 When the first group is empty, enabled marquee games take priority. A close finish or upset can earn extra time. A game within one possession in the final two minutes or overtime can get a six-second turn if the featured game is outside crunch time. This never interrupts the favorites group.

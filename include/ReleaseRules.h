@@ -72,7 +72,7 @@ inline void prioritizePin(std::vector<int>& focus, const std::vector<GameInfo>& 
       break;
     }
   }
-  if (focus.size() > 4) focus.resize(4);
+  if (focus.size() > MAX_FOCUS_GAMES) focus.resize(MAX_FOCUS_GAMES);
 }
 
 inline bool isStaleRegression(const GameInfo& cur, const GameInfo& cand) {
