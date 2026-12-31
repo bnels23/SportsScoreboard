@@ -36,6 +36,9 @@ constexpr int BOOT_BTN = 0;
 constexpr int MATRIX_W = 64;
 constexpr int MATRIX_H = 32;
 constexpr uint32_t SCORE_FLASH_MS = 3000;
+constexpr uint32_t FINAL_FLASH_MS = 5000;
+constexpr uint32_t FRESH_FINAL_HOLD_MS = 15000;
+constexpr uint32_t FRESH_FINAL_KEEP_MS = 180000;
 constexpr int MIN_BRIGHTNESS = 10;
 constexpr int MAX_BRIGHTNESS = 220;
 

@@ -2,21 +2,21 @@
 
 ## Game Rotation Priority Rules
 
-`RotationEngine` (`include/RotationEngine.h`) evaluates the scores on every frame. **While any game is underway, only games in progress appear in automatic rotation.** Games at halftime or between periods sit out while other games are playing. If every game is on a break, the board keeps showing scores from those games. The Games list still shows all available games for browsing and manual pinning.
+`RotationEngine` (`include/RotationEngine.h`) evaluates the scores on every frame. **While any game is underway, only live, break, and freshly finished games are stored and rotated** (old finals and upcoming schedules stay out of board storage until live play ends). Focus/featured games at halftime, end of period, or confirmed timeout sit out while other games are active, whereas cycling scores (regular live rotation or covering a focus break) include team games at halftime, period breaks, and timeouts. When a live game finishes, it stays on screen and flashes **FINAL** before leaving live rotation.
 
-**Time per game** sets the normal display interval, including when only two or three regular live games are rotating. Small idle schedules and featured breaks can hold games longer. Pins, featured games, fresh finals and late-game peeks follow the special rules below.
+**Time per game** sets the normal display interval, including when only two or three regular live games are rotating. Small idle schedules, featured breaks, and fresh finals can hold games longer. Pins, featured games, fresh finals and late-game peeks follow the special rules below.
 
 ### Startup and refreshes
 
 The animated **SPORTS BOARD** splash stays on screen until the first game is ready, including any broadcast delay. The first game gets its full turn starting when it appears. If the search finishes with no games, the board shows the idle clock.
 
-The board checks favorites in league order, including every favorite college conference. Within a college league, it checks conferences in the order of your saved teams. Each playing favorite joins the rotation as soon as its scoreboard is verified. NFL primetime games can join this group if you enable that option. The current game keeps its turn while the rest of the schedule loads.
+The board reuses one HTTP/1.1 keep-alive TLS session across ESPN requests and checks favorites in league order first, including every favorite college conference. Each playing favorite joins the rotation as soon as its scoreboard is verified. NFL primetime games can join this group if you enable that option.
 
-In December and January the board first checks a date-filtered national scoreboard if college football and its game priority boost are enabled. It includes yesterday before 5 a.m. A live CFP matchup can appear before college team lookups finish. A playing favorite takes priority as soon as it is known. The regular discovery pass still loads the broader bowl schedule.
+In December and January the board first checks a date-filtered FBS scoreboard if college football and its game priority boost are enabled. It includes yesterday before 5 a.m. A live CFP matchup can appear before college team lookups finish. A playing favorite takes priority as soon as it is known.
 
-Without a confirmed live game in that group, the board waits for team and conference schedules before choosing the first game. You can still pin a game. If discovery fails after games have loaded, rotation uses the available scores and keeps the current turn when the retry succeeds.
+If no favorite is playing, the initial pass immediately checks the remaining enabled leagues' today scoreboards (fast pro/CFB boards first, then full D1 CBB/WCBB boards) over the same keep-alive TLS session. Live and intermission team games can start as soon as favorite checks finish, and when live games are found after 5 a.m. startup completes directly in Pass 1. On idle days with no live games, discovery reuses today's cache and skips yesterday/tomorrow requests when today's slate already makes them unnecessary.
 
-Scheduled games become eligible when ESPN reports live play. The board keeps checking league and conference schedules near game time. A game leaves live rotation when its final status reaches the display, after any broadcast delay. The first live start and the last finish each start a new pass so time spent on a schedule card never counts against that game's first live turn.
+Scheduled games become eligible when ESPN reports live play. The board tracks each league's next start time without storing upcoming game cards during live play. When a game becomes final (after any broadcast delay), it flashes **FINAL** for its farewell turn (15 seconds for favorites/featured games while other games are live, 45 seconds when no other games are live, or 10 seconds for regular cycling games) before leaving live rotation. The first live start and the last finish each start a new pass so time spent on a schedule card never counts against that game's first live turn.
 
 The board remembers which games it has shown in the current pass by event key. When priorities change, it skips those games until the pass finishes. If the current game leaves the rotation, the board picks the first eligible game it hasn't shown yet. Changing favorites or league order intentionally starts a new pass.
 
@@ -75,7 +75,7 @@ One playing favorite stays on screen outside the breaks described above. Multipl
 When the first group is empty, enabled marquee games take priority. A close finish or upset can earn extra time. A game within one possession in the final two minutes or overtime can get a six-second turn if the featured game is outside crunch time. This never interrupts the favorites group.
 
 ### Mode 3: Regular Live Games Only (No Featured Game Live)
-- All regular games in progress rotate in priority order. Close finishes and upset alerts move up, and late blowouts move down. **Next game** stays within the live rotation. Upcoming games and finals wait for idle rotation, including favorites.
+- All regular games in progress rotate in priority order, including games at halftime, end of quarter/period, or timeout. Close finishes and upset alerts move up, and late blowouts move down. **Next game** stays within the live rotation. Non-Power-4/5 college games fill remaining board space when `collegeScope` is Power 4/5 + Top 25. Old finals and upcoming games are not stored while live scores are cycling, while freshly finished games get one flashing **FINAL** turn before leaving live rotation.
 
 ### Mode 4: Idle (No Live Games) — 4-Tier Date-Aware Single Pass
 Runs one clean pass in priority order without repetitive favorite heartbeats:
@@ -85,7 +85,7 @@ Runs one clean pass in priority order without repetitive favorite heartbeats:
 4. **Tier 4:** Other enabled leagues — upcoming tomorrow / later this week (soonest first, League Order tiebreaker; shown when today's slate isn't already busy).
 
 ### Previous-Day Final Clearing & Fresh Finals
-- A newly finished favorite or featured game can take priority for the first 45 seconds after its final is released, only while no games are live. A new live game interrupts that hold.
+- When any game transitions from live to final (after any broadcast delay), it flashes **FINAL** (with pulsing winner score, caret, and team stripes for 5 seconds) instead of bouncing away immediately. Favorites/featured games hold 15 seconds while other games are live (or 45 seconds when idle); regular live games hold 10 seconds (or 15 seconds if last live game) before leaving live rotation.
 - Previous-day finals can appear in idle rotation until today's games start. Once there are finals from today, older finals stay out of the idle rotation.
 
 ---
@@ -186,5 +186,5 @@ State includes target, uptimeSec, ready, mode, fetchAgeSec and sweepAgeSec. A ne
 ```
 
 - `gamePriority` accepts partial boolean settings. For example, `{"gamePriority":{"boost":{"wcbb":false}}}` disables WBB highlights and preserves every other selection. The Games API's `primetime` field describes the matchup independently of these settings.
-- `collegeScope`: `1` = Power 4/5 + Top 25 + Favorites, `0` = Top 25 + Favorites only.
+- `collegeScope`: `1` = Power 4/5 + Top 25 + Favorites (plus non-Power-4/5 D1/FBS games when board space allows), `0` = Top 25 + Favorites only.
 - `prefConfMask`: bitmask (`1` = Big 12, `2` = Big Ten, `4` = SEC, `8` = ACC, `16` = Big East) to sort preferred conferences to the front of college slates.

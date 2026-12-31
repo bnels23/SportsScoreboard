@@ -168,7 +168,7 @@ class DisplayRenderer {
       if (poss && sx - 6 > labelEnd) {
         drawDiamond(sx - 4, y + 3, 0xFFCC22);
       } else if (isWinner && sx - 5 > labelEnd) {
-        drawWinnerCaret(sx - 4, y + 2, 0x38EE7C);
+        drawWinnerCaret(sx - 4, y + 2, (scoreFlash && flashPulse) ? 0xFFD426 : 0x38EE7C);
       }
     } else if (preTag.length()) {
       String tag = preTag;
@@ -182,7 +182,7 @@ class DisplayRenderer {
   }
 
   // Layout 2A. All three rows share the same right edges, including ties.
-  void drawGolf(const GameInfo& g) {
+  void drawGolf(const GameInfo& g, uint32_t nowMs = 0, uint32_t slotElapsed = 0) {
     const uint32_t white = 0xEAF6FF, mint = 0x60FFA6, gold = 0xFFCE48;
     if (g.syncing) { message("PGA TOUR", "SYNCING", "", gold); return; }
     if (g.state == GS_PRE || !g.golf.scores.rows[0].name[0]) {
@@ -201,7 +201,13 @@ class DisplayRenderer {
     fb.text3x5(10,1,"PGA",mint);
     char round[3] = {'R', (char)('0' + constrain((int)g.period, 1, 9)), 0};
     const char* tag = g.state == GS_FINAL ? "F" : g.state == GS_BREAK ? "BR" : g.period > 4 ? "PO" : round;
-    fb.text3x5(24,1,tag,mint);
+    const bool golfFreshFinal = g.state == GS_FINAL && g.wentFinalMs != 0 &&
+                                (int32_t)(nowMs - g.wentFinalMs) >= 0 &&
+                                (nowMs - g.wentFinalMs) < FRESH_FINAL_KEEP_MS;
+    const bool golfFinalFlash = golfFreshFinal &&
+                                ((nowMs - g.wentFinalMs) < FINAL_FLASH_MS || slotElapsed < FINAL_FLASH_MS);
+    const bool pulse = ((nowMs / 240) % 2) == 0;
+    fb.text3x5(24,1,tag,golfFinalFlash ? (pulse ? 0x50FF90 : 0x144828) : mint);
     fb.text3x5(35,1,"TOT",gold);
     fb.text3x5(49,1,"THRU",0xB3D3F1);
     fb.hline(1,62,7,0x224257);
@@ -224,7 +230,7 @@ class DisplayRenderer {
   void drawGame(const GameInfo& g, uint32_t nowMs, uint32_t slotElapsed, uint32_t dwellMs = 0,
                 bool showProgress = false) {
     fb.clear();
-    if (g.league == L_PGA) { drawGolf(g); return; }
+    if (g.league == L_PGA) { drawGolf(g, nowMs, slotElapsed); return; }
     bool showScore = g.state != GS_PRE && !g.syncing;
     bool awayWins = (g.state == GS_FINAL) && (g.awayScore > g.homeScore);
     bool homeWins = (g.state == GS_FINAL) && (g.homeScore > g.awayScore);
@@ -240,10 +246,17 @@ class DisplayRenderer {
       else if (g.homeScore < g.awayScore) homeScoreCol = 0xB4BCC8;
     }
 
+    const bool freshFinal = g.state == GS_FINAL && g.wentFinalMs != 0 &&
+                            (int32_t)(nowMs - g.wentFinalMs) >= 0 &&
+                            (nowMs - g.wentFinalMs) < FRESH_FINAL_KEEP_MS;
+    const bool finalFlash = freshFinal &&
+                            ((nowMs - g.wentFinalMs) < FINAL_FLASH_MS || slotElapsed < FINAL_FLASH_MS);
     bool flash = g.lastScoreChangeMs && (nowMs - g.lastScoreChangeMs) < SCORE_FLASH_MS && g.state != GS_FINAL;
     bool pulse = ((nowMs / 240) % 2) == 0;
-    if (flash && g.scoredSide == 1) awayScoreCol = pulse ? 0xFFD426 : 0xFFFFFF;
-    if (flash && g.scoredSide == 2) homeScoreCol = pulse ? 0xFFD426 : 0xFFFFFF;
+    const bool awayFlash = (flash && g.scoredSide == 1) || (finalFlash && awayWins);
+    const bool homeFlash = (flash && g.scoredSide == 2) || (finalFlash && homeWins);
+    if (awayFlash) awayScoreCol = pulse ? 0xFFD426 : 0xFFFFFF;
+    if (homeFlash) homeScoreCol = pulse ? 0xFFD426 : 0xFFFFFF;
 
     bool hasBc = !strEmpty(g.broadcast);
     String preTop = showScore ? "" : String(leagueInfo(g.league).tag);
@@ -251,10 +264,10 @@ class DisplayRenderer {
     uint32_t preBotCol = hasBc ? 0x7D92AE : 0x55647A;
 
     drawTeamRow(1, String(g.awayAbbr), g.awayColor, g.awaySecondary, g.awayRank, g.awayScore, showScore,
-                g.possessionSide == 1 && g.state != GS_FINAL, awayWins, awayLoses, flash && g.scoredSide == 1, pulse,
+                g.possessionSide == 1 && g.state != GS_FINAL, awayWins, awayLoses, awayFlash, pulse,
                 preTop, 0x9BB0CA, awayScoreCol);
     drawTeamRow(11, String(g.homeAbbr), g.homeColor, g.homeSecondary, g.homeRank, g.homeScore, showScore,
-                g.possessionSide == 2 && g.state != GS_FINAL, homeWins, homeLoses, flash && g.scoredSide == 2, pulse,
+                g.possessionSide == 2 && g.state != GS_FINAL, homeWins, homeLoses, homeFlash, pulse,
                 preBot, preBotCol, homeScoreCol);
 
     // Team-blended 1px stadium divider with subtle gold favorite jewel at center.
@@ -359,7 +372,9 @@ class DisplayRenderer {
           fb.text5x7Prop(sx, 23, status, 0xFFB833, spaceW);
         }
       } else {
-        uint32_t col = (g.state == GS_FINAL) ? 0x38EE7C : 0xFFE044;
+        uint32_t col = (g.state == GS_FINAL)
+                           ? (finalFlash ? (pulse ? 0x50FF90 : 0x144828) : 0x38EE7C)
+                           : 0xFFE044;
         const int sx = 1, rightEdge = MATRIX_W - 1;
         int stW = FrameBuffer::width5x7Prop(status);
         String drawMeta = meta;

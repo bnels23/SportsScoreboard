@@ -160,9 +160,12 @@ static void testRotation(const std::vector<GameInfo>& games) {
   finished.wentFinalMs=4000;
   const auto& upcoming=games[4];
   RotationEngine mixed;
+  // Freshly finished major holds FINAL for FRESH_FINAL_HOLD_MS before yielding to live play.
   assert(mixed.current({finished,ordinary,upcoming},5000,10000,out,elapsed));
+  assert(mixed.cycle.size()==1 && out.state==GS_FINAL && strEq(out.key,finished.key));
+  assert(mixed.current({finished,ordinary,upcoming},5000+FRESH_FINAL_HOLD_MS,10000,out,elapsed));
   assert(mixed.cycle.size()==1 && strEq(out.key,ordinary.key));
-  assert(mixed.current({finished,featured,upcoming},6000,10000,out,elapsed));
+  assert(mixed.current({finished,featured,upcoming},6000+FRESH_FINAL_HOLD_MS,10000,out,elapsed));
   assert(mixed.cycle.size()==1 && out.state==GS_LIVE && strEq(out.key,featured.key));
   auto delayed=major;
   delayed.state=GS_BREAK;

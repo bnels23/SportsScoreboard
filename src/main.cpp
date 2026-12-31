@@ -176,6 +176,10 @@ static void netTask(void*) {
   // A watchdog, crash or software restart must not override live-game protection.
   const bool powerOn = esp_reset_reason() == ESP_RST_POWERON && app().settings.autoRemoteSync;
   uint32_t nextTimeSync = millis() + 60000UL;
+  fetcher.onFavoritesChecked = [&]() {
+    LockGuard lock;
+    app().startup.favoritesChecked = true;
+  };
   fetcher.onLiveFocus = [&](const GameInfo& game) {
     LockGuard lock;
     if (g_refetch || app().settingsChanged || networkPaused() || !app().startup.canStartLive(game, app().settings.gamePriority)) return;
@@ -186,7 +190,7 @@ static void netTask(void*) {
     app().startup.startedLive = true;
     app().lastFetchMs = now;
     app().fetchStatus = "live game";
-    if (!nextFastFetch) nextFastFetch = now + 3000UL;
+    if (!nextFastFetch && fetcher.fastFocusPollMs(app().games, app().pinnedGameKey)) nextFastFetch = now + 3000UL;
   };
   fetcher.serviceFocus = [&]() {
     if (g_refetch || fetcher.memoryPressure || networkPaused()) return;
@@ -324,7 +328,7 @@ static void netTask(void*) {
                             app().games, app().broadcasts, received);
             for (auto& sample : out) timeouts.observe(sample, false, received);
             app().broadcasts.publish(app().games, out, app().settings.broadcastSync, received);
-            if (!fast && app().resetOnPublish) {
+            if ((!fast || fetcher.bootComplete) && app().resetOnPublish) {
               app().resetOnPublish = false;
               app().resetRotation = true;
             }
@@ -346,10 +350,12 @@ static void netTask(void*) {
           app().partial = fetcher.lastError != "waiting for time sync";
           app().fetchStatus = fetcher.lastError.length() ? fetcher.lastError : String("error");
         }
-        app().startup.finishPoll(ok, pausedAbort, !app().games.empty());
+        app().startup.finishPoll(ok, pausedAbort, !app().games.empty(), fetcher.bootComplete);
       }
-      if (!didFullBoot && app().startup.stage == BoardStartup::Ready) {
+      const bool nowFullBoot = app().startup.stage == BoardStartup::Ready;
+      if (!didFullBoot && nowFullBoot) {
         fetcher.onLiveFocus = nullptr;
+        fetcher.onFavoritesChecked = nullptr;
         logf("Startup discovery finished at %lu ms", (unsigned long)millis());
       }
       char pinCopy[18] = "";
@@ -357,7 +363,7 @@ static void netTask(void*) {
         LockGuard g;
         copyStr(pinCopy, sizeof(pinCopy), app().pinnedGameKey);
       }
-      if (ok && fast) {
+      if (ok && fast && !nowFullBoot) {
         // Release the full output vector before the next TLS handshake. The
         // normal focus service refreshes only the selected games between
         // discovery requests and preserves any existing early-game deadline.

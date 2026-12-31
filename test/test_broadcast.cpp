@@ -628,9 +628,16 @@ static void queuedTimeoutReturn(bool final) {
   show(19000, "0:2");
   show(22999, "0:2");
   assert(board[0].confirmedTimeout && board[0].state == GS_LIVE);
-  show(23000, final ? "0:2" : "6:1");
+  // When the delayed final releases, the favorite shows and flashes FINAL before returning to 0:2.
+  show(23000, "6:1");
   assert(board[0].state == raw.state && !board[0].confirmedTimeout);
-  if (!final) assert(!elapsed);
+  if (final) {
+    assert(card.state == GS_FINAL && !elapsed);
+    show(37999, "6:1");
+    show(38000, "0:2");
+  } else {
+    assert(!elapsed);
+  }
 }
 
 static void timeoutCoverageLoss() {
@@ -749,7 +756,14 @@ static void delayedFinalLeavesRotation() {
   buffer.publish(board, feed, settings, 12000);
   assert(board[0].finalPending);
   show(21999, "3:1", false);
-  show(22000, "3:2", false);
+  // Delayed final releases at 22000: stays on screen flashing FINAL for FRESH_FINAL_HOLD_MS, then leaves rotation.
+  buffer.release(board, 22000);
+  assert(rotation.current(board, 22000, 10000, out, elapsed, &multiple));
+  assert(!multiple && out.state == GS_FINAL && strEq(out.key, "3:1") && elapsed == 0);
+  buffer.release(board, 36999);
+  assert(rotation.current(board, 36999, 10000, out, elapsed, &multiple));
+  assert(out.state == GS_FINAL && strEq(out.key, "3:1"));
+  show(37000, "3:2", false);
   assert(board[0].state == GS_FINAL && elapsed == 0);
 }
 
@@ -867,14 +881,15 @@ static void startupFavorite() {
   favorite.observedMs = 25000;
   buffer.focus(board, 1, favorite, s, 25000);
   assert(display(39999) && strEq(card.key, "3:11") && card.state == GS_LIVE);
-  assert(display(40000) && strEq(card.key, "0:12"));
+  assert(display(40000) && strEq(card.key, "3:11") && card.state == GS_FINAL && elapsed == 0);
+  assert(display(55000) && strEq(card.key, "0:12"));
   other.state = GS_PRE;
   feed = {other};
-  buffer.publish(board, feed, s, 41000);
-  assert(!display(41000)); // no speculative idle rotation
-  assert(display(42000, "0:12") && card.state == GS_PRE);
+  buffer.publish(board, feed, s, 56000);
+  assert(!display(56000)); // no speculative idle rotation
+  assert(display(57000, "0:12") && card.state == GS_PRE);
   startup.finishPoll(false, false, true);
-  assert(display(43000) && startup.stage == BoardStartup::Fallback);
+  assert(display(58000) && startup.stage == BoardStartup::Fallback);
 }
 
 static void capacity() {

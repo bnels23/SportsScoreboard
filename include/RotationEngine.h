@@ -2,21 +2,25 @@
 #include <algorithm>
 #include <time.h>
 #include "Config.h"
+#include "GameSelection.h"
 #include "ReleaseRules.h"
 
-// Confirmed top-priority games can join during the initial poll. Keep
-// schedules and ordinary games hidden until team/conference discovery finishes.
+// Confirmed top-priority games can join during the initial poll. Once favorite
+// leagues have been checked with no live favorites, other live games can start
+// immediately so boot stays fast even when favorites are off.
 struct BoardStartup {
   enum Stage : uint8_t { Initial, Discovering, Fallback, Ready };
   Stage stage = Initial;
   bool startedLive = false;
+  bool favoritesChecked = false;
 
   bool canRotate() const { return stage == Ready || stage == Fallback; }
 
   bool canStartLive(const GameInfo& g, const GamePriority& rules = GamePriority()) const {
     const bool startupMarquee = g.league == L_CFB && rules.featured(g) && !startedLive;
-    return !canRotate() && (rules.top(g) || startupMarquee) && g.observedMs &&
-           g.state == GS_LIVE && !strEmpty(g.eventId);
+    const bool eligible = rules.top(g) || startupMarquee || (favoritesChecked && g.league != L_PGA);
+    const bool liveState = g.state == GS_LIVE || (favoritesChecked && g.state == GS_BREAK && g.league != L_PGA);
+    return !canRotate() && eligible && g.observedMs && liveState && !strEmpty(g.eventId);
   }
 
   bool canDisplay(const std::vector<GameInfo>& games, const char* pin) const {
@@ -25,10 +29,10 @@ struct BoardStartup {
     return std::any_of(games.begin(), games.end(), [&](const GameInfo& g) { return strEq(g.key, pin); });
   }
 
-  void finishPoll(bool ok, bool paused, bool haveGames) {
+  void finishPoll(bool ok, bool paused, bool haveGames, bool complete = false) {
     if (stage == Ready || paused) return;
     if (stage == Initial) {
-      if (ok) stage = Discovering;
+      if (ok) stage = complete ? Ready : Discovering;
     } else if (ok) {
       stage = Ready;
     } else if (haveGames) {
@@ -80,16 +84,21 @@ class RotationEngine {
   char curKey[18] = "";
   int curPos = -1;
   uint32_t slotStart = 0;
+  uint32_t curDwellMs = 0;
   size_t peeksShown = 0;
   uint32_t lastSnapScoreMs = 0;
   bool showingBreak = false;
   bool showingLive = false;
+  bool showingFinal = false;
   bool coveringIntermission = false;
 
   // A sweep can reorder every index. Remember identities for one pass, and
   // consult this list only on a switch, not on each display frame.
   char seen[MAX_SLOTS][sizeof(GameInfo::key)];
   size_t seenCount = 0;
+  static constexpr size_t MAX_SHOWN_FINALS = 24;
+  char shownFinals[MAX_SHOWN_FINALS][sizeof(GameInfo::key)] = {};
+  size_t shownFinalCount = 0;
 
   bool seenThisPass(const char* key) const {
     for (size_t i = 0; i < seenCount; ++i)
@@ -122,8 +131,40 @@ class RotationEngine {
     }
   }
 
+  bool finalAlreadyShown(const char* key) const {
+    for (size_t i = 0; i < shownFinalCount; ++i)
+      if (strEq(shownFinals[i], key)) return true;
+    return false;
+  }
+
+  void markFinalShown(const char* key, const std::vector<GameInfo>& games) {
+    if (!key || !key[0] || finalAlreadyShown(key)) return;
+    if (shownFinalCount == MAX_SHOWN_FINALS) {
+      for (auto& prior : shownFinals) {
+        if (std::none_of(games.begin(), games.end(), [&](const GameInfo& g) { return strEq(g.key, prior); })) {
+          copyStr(prior, sizeof(prior), key);
+          return;
+        }
+      }
+      memmove(shownFinals[0], shownFinals[1], (MAX_SHOWN_FINALS - 1) * sizeof(shownFinals[0]));
+      copyStr(shownFinals[MAX_SHOWN_FINALS - 1], sizeof(shownFinals[0]), key);
+      return;
+    }
+    copyStr(shownFinals[shownFinalCount++], sizeof(shownFinals[0]), key);
+  }
+
+  void forgetFinalShown(const char* key) {
+    for (size_t i = 0; i < shownFinalCount; ++i) {
+      if (!strEq(shownFinals[i], key)) continue;
+      --shownFinalCount;
+      if (i != shownFinalCount) memcpy(shownFinals[i], shownFinals[shownFinalCount], sizeof(shownFinals[i]));
+      return;
+    }
+  }
+
   // Reusable zero-heap scratch buffers (avoids ~300 malloc/free per second on Core 1).
-  FixedList<int, MAX_SLOTS> featPlaying, featPaused, featBreak, otherLive, freshFeatFinal;
+  FixedList<int, MAX_SLOTS> featPlaying, featPaused, featBreak, otherLive;
+  FixedList<int, MAX_SLOTS> freshTopFinal, freshFeatFinal, freshOtherFinal;
   FixedList<int, MAX_SLOTS> favTodayPre, favFuturePre, preIdxs, futureIdxs;
   FixedList<Slot, MAX_SLOTS> cycle;
 
@@ -183,6 +224,8 @@ class RotationEngine {
           peeksShown = 0;
           showingBreak = games[i].state == GS_BREAK;
           showingLive = showingBreak || games[i].state == GS_LIVE;
+          showingFinal = false;
+          curDwellMs = 60000UL;
           if (!strEq(curKey, games[i].key)) {
             copyStr(curKey, sizeof(curKey), games[i].key);
             slotStart = now;
@@ -197,6 +240,23 @@ class RotationEngine {
       }
     }
 
+    for (const auto& g : games) {
+      if (g.state == GS_LIVE || g.state == GS_BREAK) forgetFinalShown(g.key);
+    }
+    if (showingFinal && curKey[0]) {
+      const bool anyLiveNow = std::any_of(games.begin(), games.end(), [](const GameInfo& g) {
+        return g.state == GS_LIVE || g.state == GS_BREAK;
+      });
+      uint32_t limit = curDwellMs;
+      const uint32_t liveFinalCap = baseDwellMs > FRESH_FINAL_HOLD_MS ? baseDwellMs : FRESH_FINAL_HOLD_MS;
+      if (anyLiveNow && limit > liveFinalCap) limit = liveFinalCap;
+      if (resetToStart || forceNext || (limit > 0 && now - slotStart >= limit)) {
+        markFinalShown(curKey, games);
+        remember(curKey, games);
+        showingFinal = false;
+      }
+    }
+
     uint8_t order[L_COUNT];
     for (int i = 0; i < L_COUNT; i++) order[i] = leagueOrder ? leagueOrder[i] : (uint8_t)i;
     normalizeLeagueOrder(order);
@@ -206,10 +266,19 @@ class RotationEngine {
     // Decide eligibility from the public (broadcast-delayed) feed before
     // building any featured slots, score snaps or late-game peeks.
     bool playing = false, topPlaying = false, favoritePlaying = false, favoriteOnBreak = false;
-    int stoppedRank = 0, playingRank = -1;
+    int stoppedRank = 0, playingRank = -1, altRank = -1;
     const GameInfo* flashing = nullptr;
+    auto freshLive = [&](const GameInfo& g) {
+      return !g.syncing && g.observedMs && !scoresExpired(now, g.observedMs, true);
+    };
     auto available = [&](const GameInfo& g) {
-      return g.state == GS_LIVE && !stopped(g) && !g.syncing && g.observedMs && !scoresExpired(now, g.observedMs, true);
+      return g.state == GS_LIVE && !stopped(g) && freshLive(g);
+    };
+    auto cycleAvailable = [&](const GameInfo& g) {
+      return (g.state == GS_LIVE || (g.state == GS_BREAK && g.league != L_PGA)) && freshLive(g);
+    };
+    auto isFreshFinal = [&](const GameInfo& g) {
+      return isFreshFinalWindow(g, now) && !finalAlreadyShown(g.key);
     };
     for (const auto& g : games) {
       if (stopped(g) && rules.featured(g)) {
@@ -220,16 +289,25 @@ class RotationEngine {
       }
       if (available(g) && rules.rank(g) > playingRank) playingRank = rules.rank(g);
     }
+    for (const auto& g : games) {
+      if (stoppedRank > 0 && rules.rank(g) < stoppedRank && cycleAvailable(g) && rules.rank(g) > altRank)
+        altRank = rules.rank(g);
+    }
+    const int effectiveAltRank = playingRank >= stoppedRank ? playingRank : (altRank > playingRank ? altRank : playingRank);
     // A lower-tier marquee break can never interrupt a playing favorite.
     // If no alternative qualifies, retain the highest stopped group.
     const bool focusStopped = stoppedRank > 0 && stoppedRank >= playingRank;
-    const bool handoff = focusStopped && playingRank >= 0 && !flashing;
+    const bool handoff = focusStopped && effectiveAltRank >= 0 && !flashing;
+    const bool handoffToLower = handoff && playingRank < stoppedRank;
     auto eligible = [&](const GameInfo& g) {
-      if (!focusStopped) return playingRank < 0 || !stopped(g);
+      if (isFreshFinal(g)) return true;
+      if (!focusStopped) return playingRank < 0 || !stopped(g) || !rules.featured(g);
       if (flashing) return &g == flashing;
-      return handoff ? available(g) : (stopped(g) && rules.rank(g) == stoppedRank);
+      if (!handoff) return stopped(g) && rules.rank(g) == stoppedRank;
+      if (handoffToLower) return rules.rank(g) < stoppedRank && cycleAvailable(g);
+      return available(g);
     };
-    favoriteOnBreak = handoff && stoppedRank == 3;
+    favoriteOnBreak = handoffToLower && stoppedRank == 3;
     for (const auto& g : games) {
       if (!eligible(g)) continue;
       if (g.state == GS_LIVE) {
@@ -240,7 +318,7 @@ class RotationEngine {
         favoriteOnBreak = true;
       }
     }
-    const bool cover = (favoriteOnBreak && !favoritePlaying && playing) || (handoff && playingRank < stoppedRank);
+    const bool cover = (favoriteOnBreak && !favoritePlaying && playing) || handoffToLower;
     const bool resumed = coveringIntermission && !cover && (favoritePlaying || playingRank > 0);
     coveringIntermission = cover;
     const bool favoritesOnly = favoritePlaying &&
@@ -249,18 +327,29 @@ class RotationEngine {
     featPaused.clear();
     featBreak.clear();
     otherLive.clear();
+    freshTopFinal.clear();
     freshFeatFinal.clear();
+    freshOtherFinal.clear();
     for (int i = 0; i < (int)games.size(); i++) {
       const auto& g = games[i];
       if (!eligible(g)) continue;
+      if (isFreshFinal(g)) {
+        if (rules.top(g)) freshTopFinal.push_back(i);
+        else if (rules.featured(g)) freshFeatFinal.push_back(i);
+        else freshOtherFinal.push_back(i);
+        continue;
+      }
       // Filter before dwell, score snaps and thriller peeks. A numerical
       // excitement score can never put a lower group into this cycle.
       if (topPlaying && !coveringIntermission && (g.state != GS_LIVE || !rules.top(g))) continue;
       if (favoritesOnly && (!g.isFavorite || g.state != GS_LIVE)) continue;
-      if (playing && isIntermission(g)) continue;
-      if (coveringIntermission && g.state != GS_LIVE) continue;
-      if (g.state == GS_FINAL && rules.featured(g) && g.wentFinalMs && now - g.wentFinalMs < 45000UL)
-        freshFeatFinal.push_back(i);
+      // Focus intermissions and golf round breaks sit out while live play runs.
+      // Cycling scores (regular live slate or covering a focus break) include halftime, quarter and timeout games.
+      const bool focusIntermission = coveringIntermission
+          ? (stoppedRank > 0 ? rules.rank(g) >= stoppedRank : g.isFavorite)
+          : rules.featured(g);
+      if (playing && isIntermission(g) && (focusIntermission || g.league == L_PGA)) continue;
+      if (coveringIntermission && (focusIntermission || (g.league == L_PGA && g.state != GS_LIVE))) continue;
       if (g.state != GS_LIVE && g.state != GS_BREAK) continue;
       if (rules.featured(g) && !coveringIntermission) {
         if (g.state == GS_BREAK) featBreak.push_back(i);
@@ -285,18 +374,31 @@ class RotationEngine {
     // A scheduled game and its live score share a key, but need separate
     // turns. Start a fresh pass when the first game starts or the last ends.
     const bool hasLive = focusTotalCount > 0 || !otherLive.empty();
-    if (resetToStart || showingLive != hasLive || resumed) {
+    if (resetToStart || showingLive != hasLive || (resumed && freshTopFinal.empty())) {
       showingLive = hasLive;
       seenCount = 0;
       peeksShown = 0;
-      curKey[0] = '\0';
+      if (resetToStart || !showingFinal) {
+        curKey[0] = '\0';
+        showingFinal = false;
+      }
     }
 
     cycle.clear();
     int breakCards = 0;
     bool allowScoreSnap = false;
+    const uint32_t focusFinalDwell = hasLive
+        ? (baseDwellMs > FRESH_FINAL_HOLD_MS ? baseDwellMs : FRESH_FINAL_HOLD_MS)
+        : 45000UL;
+    const uint32_t otherFinalDwell = baseDwellMs > 10000UL ? baseDwellMs : 10000UL;
 
-    if (focusActiveCount > 0) {
+    if (!freshTopFinal.empty()) {
+      // Newly finished favorite/top game always flashes FINAL before moving on.
+      for (int i : freshTopFinal) cycle.push_back({i, focusFinalDwell});
+    } else if (!freshFeatFinal.empty() && !topPlaying) {
+      // Newly finished marquee game flashes FINAL before yielding to other games.
+      for (int i : freshFeatFinal) cycle.push_back({i, focusFinalDwell});
+    } else if (focusActiveCount > 0) {
       // Check if an active big game is itself in crunch time; if not, allow a brief peek at a 1-possession <=2m thriller.
       bool focusInCrunch = false;
       for (int i : featPlaying)
@@ -378,9 +480,15 @@ class RotationEngine {
         for (auto& sl : cycle)
           if (sl.dwellMs < d) sl.dwellMs = d;
       }
-    } else if (!otherLive.empty()) {
-      // Regular live games use the configured interval even when only a few
-      // remain. A newly finished favorite must wait for the idle rotation.
+    } else if (!otherLive.empty() || !freshOtherFinal.empty()) {
+      // Regular live games use the configured interval. Freshly finished games
+      // stay in rotation for one flashing FINAL turn rather than bouncing away.
+      for (int i : freshOtherFinal) {
+        uint32_t d = otherLive.empty()
+            ? (baseDwellMs > FRESH_FINAL_HOLD_MS ? baseDwellMs : FRESH_FINAL_HOLD_MS)
+            : otherFinalDwell;
+        cycle.push_back({i, d});
+      }
       for (int i : otherLive) {
         uint32_t d = baseDwellMs;
         if (!handoff && rules.boost[games[i].league] && (games[i].isCrunchTime || games[i].isUpsetAlert)) {
@@ -389,8 +497,6 @@ class RotationEngine {
         }
         cycle.push_back({i, d});
       }
-    } else if (!freshFeatFinal.empty()) {
-      for (int i : freshFeatFinal) cycle.push_back({i, 45000UL});
     } else if (discovering) {
       return false;  // Never start an idle pass from an incomplete schedule.
     } else {
@@ -521,8 +627,11 @@ class RotationEngine {
       }
     }
 
-    // A lone game's intermission and its return each get a fresh interval.
-    if (pos >= 0 && showingBreak != (games[cycle[pos].idx].state == GS_BREAK)) slotStart = now;
+    // A lone game's intermission, return, or transition to FINAL each get a fresh interval.
+    if (pos >= 0 && (showingBreak != (games[cycle[pos].idx].state == GS_BREAK) ||
+                     (!showingFinal && isFreshFinal(games[cycle[pos].idx])))) {
+      slotStart = now;
+    }
 
     int snapPos = -1;
     if (pos >= 0 && !forceNext && allowScoreSnap && (now - slotStart) >= 6000UL) {
@@ -540,13 +649,18 @@ class RotationEngine {
 
     const int count = (int)cycle.size();
     if (pos < 0 || snapPos >= 0 || forceNext || now - slotStart >= cycle[pos].dwellMs) {
-      if (curKey[0]) remember(curKey, games);
+      if (curKey[0]) {
+        remember(curKey, games);
+        if (showingFinal) markFinalShown(curKey, games);
+      }
       int next = snapPos;
       // Continue after the current game, skipping cards already displayed even
-      // if a poll moved them. If it vanished, take the first unseen card.
+      // if a poll moved them. Freshly finished games get their FINAL turn even
+      // if they were already shown earlier while live.
       for (int step = 1; next < 0 && step <= count; ++step) {
         int k = (pos + step) % count;
-        if (!seenThisPass(games[cycle[k].idx].key)) next = k;
+        const auto& cand = games[cycle[k].idx];
+        if (!seenThisPass(cand.key) || isFreshFinal(cand)) next = k;
       }
       if (next < 0) {
         seenCount = 0;
@@ -564,6 +678,8 @@ class RotationEngine {
 
     out = games[cycle[pos].idx];
     showingBreak = out.state == GS_BREAK;
+    showingFinal = isFreshFinal(out);
+    curDwellMs = cycle[pos].dwellMs;
     copyStr(curKey, sizeof(curKey), out.key);
     curPos = pos;
     slotElapsed = now - slotStart;

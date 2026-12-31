@@ -51,6 +51,28 @@ inline uint32_t liveSweepWait(const std::vector<GameInfo>& games, uint32_t now, 
   return wait < interval ? wait : interval;
 }
 
+inline bool isFreshFinalWindow(const GameInfo& g, uint32_t nowMs, uint32_t windowMs = FRESH_FINAL_KEEP_MS) {
+  return g.state == GS_FINAL && g.wentFinalMs != 0 &&
+         (int32_t)(nowMs - g.wentFinalMs) >= 0 &&
+         (nowMs - g.wentFinalMs) < windowMs;
+}
+
+// During live play, store only active/break games, fresh/pending finals (so they
+// stay visible and flash FINAL), and any manually pinned game.
+inline bool keepDuringLiveSlate(const GameInfo& g, uint32_t nowMs, const char* pinnedKey = nullptr) {
+  if (g.state == GS_LIVE || g.state == GS_BREAK) return true;
+  if (pinnedKey && pinnedKey[0] && strEq(g.key, pinnedKey)) return true;
+  if (g.state == GS_FINAL && (g.finalPending || isFreshFinalWindow(g, nowMs))) return true;
+  return false;
+}
+
+// Primary college slate: favorites, Power 4/5, Top 25, or national TV.
+// Non-Power-4/5 games can still fill remaining board space when collegeScope == 1.
+inline bool isPrimaryCollegeGame(const GameInfo& g, bool nationalBroadcast) {
+  if (!leagueInfo(g.league).college) return true;
+  return g.isFavorite || g.isPowerConf || g.awayRank > 0 || g.homeRank > 0 || nationalBroadcast;
+}
+
 inline bool ordinaryGame(const GameInfo& g, const GamePriority& rules) {
   return !rules.featured(g) && g.state != GS_LIVE && g.state != GS_BREAK;
 }

@@ -515,33 +515,40 @@ static void testFavoriteIntermissions() {
 
   second.state = GS_FINAL;
   second.wentFinalMs = 43000;
-  show(43000, 2);
-  assert(multiple && rotation.cycle.size() == 3 && elapsed == 0);
-  show(50000, 3);
-  show(57000, 4);
-  show(64000, 2); // One pass through every active game, including marquee games.
+  // Freshly finished favorite holds and flashes FINAL instead of bouncing away immediately.
+  show(43000, 1);
+  assert(!multiple && elapsed == 0 && dwell == FRESH_FINAL_HOLD_MS);
+  show(57999, 1);
+  // Once the fresh-final hold finishes, cycling covers the halftime favorite with all remaining
+  // live and break games (including non-favorite END Q1).
+  show(58000, 2);
+  assert(multiple && rotation.cycle.size() == 4 && elapsed == 0);
+  show(65000, 3);
+  show(72000, 4);
+  show(79000, 5);
+  show(86000, 2); // Full cycling pass includes marquee, regular live, and non-favorite quarter break.
   first.state = GS_LIVE;
   first.isHalftime = false;
   first.period = 3;
   strcpy(first.statusText, "Q3 14:59");
-  show(64100, 0);
+  show(86100, 0);
   assert(elapsed == 0);
-  show(64200, 0);
+  show(86200, 0);
 
   // A quarter break also hands off, even with the other favorite in timeout.
   first.state = GS_BREAK;
   strcpy(first.statusText, "END Q3");
   second.state = GS_LIVE;
   second.inTimeout = true;
-  show(65000, 1);
+  show(87000, 1);
   assert(!multiple);
   second.state = GS_BREAK;
-  show(66000, 2);
-  assert(rotation.cycle.size() == 3);
+  show(88000, 2);
+  assert(rotation.cycle.size() == 4);
   second.state = GS_LIVE;
-  show(67000, 1);
+  show(89000, 1);
   assert(!multiple);
-  printf("[PASS] active favorite, halftime and quarter breaks, full live pass and resumption\n");
+  printf("[PASS] active favorite, halftime and quarter breaks, fresh final hold, full live pass and resumption\n");
 }
 
 static void testConfirmedTimeoutRotation() {
@@ -709,24 +716,28 @@ static void testLiveOnlyTransitions() {
   games[0].isFavorite = true;
   games[0].state = GS_FINAL;
   games[0].wentFinalMs = 29000;
-  display(29000, "0:1");   // A fresh favorite final cannot interrupt live play.
+  // Freshly finished favorite flashes FINAL for its hold before moving to the remaining live game.
+  display(29000, "0:0");
+  assert(!multiple && elapsed == 0 && dwell == FRESH_FINAL_HOLD_MS);
+  display(44000, "0:1");
   assert(!multiple && elapsed == 0);
   games[1].isFavorite = true;
   games[1].state = GS_BREAK;
   games[2].state = GS_FINAL;
-  display(30000, "0:1");
+  display(45000, "0:1");
   assert(!multiple);          // No halftime fallback to the final or schedule.
-  display(31000, "0:2", "0:2");
-  display(32000, "0:3", "0:3");
-  display(33000, "0:1");
+  display(46000, "0:2", "0:2");
+  display(47000, "0:3", "0:3");
+  display(48000, "0:1");
   games[1].state = GS_FINAL;
-  games[1].wentFinalMs = 34000;
-  display(34000, "0:0");   // Both recent featured finals are now eligible.
-  assert(multiple && rot.cycle.size() == 2);
+  games[1].wentFinalMs = 49000;
+  display(49000, "0:1");      // Freshly finished lone favorite holds for 45s.
+  assert(!multiple && dwell == 45000UL);
   games[4].state = GS_LIVE;
-  display(35000, "0:4");   // The next start interrupts the final hold immediately.
+  display(50000, "0:1");      // Still within the 15s fresh-final flash window.
+  display(64000, "0:4");      // Once the 15s flash finishes, the new live game takes over immediately.
   assert(!multiple && elapsed == 0);
-  printf("[PASS] first start, new live arrivals, final handoff, halftime, pins and idle recovery\n");
+  printf("[PASS] first start, new live arrivals, final flash handoff, halftime, pins and idle recovery\n");
 }
 
 static void testConfiguredRotationTime() {
@@ -1241,6 +1252,171 @@ static void testCfbMarqueeRule() {
   printf("[PASS] CFB postseason marquee rule requires CFP/Playoff or Top-25 matchup\n");
 }
 
+static void testCyclingBreaksTimeoutsAndFreshFinals() {
+  // 3 NBA, 2 NHL (one at END P2 break), 2 CBB (one at HALF, one in timeout) — all 7 must cycle.
+  auto mk = [](const char* key, LeagueId lg, GameState st, const char* status, int prio) {
+    GameInfo g;
+    copyStr(g.key, sizeof(g.key), key);
+    copyStr(g.statusText, sizeof(g.statusText), status);
+    g.league = lg;
+    g.state = st;
+    g.priority = prio;
+    g.observedMs = 1000;
+    return g;
+  };
+  std::vector<GameInfo> slate = {
+      mk("6:1", L_NBA, GS_LIVE, "Q4 3:59", 1150),
+      mk("6:2", L_NBA, GS_LIVE, "Q4 7:37", 1140),
+      mk("6:3", L_NBA, GS_LIVE, "Q3 10:40", 1130),
+      mk("7:1", L_NHL, GS_LIVE, "P2 9:33", 1120),
+      mk("7:2", L_NHL, GS_BREAK, "END P2", 1080),
+      mk("2:1", L_CBB, GS_BREAK, "HALF", 1070),
+      mk("2:2", L_CBB, GS_LIVE, "2H 11:28", 1060),
+  };
+  slate[5].isHalftime = true;
+  slate[6].inTimeout = true;
+  slate[6].confirmedTimeout = true;
+
+  RotationEngine rot;
+  GameInfo out;
+  uint32_t el = 0, dw = 0;
+  bool multi = false;
+  const char* want[7] = {"6:1", "6:2", "6:3", "7:1", "7:2", "2:1", "2:2"};
+  uint32_t t = 1000;
+  for (int i = 0; i < 7; ++i) {
+    assert(rot.current(slate, t, 7000, out, el, &multi, false, &dw));
+    assert(multi && rot.cycle.size() == 7 && strEq(out.key, want[i]) && dw == 7000);
+    t += 7000;
+  }
+
+  // Currently displayed game (2:2) becomes FINAL at t=48000 (right near end of its 7s slot):
+  // it must NOT bounce away — it resets slotStart and holds for 10s flashing FINAL!
+  slate[6].state = GS_FINAL;
+  slate[6].wentFinalMs = 48000;
+  strcpy(slate[6].statusText, "FINAL");
+  assert(rot.current(slate, 48000, 7000, out, el, &multi, false, &dw));
+  assert(strEq(out.key, "2:2") && el == 0 && dw == 10000);
+  assert(rot.current(slate, 57999, 7000, out, el, &multi, false, &dw));
+  assert(strEq(out.key, "2:2") && el == 9999);
+  // After its 10s FINAL flash, it leaves live rotation cleanly (6 games remain).
+  assert(rot.current(slate, 58000, 7000, out, el, &multi, false, &dw));
+  assert(strEq(out.key, "6:1") && rot.cycle.size() == 6 && el == 0);
+
+  // An off-screen game (7:2) becomes FINAL while 6:1 is on screen (even though 7:2 was seen earlier while live):
+  // it must get its flashing FINAL turn and then leave live rotation.
+  slate[4].state = GS_FINAL;
+  slate[4].wentFinalMs = 60000;
+  strcpy(slate[4].statusText, "FINAL");
+  assert(rot.current(slate, 60000, 7000, out, el, &multi, false, &dw));
+  assert(strEq(out.key, "6:1"));
+  bool sawOffscreenFinal = false;
+  uint32_t curT = 65000;
+  for (int step = 0; step < 8; ++step) {
+    assert(rot.current(slate, curT, 7000, out, el, &multi, false, &dw));
+    if (strEq(out.key, "7:2")) {
+      sawOffscreenFinal = true;
+      assert(out.state == GS_FINAL && dw == 10000);
+      curT += 10000;
+      break;
+    }
+    curT += dw;
+  }
+  assert(sawOffscreenFinal);
+  assert(rot.current(slate, curT, 7000, out, el, &multi, false, &dw));
+  assert(!strEq(out.key, "7:2") && rot.cycle.size() == 5);
+
+  // Verify DisplayRenderer flashes FINAL text, winner caret, and winner stripes for fresh finals.
+  FrameBuffer fb;
+  DisplayRenderer renderer(fb);
+  auto pixel = [&](int x, int y) -> uint32_t {
+    const auto* rgb = fb.px[y][x];
+    return (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
+  };
+  GameInfo fin;
+  fin.league = L_NBA;
+  fin.state = GS_FINAL;
+  strcpy(fin.awayAbbr, "PHI");
+  strcpy(fin.homeAbbr, "PHX");
+  strcpy(fin.statusText, "FINAL");
+  fin.awayColor = 0x006BB6; fin.awaySecondary = 0xED174C;
+  fin.homeColor = 0xE56020; fin.homeSecondary = 0x1D1160;
+  fin.awayScore = 104; fin.homeScore = 112;
+  fin.wentFinalMs = 1000;
+  // Pulse on (now=1000 -> (1000/240)%2 == 0): bright green FINAL + flashing home stripes.
+  renderer.drawGame(fin, 1000, 0);
+  uint32_t finalOnPx = 0;
+  for (int x = 1; x < 35; ++x)
+    for (int y = 23; y < 30; ++y)
+      if (pixel(x, y)) { finalOnPx = pixel(x, y); break; }
+  assert(finalOnPx == 0x50FF90);
+  assert(pixel(0, 11) == DisplayRenderer::blend(fin.homeColor, 0xFFF4B8, 0.65f));
+  assert(pixel(0, 1) == fin.awayColor);
+  // Pulse off (now=1240 -> (1240/240)%2 == 1): dim green FINAL + base home stripes.
+  renderer.drawGame(fin, 1240, 240);
+  uint32_t finalOffPx = 0;
+  for (int x = 1; x < 35; ++x)
+    for (int y = 23; y < 30; ++y)
+      if (pixel(x, y)) { finalOffPx = pixel(x, y); break; }
+  assert(finalOffPx == 0x144828);
+  assert(pixel(0, 11) == fin.homeColor);
+  // After FINAL_FLASH_MS: steady green FINAL (0x38EE7C).
+  renderer.drawGame(fin, 1000 + FINAL_FLASH_MS + 1000, FINAL_FLASH_MS + 1000);
+  uint32_t steadyPx = 0;
+  for (int x = 1; x < 35; ++x)
+    for (int y = 23; y < 30; ++y)
+      if (pixel(x, y)) { steadyPx = pixel(x, y); break; }
+  assert(steadyPx == 0x38EE7C);
+  printf("[PASS] cycling breaks/timeouts, fresh final holds (on-screen & off-screen), and flashing FINAL render\n");
+}
+
+static void testLiveSlateStorageAndFastBoot() {
+  GameInfo liveGame, breakGame, oldFinal, freshFinal, pendingFinal, upcoming, pinnedPre;
+  strcpy(liveGame.key, "6:1"); liveGame.state = GS_LIVE;
+  strcpy(breakGame.key, "7:2"); breakGame.state = GS_BREAK;
+  strcpy(oldFinal.key, "2:3"); oldFinal.state = GS_FINAL; oldFinal.wentFinalMs = 0;
+  strcpy(freshFinal.key, "6:4"); freshFinal.state = GS_FINAL; freshFinal.wentFinalMs = 50000;
+  strcpy(pendingFinal.key, "2:5"); pendingFinal.state = GS_FINAL; pendingFinal.finalPending = true;
+  strcpy(upcoming.key, "0:6"); upcoming.state = GS_PRE;
+  strcpy(pinnedPre.key, "0:7"); pinnedPre.state = GS_PRE;
+
+  assert(keepDuringLiveSlate(liveGame, 60000, "0:7"));
+  assert(keepDuringLiveSlate(breakGame, 60000, "0:7"));
+  assert(!keepDuringLiveSlate(oldFinal, 60000, "0:7"));
+  assert(keepDuringLiveSlate(freshFinal, 60000, "0:7"));
+  assert(!keepDuringLiveSlate(freshFinal, 50000 + FRESH_FINAL_KEEP_MS, "0:7"));
+  assert(keepDuringLiveSlate(pendingFinal, 60000, "0:7"));
+  assert(!keepDuringLiveSlate(upcoming, 60000, "0:7"));
+  assert(keepDuringLiveSlate(pinnedPre, 60000, "0:7"));
+
+  // Primary vs non-Power-4/5 college classification.
+  GameInfo p5, midMajor, midNat, pro;
+  p5.league = L_CBB; p5.isPowerConf = true;
+  midMajor.league = L_CBB; midMajor.isPowerConf = false;
+  midNat.league = L_CBB; midNat.isPowerConf = false;
+  pro.league = L_NBA;
+  assert(isPrimaryCollegeGame(p5, false));
+  assert(!isPrimaryCollegeGame(midMajor, false));
+  assert(isPrimaryCollegeGame(midNat, true));
+  assert(isPrimaryCollegeGame(pro, false));
+
+  // Fast boot when favorites are NOT playing: once favoritesChecked is set,
+  // live and intermission team games can start immediately and Pass 1 can finish straight to Ready.
+  BoardStartup boot;
+  GameInfo nbaLive, nhlBreak, golfLive;
+  nbaLive.league = L_NBA; nbaLive.state = GS_LIVE; nbaLive.observedMs = 2000; strcpy(nbaLive.eventId, "101");
+  nhlBreak.league = L_NHL; nhlBreak.state = GS_BREAK; nhlBreak.observedMs = 2000; strcpy(nhlBreak.eventId, "102");
+  golfLive.league = L_PGA; golfLive.state = GS_LIVE; golfLive.observedMs = 2000; strcpy(golfLive.eventId, "103");
+  assert(!boot.canStartLive(nbaLive));
+  assert(!boot.canStartLive(nhlBreak));
+  boot.favoritesChecked = true;
+  assert(boot.canStartLive(nbaLive));
+  assert(boot.canStartLive(nhlBreak));
+  assert(!boot.canStartLive(golfLive));
+  boot.finishPoll(true, false, true, true);
+  assert(boot.stage == BoardStartup::Ready && boot.canRotate());
+  printf("[PASS] live-only board storage, non-Power-4/5 classification, and fast boot without live favorites\n");
+}
+
 int main() {
   testBoundedFeed();
   testBootFetchOrder();
@@ -1252,6 +1428,8 @@ int main() {
   testMemoryGuardsAndLeagueOrder();
   testFavoriteIntermissions();
   testConfirmedTimeoutRotation();
+  testCyclingBreaksTimeoutsAndFreshFinals();
+  testLiveSlateStorageAndFastBoot();
   testRotationAcrossRefreshes();
   testFullBoardPass();
   testLiveOnlyTransitions();
