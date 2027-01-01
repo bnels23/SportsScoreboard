@@ -1163,6 +1163,121 @@ static void testFootballPlayClock() {
   printf("[PASS] football stale break recovery from lastPlay secondsLeft\n");
 }
 
+static void testBasketballZeroClock() {
+  GameInfo zero;
+  zero.league = L_WCBB;
+  strcpy(zero.key, "3:401922068");
+  zero.state = GS_LIVE;
+  zero.period = 2;
+  zero.clockSec = 0;
+  strcpy(zero.clockText, "0:00");
+  strcpy(zero.statusText, "Q2 0:00");
+  strcpy(zero.lastPlayId, "401922068123741188");
+  zero.awayScore = 38;
+  zero.homeScore = 22;
+  zero.lastClockChangeMs = 1000;
+  zero.observedMs = 10000;
+  auto normalize = [](const GameInfo& old, GameInfo next) {
+    normalizeQuarterBreak(old, next);
+    return next;
+  };
+  GameInfo next = zero;
+  next.observedMs = 13000;
+  for (LeagueId league : {L_WCBB, L_WNBA, L_NBA, L_CBB}) {
+    GameInfo prev = zero, curr = next;
+    prev.league = curr.league = league;
+    const int last = league == L_CBB ? 2 : 4;
+    for (int period = 1; period <= last + 1; ++period) {
+      prev.period = curr.period = period;
+      auto g = normalize(prev, curr);
+      if (period >= last) {
+        assert(g.state == GS_LIVE);
+      } else {
+        bool half = period == last / 2;
+        assert(g.state == GS_BREAK && g.isHalftime == half && !g.inTimeout);
+        assert(strEq(g.statusText, half ? "HALF" : period == 1 ? "END Q1" : "END Q3"));
+        assert(g.period == period && g.awayScore == 38 && g.homeScore == 22);
+        assert(strEq(g.lastPlayId, prev.lastPlayId));
+      }
+    }
+  }
+  for (LeagueId league : {L_NFL, L_CFB, L_NHL, L_MLB}) {
+    GameInfo prev = zero, curr = next;
+    prev.league = curr.league = league;
+    assert(normalize(prev, curr).state == GS_LIVE);
+  }
+
+  // Duplicate, out-of-order, stale or incomplete data cannot confirm a horn.
+  for (uint32_t t : {9000u, 10000u, 12999u, 170000u}) {
+    GameInfo curr = next;
+    curr.observedMs = t;
+    assert(normalize(zero, curr).state == GS_LIVE);
+  }
+  GameInfo curr = next;
+  strcpy(curr.clockText, "0.2");
+  assert(normalize(zero, curr).state == GS_LIVE);
+  curr = next;
+  curr.clockSec = -1;
+  assert(normalize(zero, curr).state == GS_LIVE);
+  curr = next;
+  ++curr.homeScore;
+  assert(normalize(zero, curr).state == GS_LIVE);
+  curr = next;
+  strcpy(curr.lastPlayId, "401922068123741189");
+  assert(normalize(zero, curr).state == GS_LIVE);
+  curr = next;
+  curr.period = 3;
+  assert(normalize(zero, curr).state == GS_LIVE);
+  curr = next;
+  strcpy(curr.key, "3:999");
+  assert(normalize(zero, curr).state == GS_LIVE);
+  curr = next;
+  curr.state = GS_BREAK;
+  strcpy(curr.statusText, "DELAY");
+  assert(strEq(normalize(zero, curr).statusText, "DELAY"));
+  assert(normalize(curr, next).state == GS_LIVE);
+  curr = next;
+  curr.state = GS_FINAL;
+  assert(normalize(zero, curr).state == GS_FINAL);
+
+  GameInfo half = normalize(zero, next);
+  curr = next;
+  curr.observedMs += 3000;
+  ++curr.awayScore;
+  auto corrected = normalize(half, curr);
+  assert(corrected.state == GS_BREAK && corrected.awayScore == 39);
+  // A restored second uses the normal two-observation clock correction rule.
+  curr = next;
+  curr.clockSec = 1;
+  strcpy(curr.clockText, "0:01");
+  curr.observedMs = 16000;
+  auto restored = normalize(half, curr);
+  assert(restored.state == GS_LIVE && holdRegression(half, restored));
+  half.regressStrikes = 1;
+  half.observedMs = restored.observedMs;
+  restored.observedMs += 3000;
+  assert(!holdRegression(half, restored));
+
+  GameInfo mens = zero;
+  mens.league = L_CBB;
+  mens.period = 1;
+  curr = mens;
+  curr.observedMs = 13000;
+  GameInfo mensHalf = normalize(mens, curr);
+  curr.period = 2;
+  curr.clockSec = 1200;
+  strcpy(curr.clockText, "20:00");
+  assert(normalize(mensHalf, curr).isHalftime);
+  curr.clockSec = 1199;
+  assert(normalize(mensHalf, curr).state == GS_LIVE);
+
+  zero.lastClockChangeMs = 0xfffff000u;
+  zero.observedMs = zero.lastClockChangeMs + 9000;
+  next.observedMs = zero.lastClockChangeMs + 12000;
+  assert(normalize(zero, next).state == GS_BREAK);
+  printf("[PASS] missing basketball intermissions, corrections, stale snapshots and timer wrap\n");
+}
+
 static void testQuarterBreaks() {
   // Iowa–Notre Dame (401874320): ESPN still said IN_PROGRESS at Q1 0:00
   // with "End of 1st" and an End Period play. Either signal is sufficient.
@@ -1993,6 +2108,7 @@ int main() {
   testOtaTriggers();
   testReleaseRules();
   testFootballPlayClock();
+  testBasketballZeroClock();
   testQuarterBreaks();
   testCfbMarqueeRule();
   testMemoryGuardsAndLeagueOrder();

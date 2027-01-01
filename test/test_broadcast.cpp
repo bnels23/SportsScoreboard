@@ -853,6 +853,70 @@ static void quarterOpeningPlayResume(uint32_t delayMs) {
   assert(strEq(out.key, usc.key) && out.state == GS_LIVE && strEq(out.statusText, "Q2 15:00") && !elapsed);
 }
 
+// Oregon at Penn State (401922068): both event and league feeds kept the
+// 0:01 turnover as the last play and reported Q2 0:00 IN_PROGRESS at 38-22.
+static void missingBasketballHalftime(uint32_t delayMs) {
+  BroadcastBuffer buffer;
+  BroadcastSettings settings;
+  settings.mode = delayMs ? SyncMode::Custom : SyncMode::Off;
+  settings.seconds = delayMs / 1000;
+  RotationEngine rotation;
+  GameInfo ducks = live("3:401922068", L_WCBB);
+  ducks.period = 2;
+  ducks.clockSec = 0;
+  ducks.awayScore = 38;
+  ducks.homeScore = 22;
+  strcpy(ducks.clockText, "0:00");
+  strcpy(ducks.statusText, "Q2 0:00");
+  strcpy(ducks.lastPlayId, "401922068123741188");
+  ducks.timeoutPlay = timeoutPlayFor(L_WCBB, "Lost Ball Turnover");
+  ducks.observedMs = ducks.lastClockChangeMs = 1000;
+  GameInfo hockey = live("7:401893042", L_NHL);
+  hockey.isFavorite = false;
+  hockey.observedMs = 1000;
+  std::vector<GameInfo> board, feed = {ducks, hockey};
+  buffer.publish(board, feed, settings, 1000, true);
+  auto show = [&](uint32_t now, const char* expected) {
+    buffer.release(board, now);
+    GameInfo out;
+    uint32_t elapsed;
+    assert(rotation.current(board, now, 10000, out, elapsed));
+    assert(strEq(out.key, expected));
+  };
+  auto poll = [&](GameInfo sample, uint32_t now) {
+    GameInfo old = buffer.latest(board[0], 0);
+    sample.observedMs = now;
+    normalizeQuarterBreak(old, sample);
+    assert(!holdRegression(old, sample));
+    buffer.focus(board, 0, sample, settings, now);
+    return sample;
+  };
+  show(1000, ducks.key);
+  for (uint32_t t : {4000u, 7000u, 10000u, 12999u})
+    assert(poll(ducks, t).state == GS_LIVE);
+  auto half = poll(ducks, 13000);
+  assert(half.state == GS_BREAK && half.isHalftime && strEq(half.statusText, "HALF"));
+  assert(poll(ducks, 16000).state == GS_BREAK);
+  if (delayMs) show(13000 + delayMs - 1, ducks.key);
+  show(13000 + delayMs, hockey.key);
+  assert(board[0].awayScore == 38 && board[0].homeScore == 22);
+  GameInfo third = ducks;
+  third.period = 3;
+  third.clockSec = 600;
+  strcpy(third.clockText, "10:00");
+  strcpy(third.statusText, "Q3 10:00");
+  assert(poll(third, 40000).state == GS_BREAK);
+  third.timeoutPlay = TimeoutPlay::Substitution;
+  strcpy(third.lastPlayId, "401922068123741190");
+  assert(poll(third, 43000).state == GS_BREAK);
+  third.timeoutPlay = TimeoutPlay::Other;
+  strcpy(third.lastPlayId, "401922068123741192");
+  assert(poll(third, 46000).state == GS_LIVE);
+  if (delayMs) show(46000 + delayMs - 1, hockey.key);
+  show(46000 + delayMs, ducks.key);
+  assert(board[0].period == 3 && !board[0].isHalftime);
+}
+
 static void delayedFinalLeavesRotation() {
   BroadcastBuffer buffer;
   BroadcastSettings settings;
@@ -1209,6 +1273,8 @@ int main() {
   quarterTransition(10000);
   quarterOpeningPlayResume(0);
   quarterOpeningPlayResume(20000);
+  missingBasketballHalftime(0);
+  missingBasketballHalftime(20000);
   delayedFinalLeavesRotation();
   interruptedSweep();
   startupFavorite();

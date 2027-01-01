@@ -58,6 +58,7 @@ The board requests ESPN's PGA scoreboard for today through tomorrow in one sweep
 - The switch takes effect when the break reaches the display, including any broadcast delay. **Next game** skips games at intermission. A manual pin can still show their scores.
 - When a favorite takes a break, only the other playing favorites rotate. A lone playing favorite stays on screen even if another sport has a marquee matchup or a close finish.
 - Once the last playing favorite goes final or takes a break, all other active games get turns in priority order. The board continues checking the favorites and returns when play resumes.
+- If ESPN omits a basketball intermission, the board waits for fresh updates showing an exact zero clock with the same score and last play for at least 12 seconds. It then shows **HALF** or the quarter-end label and applies the usual broadcast delay. This fallback excludes the final regulation period and overtime.
 - If the feed jumps to a new quarter at its full starting clock, the board keeps the updated score and labels it **END Q1**, **HALF** or **END Q3** until the clock moves or play data confirms a restart. This requires a previous observation of the preceding quarter.
 
 ### Timeouts and commercial breaks

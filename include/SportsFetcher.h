@@ -773,7 +773,10 @@ class SportsFetcher {
     int period = comp["status"]["period"] | 0;
     g.period = period;
     if (lg != L_MLB && (comp["status"]["clock"].is<float>() || comp["status"]["clock"].is<int>())) {
-      g.clockSec = (int)roundf(comp["status"]["clock"].as<float>());
+      const float seconds = comp["status"]["clock"].as<float>();
+      g.clockSec = (int)roundf(seconds);
+      // A live fraction of a second must never qualify as a basketball horn.
+      if (basketballLeague(lg) && seconds > 0 && !g.clockSec) g.clockSec = 1;
     }
     const char* clockRaw = comp["status"]["displayClock"] | "";
     String shortDetail = comp["status"]["type"]["shortDetail"] | "";
@@ -915,7 +918,8 @@ class SportsFetcher {
     if (g.state == GS_LIVE) {
       bool clockMoved = !strEmpty(g.clockText) && !strEq(g.clockText, old->clockText);
       bool playChanged = !strEmpty(g.lastPlayId) && !strEq(g.lastPlayId, old->lastPlayId);
-      if (scoreIncreased || clockMoved || (playChanged && !g.inTimeout)) {
+      const bool resetZero = basketballPeriodExpired(g) && !sameBasketballZero(*old, g);
+      if (scoreIncreased || clockMoved || (playChanged && !g.inTimeout) || resetZero) {
         g.lastClockChangeMs = nowMs;
         // If clock actively moved since last poll, clear explicit timeout flag.
         if (clockMoved) g.inTimeout = false;

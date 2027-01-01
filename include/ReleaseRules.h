@@ -127,10 +127,42 @@ inline bool isZeroClockIntermission(const GameInfo& g, int regulationPeriods, bo
          (endPlay || shortDetail.startsWith("End of ") || shortDetail.equalsIgnoreCase("Halftime"));
 }
 
+inline bool basketballLeague(LeagueId league) {
+  return league == L_WCBB || league == L_CBB || league == L_WNBA || league == L_NBA;
+}
+
+inline bool basketballPeriodExpired(const GameInfo& g) {
+  return basketballLeague(g.league) && g.period > 0 && g.period < (g.league == L_CBB ? 2 : 4) &&
+         g.clockSec == 0 && (strEq(g.clockText, "0:00") || strEq(g.clockText, "0.0") ||
+                             strEq(g.clockText, "00:00"));
+}
+
+// A new play, free throw or clock correction restarts the quiet interval.
+// Callers have already matched the event and checked the incoming zero.
+inline bool sameBasketballZero(const GameInfo& old, const GameInfo& g) {
+  return old.state == GS_LIVE && old.period == g.period && basketballPeriodExpired(old) &&
+         !old.regressStrikes && old.observedMs &&
+         !scoresExpired(g.observedMs, old.observedMs, true) &&
+         old.awayScore == g.awayScore && old.homeScore == g.homeScore &&
+         strEq(old.lastPlayId, g.lastPlayId);
+}
+
+// ESPN can leave the last ordinary play and IN_PROGRESS in place throughout
+// halftime. Require another fresh observation, then hold the break at zero.
+inline bool basketballBreakAtZero(const GameInfo& old, const GameInfo& g) {
+  if (g.state != GS_LIVE || g.period != old.period || !basketballPeriodExpired(g)) return false;
+  if (old.state == GS_BREAK) return true;
+  constexpr int32_t quietMs = 12000;  // Three or four fast-poll intervals.
+  return sameBasketballZero(old, g) && old.lastClockChangeMs &&
+         (int32_t)(g.observedMs - old.observedMs) > 0 &&
+         (int32_t)(g.observedMs - old.lastClockChangeMs) >= quietMs;
+}
+
 inline bool quarterOpeningClock(const GameInfo& g) {
   if (g.period < 2 || g.period > 4) return false;
   switch (g.league) {
     case L_NFL: case L_CFB: return g.clockSec == 900 || (g.clockSec < 0 && strEq(g.clockText, "15:00"));
+    case L_CBB: return g.period == 2 && (g.clockSec == 1200 || (g.clockSec < 0 && strEq(g.clockText, "20:00")));
     case L_NBA: return g.clockSec == 720 || (g.clockSec < 0 && strEq(g.clockText, "12:00"));
     case L_WNBA: case L_WCBB: return g.clockSec == 600 || (g.clockSec < 0 && strEq(g.clockText, "10:00"));
     default: return false;
@@ -225,15 +257,17 @@ inline void normalizeQuarterBreak(const GameInfo& old, GameInfo& g) {
     return;
   }
 
-  if (g.state != GS_LIVE || !quarterOpeningClock(g) || old.period + 1 != g.period) return;
-  if (old.state == GS_BREAK && livePlay) return;
+  if (!basketballBreakAtZero(old, g)) {
+    if (g.state != GS_LIVE || !quarterOpeningClock(g) || old.period + 1 != g.period) return;
+    if (old.state == GS_BREAK && livePlay) return;
+  }
 
   g.state = GS_BREAK;
   g.period = old.period;
   g.clockSec = 0;
   copyStr(g.clockText, sizeof(g.clockText), "0:00");
   g.inTimeout = false;
-  g.isHalftime = g.period == 2;
+  g.isHalftime = g.period == (g.league == L_CBB ? 1 : 2);
   copyStr(g.statusText, sizeof(g.statusText), g.isHalftime ? "HALF" : g.period == 1 ? "END Q1" : "END Q3");
   if (old.state == GS_BREAK) {
     if (!newer && !strEmpty(old.lastPlayId)) {
