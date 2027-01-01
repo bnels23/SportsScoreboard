@@ -384,6 +384,11 @@ static void teamBreaks() {
   assert(timeoutPlayFor(L_CFB, "Official Timeout") == TimeoutPlay::TV);
   assert(timeoutPlayFor(L_NFL, "Fumble Recovery (Own)") == TimeoutPlay::Other);
   assert(timeoutPlayFor(L_CFB, "Fumble Recovery (Opponent)") == TimeoutPlay::Turnover);
+  assert(timeoutPlayFor(L_CFB, "End Period", nullptr, 1) == TimeoutPlay::EndPeriod);
+  assert(timeoutPlayFor(L_NFL, "End of Half", nullptr, 1) == TimeoutPlay::EndPeriod);
+  assert(timeoutPlayFor(L_NFL, "End of Regulation", nullptr, 1) == TimeoutPlay::EndPeriod);
+  assert(timeoutPlayFor(L_CFB, "Coin Toss", nullptr, 1) == TimeoutPlay::EndPeriod);
+  assert(timeoutPlayFor(L_MLB, "End Inning") == TimeoutPlay::TV);
   assert(!supportsTimeoutRotation(L_PGA));
   for (auto league : {L_NFL,L_CFB,L_CBB,L_WCBB,L_WNBA,L_NBA,L_NHL,L_MLB}) {
     GameTimeouts tracker;
@@ -730,6 +735,122 @@ static void quarterTransition(uint32_t delayMs) {
   }
   display(60000 + delayMs);
   assert(strEq(out.key, first.key) && strEq(out.statusText, "Q2 14:59") && out.state == GS_LIVE && !elapsed);
+}
+
+// Replays USC vs Ole Miss (401874430) Q1 -> END Q1 -> Q2 15:00 Play 1 (26-yd Rush):
+// a new live play arriving while already in END Q1 must resume immediately at Q2 15:00
+// instead of staying on break until Play 2 moves the clock.
+static void quarterOpeningPlayResume(uint32_t delayMs) {
+  BroadcastBuffer buffer;
+  BroadcastSettings s;
+  s.mode = delayMs ? SyncMode::Custom : SyncMode::Off;
+  s.seconds = delayMs / 1000;
+  GameTimeouts timeouts;
+  RotationEngine rotation;
+
+  GameInfo usc = live("1:401874430", L_CFB, "ESPN");
+  usc.isFavorite = false;
+  usc.isPrimetime = true;
+  usc.period = 1;
+  usc.clockSec = 12;
+  usc.awayScore = 10;
+  usc.homeScore = 0;
+  usc.possessionSide = 2;
+  strcpy(usc.clockText, "0:12");
+  strcpy(usc.statusText, "Q1 0:12");
+  strcpy(usc.lastPlayId, "401874430181");
+  usc.timeoutPlay = TimeoutPlay::FirstDown;
+  usc.observedMs = 1000;
+
+  GameInfo ucla = live("1:401874396", L_CFB, "CBS");
+  ucla.isFavorite = false;
+  ucla.isSpotlight = true;
+  ucla.period = 3;
+  ucla.clockSec = 325;
+  strcpy(ucla.statusText, "Q3 5:25");
+  ucla.observedMs = 1000;
+
+  std::vector<GameInfo> board, feed = {usc, ucla};
+  buffer.publish(board, feed, s, 1000, true);
+  timeouts.select(board, {0, 1}, board, buffer, 1000);
+
+  GameInfo out;
+  uint32_t elapsed = 0;
+  auto display = [&](uint32_t t) {
+    timeouts.expire(board, buffer, t);
+    buffer.release(board, t);
+    board[1].observedMs = t;
+    assert(rotation.current(board, t, 7000, out, elapsed));
+  };
+
+  display(2000);
+  assert(strEq(out.key, usc.key));
+
+  // End of Q1 arrives as GS_BREAK (END Q1) with End Period play ID.
+  GameInfo endQ1 = usc;
+  endQ1.state = GS_BREAK;
+  endQ1.clockSec = 0;
+  strcpy(endQ1.clockText, "0:00");
+  strcpy(endQ1.statusText, "END Q1");
+  strcpy(endQ1.lastPlayId, "401874430188");
+  endQ1.timeoutPlay = timeoutPlayFor(L_CFB, "End Period", nullptr, 1);
+  endQ1.observedMs = endQ1.lastFastPollMs = 20000;
+  normalizeQuarterBreak(buffer.latest(board[0], 0), endQ1);
+  buffer.focus(board, 0, endQ1, s, 20000, [&](GameInfo& sample) { timeouts.observe(sample, true, 20000); });
+
+  // ESPN rolls status to Q2 15:00 during the break while still reporting the same End Period play.
+  GameInfo breakRoll = usc;
+  breakRoll.state = GS_LIVE;
+  breakRoll.period = 2;
+  breakRoll.clockSec = 900;
+  strcpy(breakRoll.clockText, "15:00");
+  strcpy(breakRoll.statusText, "Q2 15:00");
+  strcpy(breakRoll.lastPlayId, "401874430188");
+  breakRoll.timeoutPlay = timeoutPlayFor(L_CFB, "End Period", nullptr, 1);
+  breakRoll.observedMs = breakRoll.lastFastPollMs = 24000;
+  normalizeQuarterBreak(buffer.latest(board[0], 0), breakRoll);
+  assert(breakRoll.state == GS_BREAK && strEq(breakRoll.statusText, "END Q1"));
+  buffer.focus(board, 0, breakRoll, s, 24000, [&](GameInfo& sample) { timeouts.observe(sample, true, 24000); });
+
+  // Stale CDN node returning an older Q1 play ID at Q2 15:00 must stay in END Q1.
+  GameInfo stalePlay = breakRoll;
+  stalePlay.state = GS_LIVE;
+  stalePlay.period = 2;
+  stalePlay.clockSec = 900;
+  strcpy(stalePlay.clockText, "15:00");
+  strcpy(stalePlay.statusText, "Q2 15:00");
+  strcpy(stalePlay.lastPlayId, "401874430181");
+  stalePlay.timeoutPlay = timeoutPlayFor(L_CFB, "Pass Reception", nullptr, 1);
+  stalePlay.observedMs = stalePlay.lastFastPollMs = 28000;
+  normalizeQuarterBreak(buffer.latest(board[0], 0), stalePlay);
+  assert(stalePlay.state == GS_BREAK && strEq(stalePlay.statusText, "END Q1"));
+  buffer.focus(board, 0, stalePlay, s, 28000, [&](GameInfo& sample) { timeouts.observe(sample, true, 28000); });
+
+  // During the Q1 commercial break, the board rotates to UCLA vs SMU.
+  display(28000 + delayMs);
+  assert(strEq(out.key, ucla.key));
+
+  // Play 1 of Q2 (401874430192: 26-yard Rush, clock stays 15:00) must immediately resume Q2 15:00.
+  GameInfo play1 = usc;
+  play1.state = GS_LIVE;
+  play1.period = 2;
+  play1.clockSec = 900;
+  strcpy(play1.clockText, "15:00");
+  strcpy(play1.statusText, "Q2 15:00");
+  strcpy(play1.lastPlayId, "401874430192");
+  play1.timeoutPlay = timeoutPlayFor(L_CFB, "Rush", nullptr, 1);
+  play1.observedMs = play1.lastFastPollMs = 60000;
+  normalizeQuarterBreak(buffer.latest(board[0], 0), play1);
+  assert(play1.state == GS_LIVE && play1.period == 2 && play1.clockSec == 900 && strEq(play1.statusText, "Q2 15:00"));
+  assert(!holdRegression(buffer.latest(board[0], 0), play1));
+  buffer.focus(board, 0, play1, s, 60000, [&](GameInfo& sample) { timeouts.observe(sample, true, 60000); });
+
+  if (delayMs) {
+    display(60000 + delayMs - 1);
+    assert(strEq(out.key, ucla.key));
+  }
+  display(60000 + delayMs);
+  assert(strEq(out.key, usc.key) && out.state == GS_LIVE && strEq(out.statusText, "Q2 15:00") && !elapsed);
 }
 
 static void delayedFinalLeavesRotation() {
@@ -1086,6 +1207,8 @@ int main() {
   timeoutCoverageLoss();
   quarterTransition(0);
   quarterTransition(10000);
+  quarterOpeningPlayResume(0);
+  quarterOpeningPlayResume(20000);
   delayedFinalLeavesRotation();
   interruptedSweep();
   startupFavorite();

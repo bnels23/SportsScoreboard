@@ -25,6 +25,12 @@ inline TimeoutPlay timeoutPlayFor(LeagueId league, const char* type, const char*
     return reason == TimeoutPlay::TV || reason == TimeoutPlay::Full ? reason : TimeoutPlay::Other;
   }
   if (league == L_MLB && strEq(name, "endinning")) return TimeoutPlay::TV;
+  if (strEq(name, "endperiod") || strEq(name, "endofhalf") || strEq(name, "endhalf") ||
+      strEq(name, "endofquarter") || strEq(name, "endquarter") || strEq(name, "endofgame") ||
+      strEq(name, "endgame") || strEq(name, "endofregulation") || strEq(name, "endregulation") ||
+      strEq(name, "endofovertime") || strEq(name, "endovertime") ||
+      strEq(name, "cointoss") || strEq(name, "startofperiod") || strEq(name, "startperiod"))
+    return TimeoutPlay::EndPeriod;
   if (league == L_NFL || league == L_CFB) {
     if (strEq(name, "twominutewarning") || strEq(name, "twominutetimeout") ||
         strEq(name, "scoringtimeout")) return TimeoutPlay::TV;
@@ -164,6 +170,7 @@ class GameTimeouts {
         // A TV upgrade at the same clock belongs to the same break. Consume
         // its ID without moving either the hard cap or the substitution timer.
         if (!live || !same || g.timeoutPlay == TimeoutPlay::Other ||
+            g.timeoutPlay == TimeoutPlay::EndPeriod ||
             (g.timeoutPlay == TimeoutPlay::Missing && newer)) active = false;
         else if (g.timeoutPlay == TimeoutPlay::Substitution && !grace) {
           grace = true;

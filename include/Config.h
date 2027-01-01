@@ -129,7 +129,7 @@ constexpr uint32_t LED_CHARCOAL = 0x404040;
 enum GameState : uint8_t { GS_PRE, GS_LIVE, GS_BREAK, GS_FINAL };
 enum class TimeoutPlay : uint8_t {
   Missing, Other, Substitution, Full, TV, Team, Touchdown, FieldGoal, Conversion,
-  FailedConversion, Safety, Turnover, FirstDown, Kickoff
+  FailedConversion, Safety, Turnover, FirstDown, Kickoff, EndPeriod
 };
 
 enum class GolfTier : uint8_t { Regular, Featured, Major };

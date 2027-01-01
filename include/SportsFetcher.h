@@ -848,10 +848,12 @@ class SportsFetcher {
       bool isBreakName = name.indexOf("HALFTIME") >= 0 || name.indexOf("END_PERIOD") >= 0;
       bool isDelay = name.indexOf("DELAY") >= 0;
       bool isEndPlay = strncmp(lpType, "End ", 4) == 0;
+      bool isAdminPlay = isEndPlay || g.timeoutPlay == TimeoutPlay::EndPeriod;
+      bool isZeroBreak = isZeroClockIntermission(g, regulationPeriods(lg), isDelay, isEndPlay, shortDetail);
       int playPeriod = 0, playClock = -1;
       // A genuine play can also precede the first clock tick in the status feed.
-      bool opening = !isBreakName && quarterOpeningClock(g);
-      if (!isDelay && !isEndPlay &&
+      bool opening = !isBreakName && !isZeroBreak && quarterOpeningClock(g);
+      if (!isDelay && !isAdminPlay &&
           resolveFootballPlayClock(lg, opening ? period - 1 : period, opening || isBreakName || g.clockSec == 0,
                                    lpSecLeft, playPeriod, playClock)) {
         g.period = playPeriod;
@@ -859,11 +861,12 @@ class SportsFetcher {
         snprintf(g.clockText, sizeof(g.clockText), "%d:%02d", playClock / 60, playClock % 60);
         snprintf(g.statusText, sizeof(g.statusText), "%s %s", periodLabel(lg, playPeriod, so).c_str(), g.clockText);
         if (isTimeoutPlayType(lpType)) g.inTimeout = true;
-      } else if (name.indexOf("HALFTIME") >= 0) {
+      } else if (name.indexOf("HALFTIME") >= 0 ||
+                 (isZeroBreak && lg != L_NHL && period == (lg == L_CBB ? 1 : 2))) {
         g.state = GS_BREAK;
         g.isHalftime = true;
         copyStr(g.statusText, sizeof(g.statusText), "HALF");
-      } else if (name.indexOf("END_PERIOD") >= 0) {
+      } else if (name.indexOf("END_PERIOD") >= 0 || isZeroBreak) {
         g.state = GS_BREAK;
         snprintf(g.statusText, sizeof(g.statusText), "END %s", periodLabel(lg, period, so).c_str());
       } else if (isDelay) {

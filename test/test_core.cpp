@@ -1164,6 +1164,25 @@ static void testFootballPlayClock() {
 }
 
 static void testQuarterBreaks() {
+  // Iowa–Notre Dame (401874320): ESPN still said IN_PROGRESS at Q1 0:00
+  // with "End of 1st" and an End Period play. Either signal is sufficient.
+  GameInfo iowa;
+  iowa.league = L_CFB;
+  iowa.period = 1;
+  iowa.clockSec = 0;
+  assert(isZeroClockIntermission(iowa, 4, false, true, "End of 1st"));
+  assert(isZeroClockIntermission(iowa, 4, false, false, "End of 1st"));
+  assert(isZeroClockIntermission(iowa, 4, false, true, "0:00 - 1st"));
+  assert(!isZeroClockIntermission(iowa, 4, false, false, "0:00 - 1st"));
+  assert(!isZeroClockIntermission(iowa, 4, true, true, "End of 1st"));
+  iowa.clockSec = 1;
+  assert(!isZeroClockIntermission(iowa, 4, false, true, "End of 1st"));
+  iowa.clockSec = 0;
+  iowa.period = 2;
+  assert(isZeroClockIntermission(iowa, 4, false, false, "Halftime"));
+  iowa.period = 4;
+  assert(!isZeroClockIntermission(iowa, 4, false, true, "End of 4th"));
+
   for (LeagueId league : {L_NFL, L_CFB, L_NBA, L_WNBA, L_WCBB}) {
     int seconds = league == L_NBA ? 720 : (league == L_WNBA || league == L_WCBB) ? 600 : 900;
     for (int quarter = 1; quarter <= 3; ++quarter) {
@@ -1233,6 +1252,175 @@ static void testQuarterBreaks() {
   opening.period = 5;
   old.period = 4;
   unchanged(old, opening);
+
+  // Play ID ordering & quarter-opening resumption rules.
+  assert(newerPlayId("401874430188", "401874430192"));
+  assert(newerPlayId("401873148998", "4018731481010"));
+  assert(!newerPlayId("401874430188", "401874430188"));
+  assert(!newerPlayId("401874430188", "401874430181"));
+  assert(!newerPlayId("", "401874430192"));
+  assert(!newerPlayId("0", "401874430192"));
+  assert(newerPlayId("-90068151", "401874430192"));
+  assert(!newerPlayId("401874430188", "-90068151"));
+
+  // USC vs Ole Miss Q1->Q2: Play 1 (Rush at Q2 15:00) immediately exits END Q1.
+  GameInfo endQ1;
+  endQ1.league = L_CFB;
+  strcpy(endQ1.key, "1:401874430");
+  endQ1.state = GS_BREAK;
+  endQ1.period = 1;
+  endQ1.clockSec = 0;
+  strcpy(endQ1.clockText, "0:00");
+  strcpy(endQ1.statusText, "END Q1");
+  strcpy(endQ1.lastPlayId, "401874430188");
+  endQ1.timeoutPlay = TimeoutPlay::EndPeriod;
+
+  // Same End Period play at Q2 15:00 stays END Q1.
+  GameInfo sameEnd = endQ1;
+  sameEnd.state = GS_LIVE;
+  sameEnd.period = 2;
+  sameEnd.clockSec = 900;
+  strcpy(sameEnd.clockText, "15:00");
+  strcpy(sameEnd.statusText, "Q2 15:00");
+  normalizeQuarterBreak(endQ1, sameEnd);
+  assert(sameEnd.state == GS_BREAK && strEq(sameEnd.statusText, "END Q1"));
+
+  // Stale older Q1 play at Q2 15:00 stays END Q1 and preserves the EndPeriod marker/ID.
+  GameInfo olderPlay = sameEnd;
+  olderPlay.state = GS_LIVE;
+  olderPlay.period = 2;
+  olderPlay.clockSec = 900;
+  strcpy(olderPlay.statusText, "Q2 15:00");
+  strcpy(olderPlay.lastPlayId, "401874430181");
+  olderPlay.timeoutPlay = TimeoutPlay::FirstDown;
+  normalizeQuarterBreak(endQ1, olderPlay);
+  assert(olderPlay.state == GS_BREAK && strEq(olderPlay.lastPlayId, "401874430188") &&
+         olderPlay.timeoutPlay == TimeoutPlay::EndPeriod);
+
+  // Intervening TV timeout at Q2 15:00 stays END Q1 and preserves EndPeriod status for lingering breaks.
+  GameInfo breakTv = endQ1;
+  breakTv.state = GS_LIVE;
+  breakTv.period = 2;
+  breakTv.clockSec = 900;
+  strcpy(breakTv.statusText, "Q2 15:00");
+  strcpy(breakTv.lastPlayId, "401874430189");
+  breakTv.timeoutPlay = TimeoutPlay::TV;
+  normalizeQuarterBreak(endQ1, breakTv);
+  assert(breakTv.state == GS_BREAK && strEq(breakTv.lastPlayId, "401874430189") &&
+         breakTv.timeoutPlay == TimeoutPlay::EndPeriod);
+
+  // Play 1 of Q2 (Rush at Q2 15:00, newer play ID) resumes immediately!
+  GameInfo play1 = endQ1;
+  play1.state = GS_LIVE;
+  play1.period = 2;
+  play1.clockSec = 900;
+  strcpy(play1.clockText, "15:00");
+  strcpy(play1.statusText, "Q2 15:00");
+  strcpy(play1.lastPlayId, "401874430192");
+  play1.timeoutPlay = TimeoutPlay::FirstDown;
+  normalizeQuarterBreak(breakTv, play1);
+  assert(play1.state == GS_LIVE && play1.period == 2 && play1.clockSec == 900 && strEq(play1.statusText, "Q2 15:00"));
+
+  // Lingering STATUS_END_PERIOD when Play 1 arrives after EndPeriod also promotes to Q2 15:00.
+  GameInfo lingered = endQ1;
+  strcpy(lingered.lastPlayId, "401874430192");
+  lingered.timeoutPlay = TimeoutPlay::FirstDown;
+  normalizeQuarterBreak(endQ1, lingered);
+  assert(lingered.state == GS_LIVE && lingered.period == 2 && lingered.clockSec == 900 &&
+         strEq(lingered.statusText, "Q2 15:00"));
+
+  // Without EndPeriod seen yet, lingering STATUS_END_PERIOD must NOT exit on a non-kickoff play.
+  GameInfo unendedBreak = endQ1;
+  unendedBreak.timeoutPlay = TimeoutPlay::Other;
+  GameInfo lateQ1 = unendedBreak;
+  strcpy(lateQ1.lastPlayId, "401874430190");
+  lateQ1.timeoutPlay = TimeoutPlay::Other;
+  normalizeQuarterBreak(unendedBreak, lateQ1);
+  assert(lateQ1.state == GS_BREAK && lateQ1.period == 1);
+
+  // Q3 opening kickoff touchback (15:00) exits HALF even if no End of Half play existed.
+  GameInfo halfBreak = endQ1;
+  halfBreak.period = 2;
+  halfBreak.isHalftime = true;
+  strcpy(halfBreak.statusText, "HALF");
+  strcpy(halfBreak.lastPlayId, "401874299383");
+  halfBreak.timeoutPlay = TimeoutPlay::Other;
+  GameInfo kickoff = halfBreak;
+  kickoff.state = GS_LIVE;
+  kickoff.period = 3;
+  kickoff.clockSec = 900;
+  strcpy(kickoff.clockText, "15:00");
+  strcpy(kickoff.statusText, "Q3 15:00");
+  kickoff.isHalftime = false;
+  strcpy(kickoff.lastPlayId, "401874299395");
+  kickoff.timeoutPlay = TimeoutPlay::Kickoff;
+  normalizeQuarterBreak(halfBreak, kickoff);
+  assert(kickoff.state == GS_LIVE && kickoff.period == 3 && kickoff.clockSec == 900);
+  GameInfo lingeredKick = halfBreak;
+  strcpy(lingeredKick.lastPlayId, "401874299395");
+  lingeredKick.timeoutPlay = TimeoutPlay::Kickoff;
+  normalizeQuarterBreak(halfBreak, lingeredKick);
+  assert(lingeredKick.state == GS_LIVE && lingeredKick.period == 3 && strEq(lingeredKick.statusText, "Q3 15:00"));
+
+  // Negative PAT ID at quarter end: permanent PAT ID or stale pre-PAT TD stays break; Q2 Rush resumes.
+  GameInfo patBreak = endQ1;
+  strcpy(patBreak.lastPlayId, "-90068151");
+  patBreak.timeoutPlay = TimeoutPlay::Conversion;
+  GameInfo patFinal = play1;
+  patFinal.timeoutPlay = TimeoutPlay::Conversion;
+  normalizeQuarterBreak(patBreak, patFinal);
+  assert(patFinal.state == GS_BREAK);
+  GameInfo staleTd = play1;
+  staleTd.timeoutPlay = TimeoutPlay::Touchdown;
+  normalizeQuarterBreak(patBreak, staleTd);
+  assert(staleTd.state == GS_BREAK);
+  // A touchdown on the first snap is distinct from the stale pre-PAT play
+  // when the scoreboard also shows a new touchdown's worth of points.
+  for (LeagueId league : {L_CFB, L_NFL}) {
+    GameInfo afterPat = patBreak;
+    afterPat.league = league;
+    afterPat.homeScore = 7;
+    GameInfo newTd = play1;
+    newTd.league = league;
+    newTd.timeoutPlay = TimeoutPlay::Touchdown;
+    newTd.homeScore = afterPat.homeScore;
+    newTd.awayScore = afterPat.awayScore + 6;
+    normalizeQuarterBreak(afterPat, newTd);
+    assert(newTd.state == GS_LIVE && newTd.period == 2 && newTd.clockSec == 900);
+  }
+  GameInfo q2Rush = play1;
+  normalizeQuarterBreak(patBreak, q2Rush);
+  assert(q2Rush.state == GS_LIVE && q2Rush.period == 2);
+
+  // NBA / WCBB between-quarter substitutions at 12:00 / 10:00 must stay in break.
+  for (LeagueId bball : {L_NBA, L_WCBB}) {
+    GameInfo bbEnd;
+    bbEnd.league = bball;
+    strcpy(bbEnd.key, bball == L_NBA ? "6:1" : "3:1");
+    bbEnd.state = GS_BREAK;
+    bbEnd.period = 1;
+    bbEnd.clockSec = 0;
+    strcpy(bbEnd.statusText, "END Q1");
+    strcpy(bbEnd.lastPlayId, "401910220182");
+    bbEnd.timeoutPlay = TimeoutPlay::EndPeriod;
+    GameInfo sub = bbEnd;
+    sub.state = GS_LIVE;
+    sub.period = 2;
+    sub.clockSec = bball == L_NBA ? 720 : 600;
+    strcpy(sub.statusText, bball == L_NBA ? "Q2 12:00" : "Q2 10:00");
+    strcpy(sub.lastPlayId, "401910220194");
+    sub.timeoutPlay = TimeoutPlay::Substitution;
+    normalizeQuarterBreak(bbEnd, sub);
+    assert(sub.state == GS_BREAK && strEq(sub.statusText, "END Q1"));
+  }
+
+  // Sweep deadline preservation: never push an already-overdue or earlier focus poll forward.
+  assert(keepEarlierDeadline(0, 10000, 4000) == 14000);
+  assert(keepEarlierDeadline(9500, 13500, 4000) == 9500);
+  assert(keepEarlierDeadline(15000, 13500, 4000) == 15000);
+  assert(keepEarlierDeadline(19000, 13500, 4000) == 17500);
+  assert(keepEarlierDeadline(9500, 13500, 0) == 0);
+  assert(keepEarlierDeadline(0xfffffff0U, 0xfffffff8U, 4000) == 0xfffffff0U);
   printf("[PASS] quarter opening clocks, halftime, corrections and live resumption\n");
 }
 

@@ -411,7 +411,7 @@ static void netTask(void*) {
           uint32_t tNow = millis();
           nextFullFetch = tNow + fetcher.nextFullPollMs(out, pinCopy);
           uint32_t fastMs = fetcher.fastFocusPollMs(out, pinCopy);
-          nextFastFetch = fastMs ? (tNow + fastMs) : 0;
+          nextFastFetch = keepEarlierDeadline(nextFastFetch, tNow, fastMs);
         } else if (pausedAbort) {
           // Aborted intentionally because the user opened/saved settings; resume immediately after pause expires.
           nextFullFetch = millis() + 200;
@@ -420,9 +420,8 @@ static void netTask(void*) {
           nextFullFetch = millis() + (fetcher.lastError.startsWith("waiting") ? 25 : 15000);
         }
       }
-    } else {
-      fetcher.serviceFocus();
     }
+    fetcher.serviceFocus();
   }
 }
 
