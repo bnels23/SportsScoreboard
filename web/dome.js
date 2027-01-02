@@ -142,9 +142,20 @@ function drawFrame(buf){
   ctx.fillStyle='#05070a'
   ctx.fillRect(0,0,cv.width,cv.height)
   for(let i=0;i<2048;i++){
-    const v=d.getUint16(i*2)
-    const color=v?'rgb('+[(v>>11)*8,((v>>5)&63)*4,(v&31)*8]+')':null
-    ctx.drawImage(lens(color),i%64*12,(i>>6)*12,12,12)
+    const v=d.getUint16(i*2),x=i%64,y=i>>6
+    const r=(v>>11)*8,g=((v>>5)&63)*4,b=(v&31)*8
+    const color=v?'rgb('+[r,g,b]+')':null
+    // Full white reflections wash out the black stripe. Fade its lens toward
+    // an unlit diode, leaving colored stripes and scoring pulses untouched.
+    const secondary=(x===2||x===3)&&((y>=1&&y<=7)||(y>=11&&y<=17))
+    // Green has one extra bit in RGB565. Compare at five bits during fades.
+    const dim=secondary&&g>0&&g<96&&r===b&&r===(g&0xf8)
+    if(dim){
+      ctx.drawImage(lens(null),x*12,y*12,12,12)
+      ctx.globalAlpha=g/96
+    }
+    ctx.drawImage(lens(color),x*12,y*12,12,12)
+    if(dim)ctx.globalAlpha=1
   }
   if(!$('games').hidden)$('screenMini').getContext('2d').drawImage(cv,0,0)
 }

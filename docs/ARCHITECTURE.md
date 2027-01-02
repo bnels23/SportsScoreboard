@@ -20,7 +20,7 @@ The phone renders each pixel of the board’s 64×32 RGB565 frame as a 3D LED le
 | `include/Config.h`, `include/PriorityJson.h` | Per-board GamePriority rules shared by feed selection, fast polling and display, with validated partial settings updates |
 | `include/DisplayRenderer.h` | 64×32 layout engine for live/pregame/final cards, splash screen with boot IP, idle clock, score flashes, status & broadcast badges |
 | `include/FrameBuffer.h` | 64×32 RGB888 software framebuffer, HUB75 DMA panel output (`USE_HUB75=1`), serial frame streamer (`ENABLE_SERIAL_STREAM=1`), RGB565 web mirror export |
-| `include/TeamColors.h` | League and team lookup in flash, feed fallback, dark color scaling and charcoal for black |
+| `include/TeamColors.h` | League and team lookup in flash, feed fallback, dark color scaling and near-black stripes |
 | `include/Font5x7.h` | Compact 5×7 and 3×5 bitmap pixel fonts tuned for 64×32 legibility |
 | `include/WebPortal.h` | Game Time portal from `web/` (gzip in flash, streamed decompression for legacy clients), `SETUP_HTML`, ESP32 `WebServer` REST API, CSRF origin checks, async WiFi scanning, mDNS |
 | `include/CaptiveDns.h` | Lightweight DNS server (`UDP 53`) redirecting all domains to `192.168.4.1` during `Scoreboard-Setup` AP mode |
@@ -108,9 +108,9 @@ Settings are stored per board in ESP-IDF Non-Volatile Storage (`Preferences`) ra
 
 `teamLedColors()` in `include/TeamColors.h` looks up the ESPN team ID in a sorted, flash-resident table. College sports share a school namespace. Each professional league has its own namespace. The fetcher stores both stripe colors for each side. Top-25 ranks fit in one byte each, so the additional colors leave the size of `GameInfo` unchanged.
 
-- The stripes occupy columns 0–1 and 2–3. The rank or abbreviation begins at column 6. Black displays as charcoal (`#404040`) and moves to the second position if the other color can carry the name.
-- Dark stripes and letters use proportional RGB scaling with minimum peak channels of 120 and 160 respectively. A scoring pulse briefly affects the first stripe. A final score preserves both stripes and the name. The score, caret, rank and divider convey the result.
-- Unlisted teams use valid feed colors. A missing or duplicate second color becomes charcoal. Completely unknown teams use a light gray name and charcoal accent.
+- The stripes occupy columns 0–1 and 2–3. The rank or abbreviation begins at column 6. Team black uses `LED_TEAM_BLACK` (`#282828`) so the stripe stays faintly lit. The other color carries the first stripe and the name.
+- Other dark stripes and letters use proportional RGB scaling with minimum peak channels of 120 and 160 respectively. A scoring pulse briefly lights both stripes. A final score preserves both stripes and the name. The score, caret, rank and divider convey the result.
+- Unlisted teams use valid feed colors. A missing or duplicate second color defaults to team black. Completely unknown teams use a light gray name and a near-black accent.
 - The [palette audit](team-colors/audit.md) covers source selection, rebuilding the firmware table and portal text tints, and the native test of every captured team in four game states.
 
 ---

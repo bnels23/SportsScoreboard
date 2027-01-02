@@ -2,6 +2,8 @@
 
 Checked December 29, 2026 against the project catalog and the ESPN team directories for all eight leagues.
 
+**January 1, 2027 update.** The board now renders black and fallback stripes as near-black (`#282828`, RGB565 `0x2945`). The comparison below records the original charcoal setting. The new setting changes only the secondary stripe in 309 of the 1,630 entries, including the nine neutral fallbacks.
+
 ## What changed
 
 Illinois already had the current Illini Orange in the feed. The losing row reduced its stripe to 48% and its letters to 62%, making it look brown. Both now retain full orange. Notre Dame’s feed used `#062340` and the old brightness adjustment turned it into `#278EF5`. The new lookup uses the athletics guide’s `#0C2340` and keeps blue, green and red in the same proportions when adjusting brightness.

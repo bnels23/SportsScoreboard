@@ -77,7 +77,7 @@ def self_test_frame():
         px[y * W + 2] = px[y * W + 3] = (255, 181, 0)
     for y in range(11, 18):
         px[y * W + 0] = px[y * W + 1] = (255, 205, 0)
-        px[y * W + 2] = px[y * W + 3] = (64, 64, 64)
+        px[y * W + 2] = px[y * W + 3] = (40, 40, 40)
     draw_text(px, 6, 1, "UNI", (107, 9, 160), prop=True)
     draw_text(px, 6, 11, "IOWA", (255, 205, 0), prop=True)
     # Winner caret + tabular scores

@@ -11,10 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from team_colors import LEAGUES, generate, group, luminance, read_csv
 
+TEAM_BLACK = "282828"
+
 
 def led(code, floor=120):
     if code == "000000":
-        return "404040"
+        return TEAM_BLACK
     rgb = bytes.fromhex(code)
     peak = max(rgb)
     if peak >= floor:
@@ -61,7 +63,7 @@ def main():
             expected = (led(a), led(p)) if p == "000000" else (led(p), led(a))
             assert (lp, la) == expected, (r, expected, lp, la)
         else:
-            assert not listed and (lp, la) == ("D0D0D0", "404040"), r
+            assert not listed and (lp, la) == ("D0D0D0", TEAM_BLACK), r
         assert (fp, fa) == (rgb565(lp), rgb565(la)), r
         assert name == rgb565(led(lp, 160)), r
         counts["neutral" if not source else "listed" if listed else "extra"] += 1

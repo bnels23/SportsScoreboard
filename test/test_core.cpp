@@ -936,7 +936,7 @@ static void testTeamStripes() {
   auto iowa = teamLedColors(L_WCBB, "2294", "231f20", "fcd116");
   auto isu = teamLedColors(L_CFB, "66", "ae192d", "");
   assert(uni.primary == 0x500778 && uni.secondary == 0xFFB500);
-  assert(iowa.primary == 0xFFCD00 && iowa.secondary == 0x404040);
+  assert(iowa.primary == 0xFFCD00 && iowa.secondary == 0x282828);
   assert(isu.primary == 0xC8102E && isu.secondary == 0xF1BE48);
 
   FrameBuffer fb;
@@ -959,7 +959,7 @@ static void testTeamStripes() {
     renderer.drawGame(g, 10000, 2000);
     for (int y = 1; y <= 7; ++y) {
       for (int x = 0; x < 6; ++x) {
-        assert(pixel(x,y) == (x < 2 ? 0xFFCD00 : x < 4 ? 0x404040 : 0));
+        assert(pixel(x,y) == (x < 2 ? 0xFFCD00 : x < 4 ? LED_TEAM_BLACK : 0));
         assert(pixel(x,y+10) == (x < 2 ? 0xC8102E : x < 4 ? 0xF1BE48 : 0));
       }
     }
@@ -986,7 +986,7 @@ static void testTeamStripes() {
   strcpy(g.awayAbbr, "GRANDV");
   renderer.drawGame(g, 10000, 0);
   for (int y = 1; y <= 7; ++y) assert(pixel(45,y) == 0);
-  printf("[PASS] primary and secondary stripes, charcoal, rank and score clearance, game states and flash\n");
+  printf("[PASS] primary and secondary stripes, near-black, rank and score clearance, game states and flash\n");
 }
 
 static void testPrimaryLedColors() {
@@ -1015,13 +1015,14 @@ static void testPrimaryLedColors() {
   // Missing or malformed IDs must never alias a known team or invent a color.
   for (const char* id : {"", "87x", "-87", "4294967383", "999999"}) {
     auto c = teamLedColors(L_CFB, id, "000000", "ffb612");
-    assert(c.primary == 0xFFB612 && c.secondary == LED_CHARCOAL);
+    assert(c.primary == 0xFFB612 && c.secondary == LED_TEAM_BLACK);
+    assert(teamLedColors(L_CFB, id, "FFCD00", "231F20").secondary == LED_TEAM_BLACK);
     assert(teamLedColors(L_CFB, id).primary == 0xD0D0D0);
-    assert(teamLedColors(L_CFB, id, "FF5F05", "ff5f07").secondary == LED_CHARCOAL);
-    assert(teamLedColors(L_CFB, id, "FF5F05", "badhex").secondary == LED_CHARCOAL);
+    assert(teamLedColors(L_CFB, id, "FF5F05", "ff5f07").secondary == LED_TEAM_BLACK);
+    assert(teamLedColors(L_CFB, id, "FF5F05", "badhex").secondary == LED_TEAM_BLACK);
     assert(teamLedColors(L_CFB, id, "", "C8102E").primary == 0xC8102E);
   }
-  printf("[PASS] team IDs, brand colors, dark shades, charcoal and feed fallbacks\n");
+  printf("[PASS] team IDs, brand colors, dark shades, near-black and feed fallbacks\n");
 }
 
 static void testOtaTriggers() {

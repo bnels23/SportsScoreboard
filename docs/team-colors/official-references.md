@@ -14,7 +14,7 @@ The [Illinois brand guide](https://brand.illinois.edu/visual-identity/color) and
 
 | School | Published values | Selection |
 | --- | --- | --- |
-| [Iowa Hawkeyes](https://brand.uiowa.edu/color) | Iowa Gold `#FFCD00` and Black `#000000` | The [athletics site](https://hawkeyesports.com/) also uses `#FFD200` for gold. The board follows the university manual and displays black as `#404040`. |
+| [Iowa Hawkeyes](https://brand.uiowa.edu/color) | Iowa Gold `#FFCD00` and Black `#000000` | The [athletics site](https://hawkeyesports.com/) also uses `#FFD200` for gold. The board follows the university manual and displays black as `#282828`. |
 | [Iowa State Cyclones](https://marcom.iastate.edu/color-palette) | Cardinal `#C8102E` and Gold `#F1BE48` | The board uses the university palette in cardinal and gold order. |
 | [Northern Iowa Panthers](https://ur.uni.edu/brand/visual-identity/colors) | Panther Purple `#500778` and Goldenrod `#FFB500` | The board uses the two university primary colors in purple and gold order. |
 

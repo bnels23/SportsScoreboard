@@ -124,7 +124,8 @@ enum PrefConfBit : uint8_t {
   CONF_BEAST = 1 << 4,
 };
 
-constexpr uint32_t LED_CHARCOAL = 0x404040;
+// Keep team black just above the unlit matrix and neutral in RGB565.
+constexpr uint32_t LED_TEAM_BLACK = 0x282828;
 
 enum GameState : uint8_t { GS_PRE, GS_LIVE, GS_BREAK, GS_FINAL };
 enum class TimeoutPlay : uint8_t {
@@ -170,7 +171,7 @@ struct GameInfo {
   };
   GameInfo() : awayId{}, homeId{}, awayAbbr{}, homeAbbr{}, awayConfId(0), homeConfId(0),
                awayColor(0xFFFFFF), homeColor(0xFFFFFF), awayScore(0), homeScore(0),
-               awaySecondary(LED_CHARCOAL), homeSecondary(LED_CHARCOAL), awayRank(0), homeRank(0),
+               awaySecondary(LED_TEAM_BLACK), homeSecondary(LED_TEAM_BLACK), awayRank(0), homeRank(0),
                timeoutPlay(TimeoutPlay::Missing), confirmedTimeout(false) {}
   int clockSec = -1;       // numeric seconds remaining in current period (-1 if N/A, e.g. MLB)
   bool isHalftime = false;

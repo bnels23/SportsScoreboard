@@ -121,6 +121,23 @@ async function main(){
   pixels.slice(0,3).forEach((rgb,i)=>assert.equal(rgb.indexOf(Math.max(...rgb)),i))
   assert(Math.max(...pixels[3])<70)
   await p.waitForFunction(()=>document.querySelector('#screen').getContext('2d').getImageData(6,6,1,1).data[0]<70)
+  const stripe=await p.evaluate(()=>{
+    const bytes=new ArrayBuffer(4096),v=new DataView(bytes)
+    const set=(x,y,color)=>v.setUint16(2*(64*y+x),color)
+    set(2,1,0x2945);set(3,11,0x2945) // #282828 on each team row
+    set(2,2,0x2124) // #242424 during the fade, decoded as (32,36,32)
+    set(6,1,0x4208) // previous charcoal with the standard lens
+    set(3,1,0xffc0);set(7,1,0xffc0) // gold immediately after black and outside the stripe
+    drawFrame(bytes)
+    const c=document.querySelector('#screen').getContext('2d')
+    const light=(x,y)=>c.getImageData(x*12,y*12,12,12).data.reduce((sum,v,i)=>i%4===3?sum:sum+v,0)
+    return {away:light(2,1),home:light(3,11),fading:light(2,2),off:light(4,1),
+      charcoal:light(6,1),gold:light(3,1),reference:light(7,1)}
+  })
+  assert.equal(stripe.away,stripe.home)
+  assert(stripe.off<stripe.fading&&stripe.fading<stripe.away,'black stripe should brighten smoothly from off')
+  assert(stripe.away-stripe.off<(stripe.charcoal-stripe.off)/2,'white highlights wash out team black')
+  assert.equal(stripe.gold,stripe.reference,'black stripe dimming must not affect the next LED')
   assert.equal(settingsCalls()[0].method,'GET','load existing board settings')
   assert.equal(requests.some(x=>x.path==='/api/frame'),true,'load LED preview')
   assert.equal(requests.some(x=>x.path==='/api/games'),true,'load live game queue')

@@ -55,8 +55,8 @@ inline uint32_t liftTo(uint32_t rgb, int target) {
 inline uint32_t led(uint32_t rgb) {
   const int r = rgb >> 16, g = (rgb >> 8) & 255, b = rgb & 255;
   const int peak = max(r, max(g, b));
-  // Only near-neutral print blacks become charcoal. Preserve even very dark navy.
-  if (peak <= 48 && peak - min(r, min(g, b)) <= 10) return LED_CHARCOAL;
+  // Only match near-neutral print blacks. Preserve even very dark navy.
+  if (peak <= 48 && peak - min(r, min(g, b)) <= 10) return LED_TEAM_BLACK;
   return liftTo(rgb, 120);
 }
 
@@ -69,8 +69,8 @@ inline TeamLedColors teamLedColors(LeagueId league, const char* id,
   uint32_t p = TeamColors::led(team ? team->primary : TeamColors::parse(primaryHex));
   uint32_t a = TeamColors::led(team ? team->secondary : TeamColors::parse(alternateHex));
   // Keep dark names readable. Use a neutral pair for completely unknown teams.
-  if (p == LED_CHARCOAL) return {a == LED_CHARCOAL ? 0xD0D0D0u : a, LED_CHARCOAL};
+  if (p == LED_TEAM_BLACK) return {a == LED_TEAM_BLACK ? 0xD0D0D0u : a, LED_TEAM_BLACK};
   // The portal and simulator see only the high 5/6/5 bits of each channel.
-  if (((p ^ a) & 0xF8FCF8) == 0) a = LED_CHARCOAL;
+  if (((p ^ a) & 0xF8FCF8) == 0) a = LED_TEAM_BLACK;
   return {p, a};
 }
