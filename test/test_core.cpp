@@ -440,9 +440,9 @@ static void testRotationAcrossRefreshes() {
   show(30000, "0:6");
   show(37000, "0:2");  // The next pass uses the new priority order.
 
-  // A score snap can bring a featured game forward without replaying it
-  // before the remaining featured games get a turn.
-  for (auto& game : games) game.isFavorite = true;
+  // Outside the favorites group, a score can bring a marquee game forward
+  // without replaying it before the remaining games get a turn.
+  for (auto& game : games) game.isPrimetime = true;
   RotationEngine focus;
   assert(focus.current(games, 1000, 7000, out, elapsed) && strEq(out.key, "0:6"));
   games[2].lastScoreChangeMs = 8000;
@@ -455,7 +455,7 @@ static void testRotationAcrossRefreshes() {
   RotationEngine halftime;
   int priority = 100;
   for (auto& game : games) {
-    game.isFavorite = false;
+    game.isPrimetime = false;
     game.priority = priority--;
   }
   games.front().isFavorite = true;
@@ -467,6 +467,51 @@ static void testRotationAcrossRefreshes() {
     assert(strEq(out.key, sequence[i]));
   }
   printf("[PASS] refreshed order, removals, featured score changes and halftime coverage\n");
+}
+
+static void testBalancedLiveFavorites() {
+  auto replay = [](uint32_t base, uint32_t interval) {
+    std::vector<GameInfo> games(2);
+    games[0].league = L_CBB;
+    games[1].league = L_NBA;
+    games[0].isCrunchTime = games[0].isUpsetAlert = true;
+    for (auto& g : games) {
+      strcpy(g.key, g.league == L_CBB ? "2:1" : "6:2");
+      g.state = GS_LIVE;
+      g.isFavorite = true;
+    }
+
+    RotationEngine rotation;
+    GameInfo card;
+    uint32_t elapsed, dwell;
+    bool multiple;
+    for (uint32_t turn = 0; turn < 6; ++turn) {
+      const uint32_t start = 1000 + turn * interval;
+      auto show = [&](uint32_t offset) {
+        assert(rotation.current(games, start + offset, base, card, elapsed, &multiple, false, &dwell));
+        assert(multiple && strEq(card.key, turn % 2 ? "6:2" : "2:1"));
+        assert(dwell == interval && elapsed == offset);
+      };
+      for (auto& g : games) {
+        g.observedMs = start;
+        // First neither clock is stopped, then one, then both. No confirmed timeout.
+        g.inTimeout = turn >= 4 || (turn >= 2 && g.league == L_NBA);
+      }
+      show(0);
+      std::reverse(games.begin(), games.end());
+      for (auto& g : games) {
+        if (g.league != L_CBB) continue;
+        g.homeScore += 2;
+        g.lastScoreChangeMs = start + 6000;  // Only one favorite keeps scoring.
+      }
+      show(6000);
+      show(interval - 1);
+    }
+  };
+  replay(7000, 21000);
+  replay(3000, 18000);
+  replay(30000, 30000);
+  printf("[PASS] alternating full favorite turns across scores, soft timeouts and feed reordering\n");
 }
 
 static void testFavoriteIntermissions() {
@@ -2738,6 +2783,7 @@ int main() {
   testQuarterBreaks();
   testCfbMarqueeRule();
   testMemoryGuardsAndLeagueOrder();
+  testBalancedLiveFavorites();
   testFavoriteIntermissions();
   testConfirmedTimeoutRotation();
   testCyclingBreaksTimeoutsAndFreshFinals();

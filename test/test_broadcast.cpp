@@ -294,11 +294,18 @@ static void displayAndRotation() {
   fb.toRgb565(after);
   assert(memcmp(before, after, sizeof(before)) == 0);
   buffer.release(board, 32000);
-  assert(rotation.current(board, 32000, 10000, visible, elapsed) && strEq(visible.key, "3:1"));
-  assert(visible.lastScoreChangeMs == 32000 && visible.homeScore == 63);
-  renderer.drawGame(visible, 32000, 0);
+  // The delayed score is available immediately without stealing the other
+  // favorite's turn. Both games keep their full 30 seconds.
+  assert(board[1].lastScoreChangeMs == 32000 && board[1].homeScore == 63);
+  renderer.drawGame(board[1], 32000, 0);
   fb.toRgb565(after);
   assert(memcmp(before, after, sizeof(before)) != 0);
+  assert(rotation.current(board, 32000, 10000, visible, elapsed) && strEq(visible.key, "1:2") && elapsed == 16000);
+  assert(rotation.current(board, 45999, 10000, visible, elapsed) && strEq(visible.key, "1:2") && elapsed == 29999);
+  assert(rotation.current(board, 46000, 10000, visible, elapsed) && strEq(visible.key, "3:1") && !elapsed);
+  assert(visible.homeScore == 63 && visible.lastScoreChangeMs == 32000);
+  assert(rotation.current(board, 75999, 10000, visible, elapsed) && strEq(visible.key, "3:1") && elapsed == 29999);
+  assert(rotation.current(board, 76000, 10000, visible, elapsed) && strEq(visible.key, "1:2") && !elapsed);
 }
 
 static void timeoutEvidence() {

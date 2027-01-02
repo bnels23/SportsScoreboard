@@ -667,8 +667,13 @@ class RotationEngine {
         } else {
           cycle.push_back({idx, 60000UL});
         }
+      } else if (favoritePlaying) {
+        // Eligibility already handles confirmed breaks. A soft timeout hint
+        // or a score in another game must not shorten a favorite's turn.
+        for (int i : featPlaying) cycle.push_back({i, dualDwell});
+        for (int i : featPaused) cycle.push_back({i, dualDwell});
       } else {
-        // CASE 2: Multiple big games live.
+        // Other featured games can still jump to a new score.
         allowScoreSnap = true;
         size_t majors = 0;
         for (int i : featPlaying) if (isMajor(games[i])) ++majors;
