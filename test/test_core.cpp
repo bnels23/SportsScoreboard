@@ -543,7 +543,7 @@ static void testFavoriteIntermissions() {
   show(87000, 1);
   assert(!multiple);
   second.state = GS_BREAK;
-  show(88000, 2);
+  show(88000, 3);  // The last break ended on game 2. Continue the unfinished pass.
   assert(rotation.cycle.size() == 4);
   second.state = GS_LIVE;
   show(89000, 1);
@@ -697,7 +697,7 @@ static void testLiveOnlyTransitions() {
     assert(rot.current(games, ms, 10000, out, elapsed, &multiple, false,
                        &dwell, pin, nullptr, false, today));
     assert(strEq(out.key, expected));
-    if (!pin && (out.state == GS_LIVE || out.state == GS_BREAK)) {
+    if (!pin && out.state == GS_LIVE) {
       for (const auto& slot : rot.cycle) {
         auto state = games[slot.idx].state;
         assert(state == GS_LIVE || state == GS_BREAK);
@@ -725,7 +725,7 @@ static void testLiveOnlyTransitions() {
   games[1].state = GS_BREAK;
   games[2].state = GS_FINAL;
   display(65000, "0:1");
-  assert(!multiple);          // No halftime fallback to the final or schedule.
+  assert(multiple && rot.cycle.size() == 6);  // Halftime, today's two finals and three starts.
   display(66000, "0:2", "0:2");
   display(67000, "0:3", "0:3");
   display(68000, "0:1");
@@ -738,6 +738,596 @@ static void testLiveOnlyTransitions() {
   display(84000, "0:4");      // Once the 15s flash finishes, the new live game takes over immediately.
   assert(!multiple && elapsed == 0);
   printf("[PASS] first start, new live arrivals, final flash handoff, halftime, pins and idle recovery\n");
+}
+
+static time_t localTimeAt(int year, int month, int date, int hour, int minute = 0) {
+  tm local = {};
+  local.tm_year = year - 1900;
+  local.tm_mon = month - 1;
+  local.tm_mday = date;
+  local.tm_hour = hour;
+  local.tm_min = minute;
+  local.tm_isdst = -1;
+  return mktime(&local);
+}
+
+static GameInfo recapGame(const char* key, LeagueId league, GameState state, time_t start) {
+  GameInfo g;
+  copyStr(g.key, sizeof(g.key), key);
+  g.league = league;
+  g.state = state;
+  g.startEpoch = start;
+  g.observedMs = 1000;
+  return g;
+}
+
+static void testHalftimeRecap() {
+  const time_t night = localTimeAt(2027, 1, 1, 23, 59) + 50;
+  ScoreboardDay day;
+  day.update(night);
+  auto today = [&](time_t t) { return day.contains(t); };
+  for (uint32_t interval : {3000U, 7000U, 30000U}) {
+    for (bool favorite : {false, true}) {
+      RotationEngine rotation;
+      auto bos = recapGame("BOS-UTA", L_NBA, GS_LIVE, night - 3600);
+      bos.isFavorite = favorite;
+      std::vector<GameInfo> games{bos};
+      for (int i = 1; i <= 8; ++i) {
+        char key[8];
+        snprintf(key, sizeof(key), "F%d", i);
+        games.push_back(recapGame(key, L_NBA, GS_FINAL, night - 3600 - 900 * i));
+      }
+      games.push_back(recapGame("old", L_NHL, GS_FINAL, night - 86400));
+      games.push_back(recapGame("future", L_NFL, GS_PRE, night + 86400));
+      games.push_back(recapGame("mid", L_CBB, GS_FINAL, night - 7200));
+      games.push_back(recapGame("unknown", L_NBA, GS_FINAL, 0));
+      assert(applyLiveSlateFilter(games, 1000, nullptr, today));
+      assert(games.size() == 9 && loneIntermission(games) == -1);
+      GameInfo out;
+      const uint32_t first = UINT32_MAX - 9000;
+      uint32_t elapsed, dwell, now = first;
+      bool multiple;
+      auto show = [&](const char* key, uint32_t age = 0) {
+        games[0].observedMs = now;
+        // Cross midnight and the millisecond counter rollover during the pass.
+        const time_t wall = night + (now - first) / 1000;
+        tm local = {};
+        localtime_r(&wall, &local);
+        assert(continuingEvening(games, day, local) == (local.tm_hour == 0));
+        assert(rotation.current(games, now, interval, out, elapsed, &multiple, false,
+                                &dwell, nullptr, nullptr, false, wall));
+        assert(strEq(out.key, key) && elapsed == age);
+        assert(multiple == (games[0].state == GS_BREAK));
+        if (multiple) assert(dwell == interval && rotation.cycle.size() == 9);
+      };
+      show("BOS-UTA");
+      games[0].state = GS_BREAK;
+      games[0].isHalftime = true;
+      strcpy(games[0].statusText, "HALF");
+      assert(loneIntermission(games) == 0);
+      now += 500;
+      auto hold = [&](const char* key) {
+        show(key);
+        std::reverse(games.begin() + 1, games.end());
+        now += interval - 1;
+        show(key, interval - 1);
+        ++now;
+      };
+      // At seven seconds per card all eight fit before the first check-in.
+      // A slow 30-second setting retains the three-card minimum.
+      hold("BOS-UTA");
+      for (int i = 1; i <= 8; ++i) {
+        if (interval == 30000 && (i == 4 || i == 7)) hold("BOS-UTA");
+        char key[8];
+        snprintf(key, sizeof(key), "F%d", i);
+        hold(key);
+      }
+      hold("BOS-UTA");
+      hold("F1");
+      games[0].state = GS_LIVE;
+      games[0].isHalftime = false;
+      strcpy(games[0].statusText, "Q3 11:59");
+      show("BOS-UTA");
+      assert(strEq(out.statusText, "Q3 11:59") && rotation.cycle.size() == 1);
+      games[0].state = GS_BREAK;
+      strcpy(games[0].statusText, "END Q3");
+      now += 500;
+      show("BOS-UTA");
+      now += interval;
+      show("F2");  // The prior quarter ended on F1. No rewind.
+    }
+  }
+  printf("[PASS] Celtics-Jazz halftime, longer runs of finals, timers, refreshes and restart\n");
+}
+
+static void testRecapContinuity() {
+  const time_t night = localTimeAt(2027, 1, 1, 19);
+  std::vector<GameInfo> games{
+    recapGame("HALF", L_NBA, GS_BREAK, night - 1800),
+    recapGame("fav", L_NFL, GS_FINAL, night - 10800),
+    recapGame("nhl", L_NHL, GS_FINAL, night - 3600),
+    recapGame("nba", L_NBA, GS_FINAL, night - 7200),
+    recapGame("nfl", L_NFL, GS_FINAL, night - 7200),
+    recapGame("next", L_NBA, GS_PRE, night + 1800),
+    recapGame("late", L_NBA, GS_PRE, night - 1800),
+    recapGame("sync", L_NHL, GS_LIVE, night),
+    recapGame("pending", L_NHL, GS_FINAL, night),
+  };
+  games[0].isFavorite = games[1].isFavorite = games[5].isFavorite = true;
+  games[7].syncing = true;
+  games[8].finalPending = true;
+  uint8_t order[L_COUNT] = {L_NHL, L_NBA, L_NFL, L_CFB, L_CBB, L_WCBB, L_WNBA, L_MLB, L_PGA};
+  GameInfo out;
+  uint32_t elapsed, dwell;
+  bool multiple;
+  RotationEngine rotation;
+  auto show = [&](uint32_t now, const char* key, bool next = false, const char* pin = nullptr) {
+    assert(rotation.current(games, now, 7000, out, elapsed, &multiple, next, &dwell, pin, order, false, night));
+    assert(strEq(out.key, key));
+  };
+  show(1000, "HALF");
+  assert(rotation.cycle.size() == 6);
+  show(2000, "fav", true);
+  show(3000, "nhl", true);
+  show(3100, "HALF", false, "HALF");
+  assert(!multiple);
+  show(13000, "HALF", false, "HALF");
+  show(14000, "HALF");
+  show(15000, "nba", true);
+  // An ordinary game starts during halftime. Its live cycle may wrap
+  // several times, but it cannot restart the list of completed scores.
+  games[7].syncing = false;
+  show(15100, "sync");
+  assert(elapsed == 0 && rotation.cycle.size() == 2);
+  show(22100, "next");
+  show(29100, "sync");
+  games[7].state = GS_BREAK;
+  show(29200, "HALF");
+  show(36200, "sync");
+  show(43200, "nfl");
+  games[7].state = GS_LIVE;
+  show(43201, "sync");
+  assert(elapsed == 0);
+  games[0].state = GS_LIVE;
+  show(43300, "HALF");
+  assert(out.state == GS_LIVE && !multiple && elapsed == 0);
+
+  // A sweep can insert a new favorite result before the current score.
+  // Finish the available finals before switching to a later start.
+  games = {recapGame("B", L_NBA, GS_BREAK, night - 1800),
+           recapGame("score", L_NBA, GS_FINAL, night - 3600),
+           recapGame("start", L_NBA, GS_PRE, night + 3600)};
+  show(44000, "B");
+  show(51000, "score");
+  games.push_back(recapGame("added", L_NHL, GS_FINAL, night - 7200));
+  games.back().isFavorite = true;
+  show(58000, "added");
+  show(65000, "start");
+  printf("[PASS] recap priority, pins, Next, pending updates, multiple breaks and mid-slot handoffs\n");
+}
+
+static void testRecapPassesAcrossRefreshes() {
+  const time_t wall = localTimeAt(2027, 1, 1, 22);
+  for (int batch : {3, 8, 20})
+  for (int breaks : {1, 2, 6}) {
+    const uint32_t interval = batch == 8 ? 7000 : 3000;
+    for (int n = 1; n <= HARD_MAX_BOARD_GAMES - breaks; ++n) {
+      RotationEngine rotation;
+      std::vector<GameInfo> games;
+      for (int i = 0; i < n + breaks; ++i) {
+        auto g = recapGame("", L_NBA, i < breaks ? GS_BREAK : GS_FINAL, wall - 7200);
+        g.isHalftime = i < breaks && batch != 3;
+        snprintf(g.key, sizeof(g.key), "%c%d", i < breaks ? 'H' : 'F', i < breaks ? i : i - breaks);
+        games.push_back(g);
+      }
+      uint32_t ms = UINT32_MAX - 9000;
+      int turn = 0;
+      auto advance = [&]() {
+        ms += interval;
+        std::rotate(games.begin(), games.begin() + (turn * 13) % games.size(), games.end());
+        for (auto& g : games) {
+          g.observedMs = ms;
+          const int id = atoi(g.key + 1);
+          if (g.state == GS_FINAL) g.priority = (id * 17 + turn * 11) % 53;
+          else g.priority = turn % 2 ? id : -id;
+        }
+        GameInfo out;
+        uint32_t elapsed, dwell;
+        assert(rotation.current(games, ms, interval, out, elapsed, nullptr, turn % 2 != 0,
+                                &dwell, nullptr, nullptr, false, wall));
+        assert(!elapsed && dwell == interval && rotation.cycle.size() == games.size());
+        ++turn;
+        return out;
+      };
+      int last[HARD_MAX_BOARD_GAMES] = {};
+      for (int pass = 0; pass < 4; ++pass) {
+        bool seen[HARD_MAX_BOARD_GAMES] = {};
+        for (int i = 0; i < n; ++i) {
+          if (i % batch == 0) {
+            // Let play resume on the last result, then start another break.
+            // This also interrupts an unfinished pass after each group.
+            if (pass == 2) {
+              auto& live = *std::find_if(games.begin(), games.end(), [](const GameInfo& g) {
+                return strEq(g.key, "H0");
+              });
+              live.state = GS_LIVE;
+              live.observedMs = ++ms;
+              GameInfo out;
+              uint32_t elapsed;
+              assert(rotation.current(games, ms, interval, out, elapsed, nullptr, false,
+                                      nullptr, nullptr, nullptr, false, wall));
+              assert(out.state == GS_LIVE && !elapsed);
+              live.state = GS_BREAK;
+            }
+            bool checked[HARD_MAX_BOARD_GAMES] = {};
+            for (int j = 0; j < breaks; ++j) {
+              auto check = advance();
+              const int id = atoi(check.key + 1);
+              assert(check.state == GS_BREAK && id < breaks && !checked[id]);
+              checked[id] = true;
+            }
+          }
+          auto score = advance();
+          int id = atoi(score.key + 1);
+          assert(score.state == GS_FINAL && id < n && !seen[id]);
+          seen[id] = true;
+          int number = 1 + pass * n + i;
+          assert(!last[id] || number - last[id] >= std::min(n, 2 * batch));
+          last[id] = number;
+        }
+      }
+    }
+  }
+  printf("[PASS] shuffled and interrupted passes at every slate size with one, two and six intermissions\n");
+}
+
+static void testRecapReservations() {
+  const time_t wall = localTimeAt(2027, 1, 1, 21);
+  ScoreboardDay day;
+  day.update(wall);
+  RecapHistory history;
+  static_assert(sizeof(RecapHistory) <= 2416, "keep coverage keys within the static RAM budget");
+  history.add("6:0000000000001");
+  assert(history.contains("6:0000000000001") && !history.contains("6:1") && !history.contains("7:0000000000001"));
+  history.restartPass();
+  assert(!history.contains("6:0000000000001") && history.order("6:0000000000001") == 1);
+  for (int i = 1; i <= RecapHistory::CAPACITY; ++i) {
+    char key[18];
+    snprintf(key, sizeof(key), "6:%d", i);
+    history.add(key);
+  }
+  assert(!history.order("6:0000000000001") && history.order("6:1") == 1);
+  history.add("6:1");
+  assert(history.count == RecapHistory::CAPACITY && history.order("6:1") == history.count);
+  history.clear();
+
+  auto settings = defaultSettings();
+  const RecapSelection recap{&history, day, "6:1"}, idle{nullptr, day, ""};
+  auto score = recapGame("6:1", L_NBA, GS_FINAL, wall - 7200);
+  auto half = recapGame("6:301", L_NBA, GS_BREAK, wall - 1800);
+  auto fresh = recapGame("6:302", L_NBA, GS_FINAL, wall - 7200);
+  auto pending = recapGame("6:303", L_NBA, GS_FINAL, wall - 3600);
+  auto pin = recapGame("6:304", L_NBA, GS_PRE, wall + 3600);
+  pending.finalPending = true;
+  assert(!idle.needsRefill({score}) && !recap.eligible(pending) && !recap.eligible(pin));
+  assert(!fastRecapRefill({half}, 3, pin.key, true) && !fastRecapRefill({half}, 4, nullptr, false));
+  assert(fastRecapRefill({half}, 4, nullptr, true) && !fastRecapRefill({half}, 7, nullptr, true));
+  auto resumed = half;
+  resumed.state = GS_LIVE;
+  assert(!fastRecapRefill({half, resumed}, 3, nullptr, true));
+
+  auto reserved = [&](const GameInfo& g) {
+    return retentionRank(g, pin.key, [&](const char* key) { return strEq(key, fresh.key); });
+  };
+  auto prefer = [&](const GameInfo& a, const GameInfo& b) {
+    return recap.prefer(a, b, reserved, settings.gamePriority);
+  };
+  std::vector<GameInfo> slots;
+  auto admit = [&](GameInfo g) {
+    recap.rank(g);
+    retainGame(slots, g, 12, recap.ordinaryLimit(g, 8, 12), settings.gamePriority, prefer);
+  };
+  admit(score);
+  assert(!recap.needsRefill(slots));
+  history.add(score.key);
+  assert(recap.needsRefill(slots));
+  admit(score);
+  for (int i = 2; i <= 40; ++i) {
+    auto other = score;
+    snprintf(other.key, sizeof(other.key), "6:%d", i);
+    other.priority = 1000 + i;
+    admit(other);
+  }
+  // Lower-priority protected entries arriving late must all survive.
+  for (auto& g : {half, fresh, pending, pin}) admit(g);
+  std::sort(slots.begin(), slots.end(), prefer);
+  assert(slots.size() == 12 && strEq(slots[0].key, pin.key) && strEq(slots[1].key, half.key));
+  assert(reserved(slots[2]) == 1 && reserved(slots[3]) == 1 && strEq(slots[4].key, score.key));
+  assert(recap.limitBoard(slots, MIN_GAMES) && slots.size() == MIN_GAMES);
+  assert(strEq(slots[4].key, score.key));
+  // A refresh cannot bring an old score back after its league is disabled.
+  settings.leagueOn[L_NBA] = false;
+  std::vector<GameInfo> incoming{half, fresh, slots[5]};
+  recap.prepareForPublish(incoming, {score}, settings.leagueOn, reserved);
+  assert(strEq(incoming.back().key, slots[5].key));
+  settings.leagueOn[L_NBA] = true;
+  recap.prepareForPublish(incoming, {score}, settings.leagueOn, reserved);
+  assert(strEq(incoming[1].key, fresh.key) && strEq(incoming.back().key, score.key));
+  printf("[PASS] compact result identities, refill conditions, current game, pin and fresh-final reservations\n");
+}
+
+// Exercise the handoff from a larger ESPN response through the existing
+// league slots and board limit. Sweep completion can fall mid-card.
+static void testHalftimeRefill() {
+  const time_t wall = localTimeAt(2027, 1, 1, 22);
+  ScoreboardDay day;
+  day.update(wall);
+  const auto reserved = [](const GameInfo& g) {
+    return retentionRank(g, nullptr, [](const char*) { return false; });
+  };
+  auto replay = [&](int results, int leagues, int dwell, int limit, int favorites, int lag) {
+    const LeagueId sports[] = {L_NBA, L_NHL, L_CBB, L_WCBB, L_CFB, L_WNBA};
+    Settings settings = defaultSettings();
+    RotationEngine rotation;
+    GameInfo out;
+    std::vector<GameInfo> feed[L_COUNT], cache[L_COUNT], board, incoming;
+    int refreshed[L_COUNT] = {};
+    int serial = 0;
+    for (int l = 0; l < leagues; ++l) {
+      settings.leagueOn[sports[l]] = true;
+      cache[l].reserve(12);
+      for (int i = l ? 1 : 0; i <= results; ++i) {
+        auto g = recapGame("", sports[l], i ? GS_FINAL : GS_BREAK, wall - 3600 - 60 * i);
+        snprintf(g.key, sizeof(g.key), "%d:%d", (int)sports[l], 401000000 + serial++);
+        g.isHalftime = !i;
+        g.isPowerConf = leagueInfo(g.league).college;
+        g.isFavorite = l == 0 && i && i <= favorites;
+        feed[l].push_back(g);
+      }
+    }
+    const int total = results * leagues;
+    std::vector<int> last(total + 1);
+    int turns = 0, checks = 0, distinct = 0, lastTurn = 0;
+    int pollAt = 0, publishAt = 0;
+    bool moreResults = false;
+    for (int t = 0; t < 15 * 60; ++t) {
+      const uint32_t ms = 1000 + 1000 * t;
+      const RecapSelection recap{rotation.showingRecap ? &rotation.coveragePass : nullptr, day, out.key};
+      auto prefer = [&](const GameInfo& a, const GameInfo& b) {
+        return recap.prefer(a, b, reserved, settings.gamePriority);
+      };
+      if (t == pollAt) {
+        std::vector<const GameInfo*> pool;
+        moreResults = false;
+        for (int l = 0; l < leagues; ++l) {
+          auto& source = feed[l];
+          auto& slots = cache[l];
+          const bool overflow = slots.size() < source.size();
+          if (!t || !l || (overflow && recap.needsRefill(slots)) || t - refreshed[l] >= 90) {
+            refreshed[l] = t;
+            std::rotate(source.begin(), source.begin() + (t * 7) % source.size(), source.end());
+            const auto* storage = slots.data();
+            slots.clear();
+            for (auto g : source) {
+              g.priority = (atoi(g.key + 2) % 1000 * 11 + t * 7) % 53;
+              recap.rank(g);
+              retainGame(slots, g, 12, recap.ordinaryLimit(g, 8, 12), settings.gamePriority, prefer);
+            }
+            assert(storage == slots.data() && slots.size() <= 12);
+            if (!t && !l && !favorites) assert(slots.size() == 9);  // Half and eight ordinary finals.
+          }
+          moreResults |= slots.size() < source.size();
+          for (auto& g : slots) {
+            recap.rank(g);
+            if (pool.size() < HARD_MAX_KEPT_GAMES) pool.push_back(&g);
+            else recap.replaceWeakest(pool, g, prefer);
+          }
+        }
+        incoming.clear();
+        for (const auto* g : pool) incoming.push_back(*g);
+        publishAt = t ? t + lag : 0;
+      }
+      if (t == publishAt) {
+        recap.prepareForPublish(incoming, board, settings.leagueOn, reserved);
+        std::sort(incoming.begin(), incoming.end(), [&](const GameInfo& a, const GameInfo& b) {
+          const int cmp = recap.compare(a, b, reserved);
+          if (cmp) return cmp > 0;
+          return a.league != b.league ? a.league < b.league : higherPriority(a, b);
+        });
+        assert(applyLiveSlateFilter(incoming, ms, nullptr, [&](time_t start) { return day.contains(start); }));
+        moreResults |= recap.limitBoard(incoming, limit);
+        board = incoming;
+        assert(board.size() <= (size_t)(limit + std::min(favorites, MAX_FAVORITE_GAMES)));
+        pollAt = t + (fastRecapRefill(board, dwell, nullptr, moreResults) ? 15 : 25);
+      }
+      for (auto& g : board) g.observedMs = ms;
+      uint32_t elapsed;
+      assert(rotation.current(board, ms, dwell * 1000, out, elapsed, nullptr, false, nullptr,
+                              nullptr, nullptr, false, wall + t));
+      if (elapsed) continue;
+      assert(!t || t - lastTurn == dwell);
+      lastTurn = t;
+      if (out.state == GS_BREAK) {
+        if (total == 14 && dwell == 7) assert(turns % 14 == (checks % 2 ? 8 : 0));
+        ++checks;
+        continue;
+      }
+      assert(out.state == GS_FINAL);
+      const int id = atoi(out.key + 2) - 401000000;
+      assert(id > 0 && id <= total);
+      ++turns;
+      if (!last[id]) ++distinct;
+      else {
+        assert(distinct == total);  // Exhaust the feed, even when only one slice fits.
+        assert(turns - last[id] >= std::min(total, 60 / dwell));
+      }
+      last[id] = turns;
+    }
+    assert(distinct == std::min(turns, total));
+    if (total >= 300) assert(turns == (dwell == 7 ? 114 : 285));
+    for (auto& g : board) if (g.state == GS_BREAK) g.state = GS_LIVE;
+    uint32_t elapsed;
+    assert(rotation.current(board, 900001, dwell * 1000, out, elapsed, nullptr, false,
+                            nullptr, nullptr, nullptr, false, wall + 900));
+    assert(out.state == GS_LIVE && !elapsed);
+  };
+  replay(14, 1, 7, 32, 0, 0);
+  replay(14, 1, 7, 10, 8, 8);
+  replay(14, 1, 3, 10, 0, 8);
+  replay(70, 2, 3, 10, 2, 4);
+  replay(70, 6, 7, 32, 8, 8);
+  replay(70, 6, 3, 32, 0, 8);
+  replay(300, 1, 3, 32, 0, 0);
+  printf("[PASS] 15-minute halftime refills, slow sweeps, league and board limits, and return to play\n");
+}
+
+static void testRecapWindowAndStorage() {
+  ScoreboardDay day;
+  for (const auto& date : {localTimeAt(2027, 1, 1, 0, 30), localTimeAt(2027, 3, 14, 4, 59),
+                           localTimeAt(2027, 11, 7, 4, 59)}) {
+    day.update(date);
+    tm morning = {}, evening = {};
+    localtime_r(&day.start, &evening);
+    localtime_r(&day.end, &morning);
+    assert(morning.tm_hour == 5 && evening.tm_hour == 5);
+    assert(day.contains(date) && day.contains(day.start) && !day.contains(day.start - 1));
+    assert(!day.contains(day.end) && day.contains(day.end - 1));
+  }
+  const time_t shortlyAfterMidnight = localTimeAt(2027, 1, 1, 0, 30);
+  const time_t evening = localTimeAt(2026, 12, 31, 20);
+  day.update(shortlyAfterMidnight);
+  assert(day.contains(evening) && !day.contains(evening + 86400));
+  auto half = recapGame("half", L_NBA, GS_BREAK, evening + 7200);
+  auto result = recapGame("final", L_NBA, GS_FINAL, evening);
+  auto tomorrow = recapGame("tomorrow", L_NFL, GS_PRE, evening + 86400);
+  std::vector<GameInfo> board{half, result, tomorrow};
+  tm local = {};
+  localtime_r(&shortlyAfterMidnight, &local);
+  assert(continuingEvening(board, day, local));
+  assert(!continuingEvening({result, tomorrow}, day, local));
+  assert(!continuingEvening({recapGame("new", L_NBA, GS_LIVE, shortlyAfterMidnight)}, day, local));
+  assert(usesDailyTeamBoard(L_NBA) && usesDailyTeamBoard(L_NHL) && usesDailyTeamBoard(L_CBB));
+  assert(!usesDailyTeamBoard(L_PGA) && !usesDailyTeamBoard(L_NFL) && !usesDailyTeamBoard(L_CFB));
+  const auto today = [&](time_t t) { return day.contains(t); };
+  assert(applyLiveSlateFilter(board, 1000, nullptr, today) && board.size() == 2);
+  RotationEngine rotation;
+  GameInfo out;
+  uint32_t elapsed;
+  auto show = [&](uint32_t now, time_t wall, const char* key) {
+    assert(rotation.current(board, now, 7000, out, elapsed, nullptr, false, nullptr, nullptr, nullptr, false, wall));
+    assert(strEq(out.key, key));
+  };
+  show(1000, shortlyAfterMidnight, "half");
+  show(8000, shortlyAfterMidnight, "final");
+  show(8001, localTimeAt(2027, 1, 1, 5), "half");
+  assert(rotation.cycle.size() == 1);
+  board[0].observedMs = 1;
+  show(200000, shortlyAfterMidnight, "half");
+  assert(scoresExpired(200000, out.observedMs, true) && rotation.cycle.size() == 1);
+
+  // Six breaks still need recaps. One returning game restores live-only
+  // storage, keeping the pin and a recent result ahead of older finals.
+  board.clear();
+  for (size_t i = 0; i < MIN_LIVE_FILL_GAMES; ++i) {
+    board.push_back(half);
+    snprintf(board.back().key, sizeof(board.back().key), "half%u", unsigned(i));
+  }
+  board.push_back(result);
+  assert(!isFullLiveSlate(board) && loneIntermission(board) == -1);
+  // A non-primary game below the backfill cutoff won't actually be on
+  // screen. It cannot displace the recap for six paused primary games.
+  auto overflow = board;
+  auto mid = recapGame("overflow", L_CBB, GS_LIVE, evening);
+  overflow.push_back(mid);
+  assert(applyLiveSlateFilter(overflow, 1000, nullptr, today));
+  assert(overflow.size() == board.size() && strEq(overflow.back().key, result.key));
+  overflow = board;
+  overflow.push_back(mid);
+  assert(applyLiveSlateFilter(overflow, 1000, mid.key, today));
+  assert(overflow.size() == board.size() && strEq(overflow.back().key, mid.key));
+  assert(applyLiveSlateFilter(board, 1000, nullptr, today) && board.size() == MIN_LIVE_FILL_GAMES + 1);
+  board.front().state = GS_LIVE;
+  assert(isFullLiveSlate(board));
+  auto recent = recapGame("recent", L_NHL, GS_FINAL, evening);
+  recent.wentFinalMs = 1100;
+  board.push_back(recent);
+  board.push_back(tomorrow);
+  assert(applyLiveSlateFilter(board, 1200, tomorrow.key, today));
+  assert(board.size() == MIN_LIVE_FILL_GAMES + 2);
+  assert(strEq(board[MIN_LIVE_FILL_GAMES].key, "recent") && strEq(board.back().key, "tomorrow"));
+
+  // A full league cache may contain eight equally scored, earlier finals.
+  // A low-priority in-flight result and pin must still make the cut.
+  auto tracked = [&](const char* key) { return strEq(key, recent.key); };
+  auto prefer = [&](const GameInfo& a, const GameInfo& b) {
+    int ra = retentionRank(a, tomorrow.key, tracked), rb = retentionRank(b, tomorrow.key, tracked);
+    return ra == rb ? higherPriority(a, b) : ra > rb;
+  };
+  board.clear();
+  for (int i = 0; i < 12; ++i) {
+    snprintf(result.key, sizeof(result.key), "result-%d", i);
+    result.priority = 100 + i;
+    retainGame(board, result, 9, 8, GamePriority(), prefer);
+  }
+  recent.wentFinalMs = 0;  // Still in the raw league response.
+  for (const auto& g : {half, recent, tomorrow}) retainGame(board, g, 9, 8, GamePriority(), prefer);
+  std::sort(board.begin(), board.end(), prefer);
+  assert(board.size() == 9 && strEq(board[0].key, "tomorrow") && strEq(board[1].key, "half") &&
+         strEq(board[2].key, "recent"));
+  printf("[PASS] midnight and DST, stale scores, dense breaks, restart checks and bounded result storage\n");
+}
+
+static void testRecapFreshFinalAndTimeouts() {
+  const time_t now = localTimeAt(2027, 1, 1, 20);
+  auto game = recapGame("game", L_NBA, GS_BREAK, now - 3600);
+  auto finished = recapGame("new", L_NHL, GS_FINAL, now - 7200);
+  auto old = recapGame("old", L_NFL, GS_FINAL, now - 14400);
+  finished.wentFinalMs = 1000;
+  std::vector<GameInfo> games{game, finished, old};
+  RotationEngine rotation;
+  GameInfo out;
+  uint32_t elapsed, dwell;
+  auto show = [&](uint32_t t, const char* key, bool next = false) {
+    assert(rotation.current(games, t, 7000, out, elapsed, nullptr, next, &dwell, nullptr, nullptr, false, now));
+    assert(strEq(out.key, key));
+  };
+  show(1000, "new");
+  assert(dwell == 10000 && out.wentFinalMs == 1000);
+  show(10999, "new");
+  show(11000, "game");
+  show(18000, "old");
+  show(25000, "game");
+  show(32000, "new");  // Do not show "old" on both sides of the check-in.
+  assert(dwell == 7000 && !out.wentFinalMs && games[1].wentFinalMs == 1000);
+  show(39000, "old");
+  games[0].state = GS_LIVE;
+  games[0].inTimeout = true;
+  games[0].isFavorite = true;
+  show(39001, "game");
+  assert(!elapsed && rotation.cycle.size() == 1);
+  games[0].confirmedTimeout = true;
+  show(40000, "game", true);
+  assert(rotation.cycle.size() == 1);  // A short favorite timeout stays put.
+  games[0].isFavorite = false;
+  games[0].isPrimetime = true;
+  games[0].lastScoreChangeMs = 41000;
+  show(42000, "game");
+  show(44000, "new");
+  show(44001, "old", true);
+  games[0].confirmedTimeout = false;
+  show(44002, "game");
+  assert(!elapsed);
+
+  games[0].isPrimetime = games[0].inTimeout = false;
+  games[0].state = GS_BREAK;
+  games[1] = recapGame("different", L_NHL, GS_FINAL, now - 3600);
+  games[1].wentFinalMs = 45000;
+  show(45000, "different");
+  assert(dwell == 10000);
+  games[0].state = GS_LIVE;
+  show(46000, "game");  // A released restart even interrupts a long FINAL hold.
+  assert(elapsed == 0 && rotation.cycle.size() == 1);
+  printf("[PASS] one flashing farewell, steady recaps, soft and confirmed timeouts and score protection\n");
 }
 
 static void testConfiguredRotationTime() {
@@ -1871,7 +2461,7 @@ static void testMidMajorLiveBackfillAndMixedRotation() {
         mkGame("2:midPre", L_CBB, GS_PRE, false, "ESPN+", 0, false, todayTs + 3600),
     };
     assert(!isFullLiveSlate(kept));
-    auto isToday = [&](time_t ep) { return ep < tomorrowTs; };
+    auto isToday = [&](time_t ep) { return ep >= todayTs && ep < tomorrowTs; };
     assert(applyLiveSlateFilter(kept, 50000, nullptr, isToday));  // clears yest/tom caches
     assert(kept.size() == 4);  // 3 live + 1 today primary upcoming (no old final, no tomorrow, no mid-major pre)
     assert(strEq(kept[0].key, "1:bowl") && strEq(kept[1].key, "3:wbb") &&
@@ -2122,6 +2712,13 @@ int main() {
   testRotationAcrossRefreshes();
   testFullBoardPass();
   testLiveOnlyTransitions();
+  testHalftimeRecap();
+  testRecapContinuity();
+  testRecapPassesAcrossRefreshes();
+  testRecapReservations();
+  testHalftimeRefill();
+  testRecapWindowAndStorage();
+  testRecapFreshFinalAndTimeouts();
   testConfiguredRotationTime();
   testTieredPrioritiesAndLiveRegimes();
   testPrimaryLedColors();

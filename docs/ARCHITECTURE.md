@@ -16,7 +16,7 @@ The phone renders each pixel of the board’s 64×32 RGB565 frame as a 3D LED le
 | `include/Config.h` | Hardware pins, compile-time limits, `LeagueId` metadata, POD `GameInfo`, `Settings`, global mutex (`LockGuard`), `netTask` watchdog heartbeat |
 | `include/SportsFetcher.h` | ESPN HTTPS JSON streaming (`HTTP/1.0` full boards + `HTTP/1.1` keep-alive fast single-event polling), conference/favorite discovery, drama/marquee detection, stale-regression guard |
 | `include/Golf.h`, `GolfFeed.h`, `GolfJson.h` | Tournament priority, streaming leaderboard extraction, score formatting and the golf record for the Games queue |
-| `include/RotationEngine.h` | Zero-heap live-only rotation, four-tier idle schedule, favorites, intermissions and manual pins |
+| `include/RotationEngine.h` | Zero-heap live rotation, intermission recaps, four-tier idle schedule, favorites and manual pins |
 | `include/Config.h`, `include/PriorityJson.h` | Per-board GamePriority rules shared by feed selection, fast polling and display, with validated partial settings updates |
 | `include/DisplayRenderer.h` | 64×32 layout engine for live/pregame/final cards, splash screen with boot IP, idle clock, score flashes, status & broadcast badges |
 | `include/FrameBuffer.h` | 64×32 RGB888 software framebuffer, HUB75 DMA panel output (`USE_HUB75=1`), serial frame streamer (`ENABLE_SERIAL_STREAM=1`), RGB565 web mirror export |
@@ -41,7 +41,7 @@ The phone renders each pixel of the board’s 64×32 RGB565 frame as a 3D LED le
 ├─────────────────────────────────────────────┤     ├───────────────────────────────────────────────┤
 │ • Boot WiFi/NTP wait + OTA firmware check   │     │ • portal.loop() (WebServer + CaptiveDNS)      │
 │ • Full/filtered ESPN scoreboard sweeps      │     │ • BOOT button (5s WiFi setup) & WiFi monitor  │
-│ • Fast single-event focus polling (3-4s)    │     │ • RotationEngine::current() (zero heap)       │
+│ • Fast single-event polling (3, 4 or 6s)    │     │ • RotationEngine::current() (zero heap)       │
 │ • Sets app().netTlsBusy during active TLS   │     │ • DisplayRenderer::drawGame() -> FrameBuffer  │
 │ • Yields immediately on netPauseUntilMs     │     │ • fb.flush(brightness) -> HUB75 DMA / Serial  │
 │ • Retry feeds independently of WiFi state   │     │ • Monitors 90s netTask software watchdog      │
@@ -68,7 +68,7 @@ ESP32 DevKits have ~320 KB total DRAM (~160 KB free after WiFi + HUB75 DMA initi
 1. **Fixed-size rotation and game data**
    - `GameInfo` is strictly `std::is_trivially_copyable` (verified by `static_assert` in `test/test_core.cpp`) — fixed `char[]` buffers, zero `String` members.
    - The league identifies the active payload in each game. PGA Tour uses the space for the two teams to hold three leaderboard rows and tournament data. The broadcast delay queue holds 120 updates and six golf snapshots within its 4 KB budget.
-   - `RotationEngine` bounds its reusable lists and event-key history at `HARD_MAX_BOARD_GAMES` (52). Each game occupies at most one slot per cycle. Tracking a pass across feed refreshes requires no heap allocation.
+   - `RotationEngine` uses byte indices into the 52-game board. Each game occupies at most one slot per cycle. Regular rotation, break coverage and one-time final flashes track separate passes. Recaps keep the last 300 league and event IDs in display order, using eight bytes per key including the current pass flag. A check-in revisits just the paused games. The display thread allocates no heap memory for rotation.
    - `loop()` copies only primitive schedule fields on each 30 FPS tick.
 2. **TLS memory & heap headroom:**
    - The animated IP splash runs while scores load. Each confirmed, actively playing game in the top group enters the preallocated board through the broadcast buffer. The display holds the first turn and keeps the active key empty until the first score clears its broadcast delay. Full sweeps merge by event key. An early game leaves discovery and the automatic OTA schedule unchanged. Serial logs report uptime at the first visible game after sync and at discovery completion.
@@ -78,6 +78,9 @@ ESP32 DevKits have ~320 KB total DRAM (~160 KB free after WiFi + HUB75 DMA initi
    - `pollFastFocus()` copies only the 1–4 focus live games (not the full board) and closes `fastClient` whenever free heap drops below 60 KB.
    - Before fetching favorite `/teams/<id>` endpoints in `poll()`, `SportsFetcher` calls `freeSecondaryCaches()` (`tomCache`, `yestCache`, `confPool`) if free heap < 82 KB or `maxAlloc` < 55 KB, preventing mbedTLS `-32512` memory allocation failures.
    - `out` board capacity is bounded (`maxGames` capped at 40 non-favorites + up to 12 favorites = 52 max games).
+   - During a released intermission the fetcher reads recap history under the board lock. It ranks results as they stream in, giving unseen scores the free slots in the existing daily caches (12 team games per league, 20 for the NFL). Pins, live games and fresh or pending finals retain priority. Before publication it checks the current card again so a slow sweep can finish without cutting that turn short. The combined pool stays at 56 candidates.
+   - A league with more eligible finals can refresh on the next sweep once its cached scores start appearing. At a three- or four-second dwell, a backlog shortens the sweep wait to 15 seconds. The board uses the existing league scoreboard requests. No additional per-game request is needed to retrieve a final.
+   - If a team game continues past midnight, daily team feeds keep the evening in the main cache until the last such game finishes or 5 a.m. local time. The smaller secondary cache checks the new date for early starts. Swapping request dates preserves the evening's result capacity within the same memory limits.
    - Golf scoreboards can exceed 1 MB. `Golf::LeadersReader` passes the overall competition and its first three competitors to ArduinoJson and replaces each round's hole array with a count of posted scores. It consumes the remaining bytes so later tournaments and event status are still available. The golf cache holds at most three events.
 3. **lwIP anti-wedge & settings-save protection:**
    - Core 0 sets `app().netTlsBusy = true` (via RAII `TlsBusyGuard`) around every outbound TLS request and paces consecutive ESPN requests with a `100 ms` delay so lwIP reclaims TCP pbufs/PCBs cleanly.
@@ -85,7 +88,7 @@ ESP32 DevKits have ~320 KB total DRAM (~160 KB free after WiFi + HUB75 DMA initi
    - Settings writes request a 1.2-second pause. Reads do not pause feeds. Browser reads time out after 4.5 seconds. The dashboard reports last successful preview, queue and status ages.
 4. **Recovery and OTA**
    - ESPN failures retain the last board and retry independently of WiFi. An empty league set intentionally displays the idle clock. Missing time triggers another NTP setup every minute. A sustained WiFi disconnect still triggers recovery after ten minutes.
-   - The network task services due focus games between sweep requests. A new pin requests a poll at the next safe opportunity, even when no focus games were active. Pins take priority over the four-game focus limit. When favorites are playing, lower-priority games use the normal sweep. Intermissions stay eligible for fast checks so the board catches a restart.
+   - The network task services due focus games between sweep requests. A new pin requests a poll at the next safe opportunity. Pins take priority within the four-game limit. A lone ordinary team game at intermission can use an otherwise idle slot for a six-second restart check. The network task selects games from the public board and polls their latest feed state. The display sees the restart only after broadcast sync releases it.
    - The oldest live observation can shorten the wait before the next sweep. The target is 75 seconds from that observation, with a minimum 15-second gap for focus polls. The 150-second stale warning still uses actual observation times. Slow requests can delay updates.
    - If a later TLS allocation fails, the board can still apply newer observations from that sweep to existing live games by event key. Broadcast delays still apply. The lineup and last successful sweep time stay intact. The network task releases caches after the sweep returns so focus polls can run during the retry delay.
    - The Arduino verifyRollbackLater override leaves pending images unconfirmed until after hardware initialization. Failed panel, AP or network task startup requests rollback. Pending images require 20 seconds of local runtime with a recent network heartbeat, or 10 seconds in setup. Successful confirmation does not certify remote service availability.

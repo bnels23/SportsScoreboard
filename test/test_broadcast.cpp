@@ -917,6 +917,75 @@ static void missingBasketballHalftime(uint32_t delayMs) {
   assert(board[0].period == 3 && !board[0].isHalftime);
 }
 
+// Play resumes partway through the second result. The raw restart,
+// a reordered sweep, and the first released Q3 frame are distinct events.
+static void halftimeRecapTimeline(uint32_t delayMs) {
+  const time_t today = 1797091200;
+  BroadcastSettings settings;
+  settings.mode = delayMs ? SyncMode::Custom : SyncMode::Off;
+  settings.seconds = delayMs / 1000;
+  BroadcastBuffer buffer;
+  RotationEngine rotation;
+  auto game = live("6:BOS-UTA", L_NBA);
+  game.isFavorite = false;
+  game.period = 2;
+  game.startEpoch = today;
+  game.observedMs = 1000;
+  strcpy(game.statusText, "Q2 0:01");
+  auto result = live("6:final1", L_NBA);
+  result.state = GS_FINAL;
+  result.startEpoch = today - 3600;
+  strcpy(result.statusText, "FINAL");
+  auto other = result;
+  strcpy(other.key, "6:final2");
+  other.isFavorite = false;
+  std::vector<GameInfo> board, feed{game, result, other};
+  buffer.publish(board, feed, settings, 1000, true);
+  GameInfo out;
+  uint32_t elapsed;
+  auto display = [&](uint32_t now, const char* key) {
+    buffer.release(board, now);
+    assert(rotation.current(board, now, 7000, out, elapsed, nullptr, false, nullptr, nullptr, nullptr, false, today));
+    assert(strEq(out.key, key));
+  };
+  display(1000, game.key);
+  game.state = GS_BREAK;
+  game.isHalftime = true;
+  game.observedMs = 5000;
+  strcpy(game.statusText, "HALF");
+  buffer.focus(board, 0, game, settings, 5000);
+  feed = {other, result, game};
+  buffer.publish(board, feed, settings, 6000);
+  auto restart = [&]() {
+    game.state = GS_LIVE;
+    game.isHalftime = false;
+    game.period = 3;
+    game.clockSec = 719;
+    game.observedMs = 21000;
+    game.homeScore += 2;
+    strcpy(game.statusText, "Q3 11:59");
+    buffer.focus(board, 2, game, settings, 21000);
+  };
+  if (delayMs) {
+    // With 20s/60s sync, the full break is already queued.
+    restart();
+    display(5000 + delayMs - 1, game.key);
+    assert(out.state == GS_LIVE && rotation.cycle.size() == 1);
+  }
+  display(5000 + delayMs, game.key);
+  assert(out.isHalftime && !elapsed && rotation.cycle.size() == 3);
+  display(12000 + delayMs, result.key);
+  assert(!elapsed && !out.wentFinalMs);
+  display(19000 + delayMs, other.key);
+  assert(!elapsed);
+  if (delayMs) {
+    display(21000 + delayMs - 1, other.key);
+    assert(board[2].state == GS_BREAK && board[2].homeScore == 61 && elapsed == 1999);
+  } else restart();
+  display(21000 + delayMs, game.key);
+  assert(out.state == GS_LIVE && out.homeScore == 63 && !elapsed && rotation.cycle.size() == 1);
+}
+
 static void delayedFinalLeavesRotation() {
   BroadcastBuffer buffer;
   BroadcastSettings settings;
@@ -1275,6 +1344,9 @@ int main() {
   quarterOpeningPlayResume(20000);
   missingBasketballHalftime(0);
   missingBasketballHalftime(20000);
+  halftimeRecapTimeline(0);
+  halftimeRecapTimeline(20000);
+  halftimeRecapTimeline(60000);
   delayedFinalLeavesRotation();
   interruptedSweep();
   startupFavorite();

@@ -215,8 +215,8 @@ static void netTask(void*) {
     if (g_refetch || fetcher.memoryPressure || networkPaused()) return;
     // A new pin can be the first focus game, including midway through a sweep.
     if (!app().focusRequested.exchange(false) && (!nextFastFetch || !deadlineDue(millis(), nextFastFetch))) return;
-    // Ultra-fast single-event live poll (3s solo / 4s multi-focus) over reused TLS socket.
-    // Copy ONLY the 1-4 focus games (not the entire 48-game board!) to save ~10 KB of peak heap.
+    // Copy only the selected 1–4 games while the board is locked. Read
+    // their latest feed states so a delayed restart stays in the queue.
     std::vector<GameInfo> focusOnly;
     char pinCopy[18] = "";
     {
@@ -232,7 +232,7 @@ static void netTask(void*) {
       return;
     }
     bool stateChanged = false;
-    bool ok = fetcher.pollFastFocus(focusOnly, stateChanged, pinCopy);
+    bool ok = fetcher.pollFastFocus(focusOnly, stateChanged);
     if (ESP.getFreeHeap() < 60000) fetcher.resetConnection();
     {
       uint32_t fastMs = 0;
@@ -329,15 +329,19 @@ static void netTask(void*) {
     if (deadlineDue(millis(), nextFullFetch)) {
       Settings s;
       bool hasFullLiveNow = false;
+      const RecapHistory* recap = nullptr;
       {
         LockGuard g;
         s = app().settings;
         hasFullLiveNow = isFullLiveSlate(app().games);
+        // Only the released intermission may change which results are
+        // requested. The fetcher reads the history under the board lock.
+        if (rotation.showingRecap && !rotation.showingPin) recap = &rotation.coveragePass;
       }
       std::vector<GameInfo> out;
       bool fast = app().startup.stage == BoardStartup::Initial;
       bool liveOnly = didFullBoot && hasFullLiveNow;
-      bool ok = fetcher.poll(s, out, fast, liveOnly);
+      bool ok = fetcher.poll(s, out, fast, liveOnly, recap);
       if (fetcher.favGroupsDirty) {
         fetcher.favGroupsDirty = false;
         storage.saveFavGroups(fetcher.exportFavoriteGroups(s.favorites));
@@ -719,10 +723,15 @@ void loop() {
       if (stepNext) app().pinnedGameKey[0] = '\0';
       // Keep the chosen game in place without spending its turn behind the splash.
       if (!firstGameShown) rotation.slotStart = now;
+      const bool wasRecapping = rotation.showingRecap;
       have = startup.canDisplay(app().games, app().pinnedGameKey) &&
              rotation.current(app().games, now, dwell, g, slotElapsed, &hasMultiple, stepNext, &slotDwell,
                               app().pinnedGameKey, app().settings.leagueOrder, resetRot, 0, !startup.canShowIdle(),
                               app().settings.gamePriority);
+      // The initial fast check may have fallen inside the broadcast delay,
+      // when the public score was still playing. Re-arm it on release.
+      if (!wasRecapping && rotation.showingRecap && loneIntermission(app().games) >= 0)
+        app().focusRequested = true;
       waitingForScore = have && !firstGameShown && g.syncing;
       copyStr(app().activeGameKey, sizeof(app().activeGameKey), have && !waitingForScore ? g.key : "");
       favLive = RotationEngine::hasLiveFavorite(app().games);

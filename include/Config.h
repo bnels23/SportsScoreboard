@@ -189,6 +189,7 @@ struct GameInfo {
   bool isCrunchTime = false;
   bool isUpsetAlert = false;
   bool finalPending = false;
+  uint16_t recapOrder = UINT16_MAX; // Fetch-side only. Zero means a result hasn't been shown yet.
   int priority = 0;
   time_t startEpoch = 0;
   uint32_t lastScoreChangeMs = 0;

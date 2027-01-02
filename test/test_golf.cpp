@@ -174,6 +174,15 @@ static void testRotation(const std::vector<GameInfo>& games) {
   assert(rotation.cycle.size()==1 && strEq(out.key,ordinary.key));
   assert(rotation.current({team,delayed},7000,7000,out,elapsed));
   assert(rotation.cycle.size()==1 && out.isFavorite);
+  // An overnight round break can share the idle schedule with a result
+  // and the next start, without taking a team-game polling slot.
+  finished.wentFinalMs=0;
+  std::vector<GameInfo> overnight{delayed,finished,upcoming};
+  assert(!applyLiveSlateFilter(overnight,8000) && overnight.size()==3);
+  assert(loneIntermission(overnight)==-1);
+  RotationEngine idle;
+  assert(idle.current(overnight,8000,7000,out,elapsed));
+  assert(idle.cycle.size()==3);
 }
 
 static void testSync(const std::vector<GameInfo>& samples) {
