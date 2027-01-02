@@ -1615,6 +1615,40 @@ static void testPrimaryLedColors() {
   printf("[PASS] team IDs, brand colors, dark shades, near-black and feed fallbacks\n");
 }
 
+static void testOtaDownloadRetries() {
+  assert(tlsBuffersFit(17408, 52000));
+  assert(!tlsBuffersFit(17407, 120000));  // Free bytes can be fragmented.
+  assert(!tlsBuffersFit(42000, 51999));
+  using Step = OtaDownloadStep;
+  auto run = [](std::initializer_list<Step> script, Step expected, size_t requests,
+                std::vector<uint32_t> waits) {
+    auto next = script.begin();
+    std::vector<uint32_t> delays;
+    const auto result = runOtaDownload([&]() {
+      assert(next != script.end());
+      return *next++;
+    }, [&](uint32_t delayMs) {
+      delays.push_back(delayMs);
+    });
+    assert(result == expected && size_t(next - script.begin()) == requests);
+    assert(delays == waits);
+  };
+  run({Step::Redirect, Step::Installed}, Step::Installed, 2, {});
+  run({Step::ConnectFailed, Step::Redirect, Step::ConnectFailed, Step::Installed},
+      Step::Installed, 4, {750, 2000});
+  run({Step::Redirect, Step::ConnectFailed, Step::ConnectFailed, Step::ConnectFailed},
+      Step::ConnectFailed, 4, {750, 2000});
+  run({Step::ConnectFailed, Step::Redirect, Step::ConnectFailed, Step::Redirect, Step::ConnectFailed},
+      Step::ConnectFailed, 5, {750, 2000});
+  run({Step::Redirect, Step::Redirect, Step::Redirect, Step::ConnectFailed, Step::Installed},
+      Step::Installed, 5, {750});
+  run({Step::Redirect, Step::Redirect, Step::Redirect, Step::Redirect}, Step::Redirect, 4, {});
+  run({Step::Redirect, Step::Failed, Step::Installed}, Step::Failed, 2, {});
+  run({Step::ConnectFailed, Step::Failed, Step::Installed}, Step::Failed, 2, {750});
+  run({Step::Failed, Step::Installed}, Step::Failed, 1, {});
+  printf("[PASS] bounded OTA retries across redirects, low memory and terminal failures\n");
+}
+
 static void testOtaTriggers() {
   for (bool powerOn : {false, true}) {
     for (bool checked : {false, true}) {
@@ -2697,6 +2731,7 @@ int main() {
   testBoundedFeed();
   testBootFetchOrder();
   testOtaTriggers();
+  testOtaDownloadRetries();
   testReleaseRules();
   testFootballPlayClock();
   testBasketballZeroClock();

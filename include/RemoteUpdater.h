@@ -84,6 +84,11 @@ class RemoteUpdater {
 
   static bool clockReady() { return time(nullptr) >= MIN_VALID_EPOCH; }
 
+  static bool tlsReady() {
+    const auto block = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    return ESP.getMaxAllocHeap() >= MIN_TLS_CONTIG_HEAP && tlsBuffersFit(block, ESP.getFreeHeap());
+  }
+
   static bool isValidSha256Hex(const char* s) {
     if (!s || strlen(s) != 64) return false;
     for (int i = 0; i < 64; i++) {
@@ -119,8 +124,8 @@ class RemoteUpdater {
       setStatus("waiting for clock sync");
       return false;
     }
-    if (ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) {
-      setStatus("deferred: low contiguous heap");
+    if (!tlsReady()) {
+      setStatus("Low memory. Try again shortly.");
       return false;
     }
     WiFiClientSecure client;
@@ -143,7 +148,8 @@ class RemoteUpdater {
       client.stop();
       http.end();
       if (code < 0 && smallBundle) return getJson(url, doc, true);
-      setStatus(String("HTTP ") + code);
+      if (code == HTTPC_ERROR_CONNECTION_REFUSED) setStatus("Couldn't connect to check for updates. Try again.");
+      else setStatus(String("HTTP ") + code);
       return false;
     }
     DeserializationError e = deserializeJson(doc, http.getStream(), DeserializationOption::NestingLimit(16));
@@ -177,16 +183,8 @@ class RemoteUpdater {
   // Streams firmware over TLS-verified HTTPS into the inactive OTA slot with allowlisted redirects
   // and mandatory SHA-256 verification. Active partition is untouched if WiFi or power is lost mid-update.
   bool downloadAndFlash(const String& startUrl, const char* expectedSha256) {
-    if (WiFi.status() != WL_CONNECTED) {
-      setStatus("OTA skipped: WiFi offline");
-      return false;
-    }
     if (!esp_ota_get_next_update_partition(nullptr)) {
       setStatus("OTA failed: no inactive partition");
-      return false;
-    }
-    if (ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) {
-      setStatus("OTA deferred: low contiguous heap");
       return false;
     }
     if (!startUrl.startsWith(REMOTE_RELEASE_PREFIX)) {
@@ -198,11 +196,22 @@ class RemoteUpdater {
       return false;
     }
 
+    using Step = OtaDownloadStep;
     String curUrl = startUrl;
-    for (int hop = 0; hop < 4; hop++) {
+    auto request = [&]() -> Step {
+      kickNetWatchdog();
+      // Recheck after a redirect or backoff, before allocating another TLS client.
+      if (WiFi.status() != WL_CONNECTED) {
+        setStatus("WiFi disconnected. Try again when connected.");
+        return Step::Failed;
+      }
+      if (!tlsReady()) {
+        setStatus("Low memory. Try the update again shortly.");
+        return Step::Failed;
+      }
       if (!isAllowedOtaHost(curUrl)) {
         setStatus("OTA rejected: disallowed redirect host");
-        return false;
+        return Step::Failed;
       }
       WiFiClientSecure client;
       client.setCACert(ROOT_CA_CERTS);
@@ -216,7 +225,7 @@ class RemoteUpdater {
       http.collectHeaders(hdrs, 1);
       if (!http.begin(client, curUrl)) {
         setStatus("OTA failed: connect setup");
-        return false;
+        return Step::Failed;
       }
       http.addHeader("Cache-Control", "no-cache");
       int code = http.GET();
@@ -227,17 +236,27 @@ class RemoteUpdater {
         http.end();
         if (!loc.length()) {
           setStatus("OTA failed: empty redirect");
-          return false;
+          return Step::Failed;
         }
         curUrl = loc;
-        continue;
+        return Step::Redirect;
       }
 
       if (code != 200) {
         client.stop();
         http.end();
+        if (code == HTTPC_ERROR_CONNECTION_REFUSED) {
+          // HTTPClient maps DNS, socket and TLS connect failures to -1.
+          // Never log a signed asset URL.
+          char detail[64] = {};
+          const int tlsError = client.lastError(detail, sizeof(detail));
+          logf("OTA connect failed at %s tls=%d heap=%u dataBlock=%u",
+               curUrl == startUrl ? "release" : "asset", tlsError, (unsigned)ESP.getFreeHeap(),
+               (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+          return Step::ConnectFailed;
+        }
         setStatus(String("OTA HTTP ") + code);
-        return false;
+        return Step::Failed;
       }
 
       int contentLen = http.getSize();
@@ -246,22 +265,28 @@ class RemoteUpdater {
         client.stop();
         http.end();
         setStatus("OTA failed: invalid firmware size");
-        return false;
+        return Step::Failed;
       }
 
+      WiFiClient* stream = http.getStreamPtr();
+      if (!stream) {
+        client.stop();
+        http.end();
+        setStatus("Firmware download disconnected. Try again.");
+        return Step::Failed;
+      }
       if (!Update.begin((size_t)contentLen, U_FLASH)) {
         String err = Update.errorString();
         client.stop();
         http.end();
         setStatus(String("OTA begin failed: ") + err);
-        return false;
+        return Step::Failed;
       }
 
       mbedtls_sha256_context sha;
       mbedtls_sha256_init(&sha);
       mbedtls_sha256_starts_ret(&sha, 0);
 
-      WiFiClient* stream = http.getStreamPtr();
       uint8_t buf[2048];
       size_t written = 0;
       uint32_t lastReadMs = millis();
@@ -276,7 +301,8 @@ class RemoteUpdater {
         int avail = stream->available();
         if (avail > 0) {
           size_t toRead = min((size_t)avail, min(sizeof(buf), (size_t)contentLen - written));
-          int n = stream->readBytes(buf, toRead);
+          // Read a TLS block directly. Stream::readBytes reads one byte at a time.
+          int n = stream->read(buf, toRead);
           if (n <= 0) {
             ok = false;
             break;
@@ -306,7 +332,7 @@ class RemoteUpdater {
       if (!ok || written != (size_t)contentLen) {
         Update.abort();
         setStatus("OTA failed: incomplete stream");
-        return false;
+        return Step::Failed;
       }
 
       char hexDigest[65];
@@ -316,24 +342,29 @@ class RemoteUpdater {
       if (strcasecmp(hexDigest, expectedSha256) != 0) {
         Update.abort();
         setStatus("OTA rejected: sha256 mismatch");
-        return false;
+        return Step::Failed;
       }
 
       if (!Update.end(true)) {
         String err = Update.errorString();
         Update.abort();
         setStatus(String("OTA finalize failed: ") + err);
-        return false;
+        return Step::Failed;
       }
 
       setStatus("OTA verified, rebooting");
       delay(300);
       ESP.restart();
-      return true;
-    }
+      return Step::Installed;
+    };
 
-    setStatus("OTA failed: too many redirects");
-    return false;
+    const auto result = runOtaDownload(request, [](uint32_t waitMs) {
+      kickNetWatchdog();
+      delay(waitMs);
+    });
+    if (result == Step::Redirect) setStatus("OTA failed: too many redirects");
+    if (result == Step::ConnectFailed) setStatus("Couldn't connect to the firmware download. Try again.");
+    return result == Step::Installed;
   }
 
   OtaResult checkFirmware(OtaTrigger trigger) {

@@ -313,8 +313,12 @@ static void netTask(void*) {
       const auto trigger = otaTrigger(request, powerOn, didBootRemote);
       didBootRemote = true;
       fetcher.resetConnection();
-      if (ESP.getMaxAllocHeap() < MIN_EXTRA_BOARD_HEAP) fetcher.freeSecondaryCaches();
-      if (request != OtaRequest::None && ESP.getMaxAllocHeap() < MIN_TLS_CONTIG_HEAP) {
+      SportsFetcher::TlsBusyGuard otaTls(&fetcher);
+      // Check the byte-addressable heap that TLS can use. Instruction
+      // memory can otherwise hide a shortage on a busy scoreboard.
+      if (SportsFetcher::largestDataBlock() < MIN_EXTRA_BOARD_HEAP) fetcher.freeSecondaryCaches();
+      if (request != OtaRequest::None &&
+          (SportsFetcher::largestDataBlock() < MIN_TLS_CONTIG_HEAP || !RemoteUpdater::tlsReady())) {
         // Reclaim only refetchable data. The displayed games stay intact.
         fetcher.releaseFeedCaches();
         nextFullFetch = millis();

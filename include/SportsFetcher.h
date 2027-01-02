@@ -308,7 +308,7 @@ class SportsFetcher {
   bool canHandshake() {
     // Internal instruction RAM is included in ESP.getMaxAllocHeap(), but cannot
     // hold the two byte-addressable TLS record buffers.
-    if (largestDataBlock() >= 17408 && ESP.getFreeHeap() >= 52000) return true;
+    if (tlsBuffersFit(largestDataBlock(), ESP.getFreeHeap())) return true;
     memoryPressure = true;
     return false;
   }

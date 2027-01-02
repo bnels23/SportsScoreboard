@@ -19,6 +19,30 @@ inline bool deferForGame(OtaTrigger trigger, bool featuredLive) {
   return trigger == OtaTrigger::Background && featuredLive;
 }
 
+// mbedTLS needs a contiguous byte-addressable record buffer as well as
+// enough free space for the second buffer and handshake state.
+inline bool tlsBuffersFit(size_t dataBlock, size_t freeHeap) {
+  return dataBlock >= 17408 && freeHeap >= 52000;
+}
+
+// Only a failed connection before the firmware response is retryable.
+// The request owns its TLS client, so it is destroyed before the pause.
+enum class OtaDownloadStep : uint8_t { Installed, Failed, Redirect, ConnectFailed };
+
+template <class Request, class Wait>
+inline OtaDownloadStep runOtaDownload(Request request, Wait wait) {
+  using Step = OtaDownloadStep;
+  constexpr uint32_t backoffMs[] = {750, 2000};
+  unsigned redirects = 0, retries = 0;
+  for (;;) {
+    const auto result = request();
+    if (result == Step::Redirect && ++redirects <= 3) continue;
+    // Share the budget across the release URL and all allowed redirects.
+    if (result != Step::ConnectFailed || retries == sizeof(backoffMs) / sizeof(backoffMs[0])) return result;
+    wait(backoffMs[retries++]);
+  }
+}
+
 inline bool deadlineDue(uint32_t now, uint32_t deadline) {
   return (int32_t)(now - deadline) >= 0;
 }
